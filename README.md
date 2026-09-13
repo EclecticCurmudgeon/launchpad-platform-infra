@@ -11,6 +11,8 @@ cadence yet at demo scale. Tag the whole repo as a unit (`v0.1.0`, `v0.2.0`,
 for prerequisites, step-by-step apply/verify instructions, the `values.yaml`
 schema, module inputs/outputs, and troubleshooting for each piece.
 
+**Actually running the demo? Go straight to [`docs/runbook.md`](./docs/runbook.md)** — the full ordered sequence across all five Launchpad repos, from applying this cluster through the live third-app demo.
+
 ## Subfolders
 
 - **`cluster/`** — Terraform that stands up the demo platform itself. See
