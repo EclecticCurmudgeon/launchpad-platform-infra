@@ -1,0 +1,37 @@
+# Each entry in `components` becomes one Deployment + one Service. This is
+# what lets one chart cover a frontend/middleware/backend-shaped app without
+# forking the chart per shape (see the ArgoCD/Helm rendering target design).
+components:
+  - name: web
+    image:
+      repository: "" # e.g. launchpadacrxxxxxx.azurecr.io/orders-service
+      tag: "" # set per instance by the generic renderer
+    port: 8080
+    replicas: 1
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 250m
+        memory: 256Mi
+    env: []
+    # Name of a SecretProviderClass (see below) for this component to mount
+    # Key Vault secrets from via the Secrets Store CSI Driver. Blank = no
+    # mount for this component.
+    secretProviderClassName: ""
+    secretMountPath: /mnt/secrets
+
+# Populated by the generic renderer only when the app's descriptor.yaml
+# declared `keyvault` as a required resource. enabled: false (the default)
+# means the chart renders no SecretProviderClass at all.
+secretProviderClass:
+  enabled: false
+  name: ""
+  keyvaultName: ""
+  tenantId: ""
+  secrets: [] # list of { objectName: "<secret-name-in-vault>" }
+
+# Escape hatch for the rare resource the generic templates don't cover.
+# Each entry is rendered as-is.
+extraManifests: []

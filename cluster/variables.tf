@@ -1,0 +1,35 @@
+variable "prefix" {
+  description = "Short name prefix for all resources in this demo (lowercase, no spaces)."
+  type        = string
+  default     = "launchpad"
+}
+
+variable "location" {
+  description = "Azure region for the demo cluster."
+  type        = string
+  default     = "eastus"
+}
+
+variable "node_count" {
+  description = "Number of nodes in the default AKS node pool. Kept small for demo cost."
+  type        = number
+  default     = 2
+}
+
+variable "node_vm_size" {
+  description = "VM size for the default AKS node pool."
+  type        = string
+  default     = "Standard_B2s"
+}
+
+variable "kubernetes_version" {
+  description = "AKS Kubernetes version. Leave null to use AKS's current default."
+  type        = string
+  default     = null
+}
+
+variable "argocd_chart_version" {
+  description = "Version of the argo/argo-cd Helm chart to install."
+  type        = string
+  default     = "7.6.12"
+}

@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars and adjust as needed. terraform.tfvars itself is
+# gitignored so you don't accidentally commit environment-specific values.
+
+prefix   = "launchpad"
+location = "eastus"
