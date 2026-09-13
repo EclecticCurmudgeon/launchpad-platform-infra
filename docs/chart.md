@@ -25,10 +25,19 @@ backend-shaped app has three — same chart either way.
 | `secretProviderClassName` | string | Name of a `SecretProviderClass` (see below) for this component to mount secrets from. Blank = no secret volume for this component. |
 | `secretMountPath` | string | Where the secret volume is mounted if `secretProviderClassName` is set. Defaults to `/mnt/secrets`. |
 
+### `workloadIdentity`
+
+| Field | Type | Description |
+|---|---|---|
+| `clientId` | string | The Azure Workload Identity client ID for this app instance — the `identity_client_id` output from that instance's `launchpad-app-infra-template` apply. When set, the chart renders a `ServiceAccount` annotated with this client ID, labels every pod `azure.workload.identity/use: "true"`, and sets `serviceAccountName` on every component's pod spec so the federation actually applies. Blank (the default) means pods run under the default ServiceAccount — only correct for an instance that declared no Azure resources at all. |
+
 ### `secretProviderClass`
 
 One `SecretProviderClass` resource per app instance (not per component —
 components that need it point at the same one via `secretProviderClassName`).
+Authenticates using `workloadIdentity.clientId` above, not the node's shared
+identity — each app's `SecretProviderClass` can only read the vault its own
+federated identity was actually granted `Key Vault Secrets User` on.
 
 | Field | Type | Description |
 |---|---|---|
@@ -72,6 +81,9 @@ components:
     replicas: 1
     secretProviderClassName: orders-service-secrets
     secretMountPath: /mnt/secrets
+
+workloadIdentity:
+  clientId: "11111111-2222-3333-4444-555555555555"
 
 secretProviderClass:
   enabled: true
@@ -127,11 +139,20 @@ source:
    User` on the vault yet — check the role assignment from
    `modules/keyvault` applied cleanly, and that RBAC propagation (can take
    a couple of minutes) has finished.
-2. `keyvaultName` or `tenantId` in the rendered `values.yaml` doesn't match
+2. `workloadIdentity.clientId` is blank or wrong in the rendered
+   `values.yaml` — the `SecretProviderClass`'s `clientID` parameter comes
+   straight from it, and a mismatch here fails silently at mount time
+   rather than at apply time.
+3. The federated identity credential's `subject` (set in
+   `launchpad-app-infra-template`) doesn't exactly match
+   `system:serviceaccount:<namespace>:<release-name>-sa` for where this
+   is actually deployed — namespace or release name drift between the
+   Terraform side and the GitOps side is the most common cause of this.
+4. `keyvaultName` or `tenantId` in the rendered `values.yaml` doesn't match
    the real vault — compare against `modules/keyvault`'s `name` output for
    that instance, not the input `name` you gave the module (they differ —
    see "Naming" in `modules.md`).
-3. `objectName` in `secrets[]` doesn't match an actual secret name in the
+5. `objectName` in `secrets[]` doesn't match an actual secret name in the
    vault. `az keyvault secret list --vault-name <name>` to check.
 
 **`SecretProviderClass` resource simply doesn't exist.** Check

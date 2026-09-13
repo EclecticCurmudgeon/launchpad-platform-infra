@@ -42,6 +42,15 @@ resource "azurerm_kubernetes_cluster" "this" {
   key_vault_secrets_provider {
     secret_rotation_enabled = true
   }
+
+  # Azure Workload Identity: lets each generated app get its OWN
+  # user-assigned managed identity (created in launchpad-app-infra-template)
+  # federated to its own Kubernetes ServiceAccount, instead of every app
+  # sharing the cluster's one kubelet identity for Key Vault access. This is
+  # what makes the per-app `principal_id` RBAC grants in modules/keyvault
+  # and modules/storage actually mean something.
+  oidc_issuer_enabled      = true
+  workload_identity_enabled = true
 }
 
 # Let the cluster's own (kubelet) identity pull images from the demo ACR

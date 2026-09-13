@@ -22,6 +22,14 @@ components:
     secretProviderClassName: ""
     secretMountPath: /mnt/secrets
 
+# Azure Workload Identity for this app instance. Set by the generic
+# renderer from the instance's Terraform output (launchpad-app-infra-template's
+# identity_client_id). Blank = pods run under the default ServiceAccount
+# with no federated identity — only valid for an instance that declared no
+# Azure resources at all in descriptor.yaml.
+workloadIdentity:
+  clientId: ""
+
 # Populated by the generic renderer only when the app's descriptor.yaml
 # declared `keyvault` as a required resource. enabled: false (the default)
 # means the chart renders no SecretProviderClass at all.

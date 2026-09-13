@@ -13,6 +13,7 @@ Key Vault provider (as an AKS managed add-on), and ArgoCD (via Helm).
 | `azurerm_kubernetes_cluster.this` | The demo cluster. 2 nodes / `Standard_B2s` by default — sized for a demo, not a production workload. |
 | `azurerm_role_assignment.aks_acr_pull` | Grants the cluster's own (kubelet) managed identity `AcrPull` on the ACR, so pods can pull images with no image-pull secret anywhere in a manifest. |
 | `key_vault_secrets_provider` block on the AKS resource | The managed AKS add-on that installs the Secrets Store CSI Driver + Azure Key Vault provider for you — this is what later lets an app's pod mount a Key Vault secret as a volume. |
+| `oidc_issuer_enabled` / `workload_identity_enabled` on the AKS resource | Turns on Azure Workload Identity, so each generated app gets federated as its own managed identity rather than every app sharing the cluster's one kubelet identity for Key Vault access. The cluster's `oidc_issuer_url` output feeds directly into each app's `launchpad-app-infra-template` as `aks_oidc_issuer_url`. |
 | `kubernetes_namespace.argocd` + `helm_release.argocd` | ArgoCD itself, installed into its own namespace via the upstream `argo/argo-cd` chart. |
 
 ## Prerequisites

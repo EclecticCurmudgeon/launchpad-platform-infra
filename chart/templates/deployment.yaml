@@ -17,7 +17,13 @@ spec:
       labels:
         app.kubernetes.io/instance: {{ $.Release.Name }}
         app.kubernetes.io/component: {{ .name }}
+        {{- if $.Values.workloadIdentity.clientId }}
+        azure.workload.identity/use: "true"
+        {{- end }}
     spec:
+      {{- if $.Values.workloadIdentity.clientId }}
+      serviceAccountName: {{ $.Release.Name }}-sa
+      {{- end }}
       containers:
         - name: {{ .name }}
           image: "{{ .image.repository }}:{{ .image.tag }}"
