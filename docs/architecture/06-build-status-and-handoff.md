@@ -1,0 +1,131 @@
+# Build status and how to pick this back up
+
+**Last updated:** 2026-09-16. Update this section (and only this
+section, generally) as the project progresses — it's meant to always
+reflect current reality, not the state at some past milestone.
+
+## What's actually done
+
+All 5 repos exist on GitHub with real, committed code — not
+placeholders — and each has its own `docs/` folder:
+
+- `launchpad-platform-infra` — cluster Terraform, `storage`/`keyvault`
+  modules, the generic Helm chart with Workload Identity support,
+  `docs/runbook.md` (the full apply-through-demo sequence), and this
+  `docs/architecture/` directory.
+- `launchpad-dotnet-app-template` — the minimal .NET app, Dockerfile,
+  `descriptor.yaml`, build-only GitHub Actions workflow.
+- `launchpad-app-infra-template` — per-app Terraform (resource group,
+  workload identity, conditional `storage`/`keyvault` module calls),
+  `workflow_dispatch`-triggered plan/apply workflow that uploads
+  `terraform output -json` as a workflow artifact.
+- `launchpad-gitops` — the ApplicationSet manifest (git generator,
+  multi-source Application combining the OCI chart with this repo's
+  values files), empty `manifests/` ready for the first instance.
+- `launchpad-platform-api` — the Node/TypeScript MCP server
+  (`scaffold_service`, `get_service_status`), Entra ID auth middleware,
+  the GitHub orchestration client, and the pure-function generic
+  renderer. **`npm install` and `npm run typecheck` both pass clean** as
+  of the last fix (see below).
+
+## What has NOT been done yet — this is the important part
+
+**Nothing in this project has been run against real Azure or GitHub
+infrastructure yet.** Every piece above is written, internally reviewed,
+and (for the TypeScript) actually compiled — but:
+
+- `launchpad-platform-infra//cluster` has never been `terraform apply`'d.
+  No resource group, AKS cluster, or ACR exists yet.
+- The chart has never been packaged or pushed to an ACR.
+- The ApplicationSet has never been applied to a real ArgoCD instance.
+- No Entra ID app registrations exist yet (neither the shared
+  generated-app workflow identity nor the platform API's own resource/
+  caller apps).
+- The Terraform state backend storage account (a one-time prerequisite)
+  hasn't been created.
+- `launchpad-platform-api` has never actually been started with real
+  config, and `scaffold_service` has never been called — successfully or
+  otherwise.
+- Neither `orders-service` nor `catalog-service` exist anywhere.
+
+In short: **the codebase is complete and internally consistent; the demo
+has not yet been run once.** `launchpad-platform-infra/docs/runbook.md`
+is the ordered sequence to actually do that, starting from step 1
+(applying the cluster). Nothing before that step has been attempted.
+
+## Known issues already found and fixed (don't rediscover these)
+
+1. **Workload Identity vs. shared kubelet identity** — the chart's
+   `SecretProviderClass` originally authenticated via the cluster's
+   shared kubelet identity, contradicting the per-app isolation the docs
+   promised. Fixed by adding real Azure Workload Identity end to end
+   (see `05-identity-and-security.md`). This is why the cluster Terraform
+   has `oidc_issuer_enabled`/`workload_identity_enabled`, the chart has a
+   `serviceaccount.yaml` template, and `launchpad-app-infra-template`
+   creates a federated identity credential per app.
+2. **Terraform outputs weren't retrievable from CI** — the infra
+   template's workflow originally only echoed `terraform output -json`
+   into the GitHub Actions step summary, which has no stable public API
+   for programmatic retrieval. Fixed by writing outputs to a file and
+   uploading it as a named workflow artifact (`tf-outputs`), which
+   `launchpad-platform-api` downloads via the Actions API.
+3. **`req.auth` naming collision** — `launchpad-platform-api`'s custom
+   Express auth middleware originally attached its own payload to
+   `req.auth`, which collides with a type the MCP SDK's own `Request`
+   typing reserves for OAuth-style `AuthInfo`. Fixed by renaming the
+   custom field to `req.launchpadAuth`. This was the fix that produced
+   the two `npm run typecheck` errors seen during initial validation —
+   if you ever see those same two errors again, this is almost certainly
+   why (e.g. a fresh clone that predates the fix commit).
+
+## Environment note: this codebase was never compiled where it was written
+
+`launchpad-platform-api` was originally written in a sandboxed environment
+whose network egress blocked `registry.npmjs.org` entirely, so `npm
+install`/`tsc` could not be run there. It was hand-reviewed (bracket/brace
+balance, careful reading against each dependency's documented API) but
+**first actually compiled on the machine referenced in this handoff** —
+where `npm run typecheck` passed clean after the `req.auth` fix above.
+If you're setting this up on yet another new machine, `npm install &&
+npm run typecheck` in `launchpad-platform-api` is still worth running
+early, simply as a sanity check that nothing about a different Node
+version or platform changes the result.
+
+## How to pick this project back up on a new computer
+
+Three separate things persist independently of any one computer — know
+which is which:
+
+1. **The design documents** (the real organization's current-state
+   analysis, the production target design, the master roadmap, and the
+   POC plan) live in the user's Claude project, "Agentic Platform
+   Engineering." Project docs are tied to the Claude **account**, not to
+   any device — they're already available from any computer the moment
+   you sign in and open that project. Nothing to do here.
+2. **The code** — all 5 repos — lives on GitHub once pushed. This is the
+   durable source of truth for everything in `04-repository-map.md`
+   onward. **Before switching computers, confirm every repo is actually
+   pushed** (`git status` in each — clean working tree, "up to date with
+   origin/main"), not just committed locally. A repo with local-only
+   commits or uncommitted changes does not follow you to a new machine
+   automatically.
+3. **This Claude conversation/session** — if you're using Cowork,
+   opening the same conversation from the new computer (via your Claude
+   account) continues it with full history and context. What does *not*
+   carry over automatically is the **device link**: the link giving
+   Claude direct file access to `/home/grot/code/launchpad` is specific
+   to this machine. On the new computer, you'll clone the 5 repos to
+   wherever you want them, then use "Link to this computer" (or start a
+   new task with that computer selected) and grant folder access to the
+   new clone location — after that, Claude can pick up exactly where this
+   document leaves off.
+
+## Recommended next action
+
+Work through `launchpad-platform-infra/docs/runbook.md` starting at Step
+1 (apply the cluster) — nothing before that step has been attempted, and
+everything after it depends on the outputs from the step before. Update
+the "last updated" line and status list at the top of this document as
+real progress happens (cluster applied, chart published, first instance
+bootstrapped, etc.) — that's what keeps this file useful as a handoff
+across time, not just across computers.
