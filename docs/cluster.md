@@ -26,7 +26,10 @@ Key Vault provider (as an AKS managed add-on), and ArgoCD (via Helm).
 - Quota for at least 2 general-purpose VMs (`Standard_B2s`) in the chosen
   region on your subscription.
 
-## Apply
+## Local apply (alternative — also how you `destroy`)
+
+The steps below run `apply` from your own machine against local state. This is still the right path for a one-off destroy, or if you'd rather not stand up the CI path below. For an apply that doesn't require your own CLI session or credentials, see "CI-driven apply" further down.
+
 
 The `kubernetes` and `helm` providers in this root module authenticate
 using attributes computed from `azurerm_kubernetes_cluster.this` — which
@@ -37,7 +40,8 @@ apply:
 ```bash
 cd cluster
 cp terraform.tfvars.example terraform.tfvars   # optional — defaults work as-is
-terraform init
+cp backend.hcl.example backend.hcl             # fill in the values from the one-time bootstrap below
+terraform init -backend-config=backend.hcl
 
 # Stage 1: cluster + registry only
 terraform apply \
@@ -87,6 +91,98 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
   -o jsonpath="{.data.password}" | base64 -d
 # username: admin, password: output above
 ```
+
+
+## CI-driven apply
+
+Running `apply` from GitHub Actions instead of your own CLI session means:
+credentials shift from your local `az login` to a service-principal secret
+CI can use; state has to live somewhere durable that both a laptop and a
+fresh runner can reach (local state no longer works at all, even for the
+local path above); the two-stage apply has to be scripted as two explicit
+steps instead of relying on Terraform to sequence a single apply; and a
+foundational apply like this one usually wants a manual approval gate in
+front of it rather than firing on every push. This section covers all
+four; the workflow itself is `.github/workflows/apply-cluster.yml`.
+
+### One-time: bootstrap the state storage account
+
+Terraform can't create the backend it's about to store its own state in —
+this is a small, separate, one-time step, run once by hand (or you can
+mint a tiny separate bootstrap Terraform config for it later; for a demo,
+`az cli` is simpler):
+
+```bash
+TFSTATE_RG=launchpad-tfstate-rg
+TFSTATE_LOCATION=eastus
+TFSTATE_SA=launchpadtfstate$RANDOM   # must be globally unique, lowercase, 3-24 chars, no dashes
+TFSTATE_CONTAINER=cluster
+
+az group create --name "$TFSTATE_RG" --location "$TFSTATE_LOCATION"
+
+az storage account create \
+  --name "$TFSTATE_SA" \
+  --resource-group "$TFSTATE_RG" \
+  --sku Standard_LRS \
+  --allow-blob-public-access false
+
+az storage container create \
+  --name "$TFSTATE_CONTAINER" \
+  --account-name "$TFSTATE_SA" \
+  --auth-mode login
+
+# Let the SAME service principal you put in the AZURE_CREDENTIALS secret
+# read/write state blobs here — this is what use_azuread_auth = true relies
+# on instead of a separate storage-account-key secret:
+az role assignment create \
+  --assignee <appId from that service principal's sdk-auth JSON> \
+  --role "Storage Blob Data Contributor" \
+  --scope $(az storage account show --name "$TFSTATE_SA" --resource-group "$TFSTATE_RG" --query id -o tsv)
+```
+
+Keep `$TFSTATE_RG`, `$TFSTATE_SA`, and `$TFSTATE_CONTAINER` — they're the
+values both `backend.hcl` (local) and the GitHub repo Variables (CI) need
+next.
+
+### One-time: GitHub secret and variables
+
+```bash
+gh variable set TF_BACKEND_RESOURCE_GROUP  --body "$TFSTATE_RG"        -R EclecticCurmudgeon/launchpad-platform-infra
+gh variable set TF_BACKEND_STORAGE_ACCOUNT --body "$TFSTATE_SA"        -R EclecticCurmudgeon/launchpad-platform-infra
+gh variable set TF_BACKEND_CONTAINER       --body "$TFSTATE_CONTAINER" -R EclecticCurmudgeon/launchpad-platform-infra
+
+# Same auth pattern as toneforge's deploy-infra.yml: a service-principal
+# sdk-auth JSON in a single secret, not OIDC federation. Reuse toneforge's
+# existing SP (same JSON) if its subscription is where this demo should
+# live, or mint a fresh one the same way toneforge's workflow doc
+# describes (az ad sp create-for-rbac --sdk-auth --role Contributor
+# --scopes /subscriptions/<sub-id>), then:
+gh secret set AZURE_CREDENTIALS -R EclecticCurmudgeon/launchpad-platform-infra < /path/to/creds.json
+```
+
+### Optional but recommended: an approval gate
+
+The workflow already requires typing `apply` into a `workflow_dispatch`
+input before it will run anything. For a real human-approval gate on top
+of that: **Settings → Environments → New environment**, name it
+`cluster-apply`, add yourself (or your team) under "Required reviewers",
+then uncomment the `environment: cluster-apply` line in
+`apply-cluster.yml`. The job will then pause and wait for an approval
+click before it touches Azure.
+
+### Running it
+
+**Actions tab → "Apply Cluster Infrastructure" → Run workflow**, type
+`apply` into the confirmation box, run. It executes the same two-stage
+apply as the local path above (stage 1: resource group + ACR + AKS +
+ACR-pull role assignment; stage 2: the ArgoCD namespace and Helm release),
+against the same remote state the local path now also uses — so you can
+freely switch between running it from CI and running it locally with
+`terraform init -backend-config=backend.hcl`, and both see the same state.
+
+`terraform destroy` is not wired up as a workflow on purpose — tearing
+down the whole demo platform is exactly the kind of action that should
+stay a deliberate local command, not a button in CI.
 
 ## Cost note
 

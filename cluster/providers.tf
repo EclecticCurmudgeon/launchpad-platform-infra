@@ -20,9 +20,15 @@ terraform {
     }
   }
 
-  # MVP: local state is fine for a demo cluster you stand up and tear down
-  # yourself. Production would point this at a remote backend (azurerm
-  # storage account) instead.
+  # Remote state. Local state (the old default) only works when the same
+  # machine that ran the last apply runs the next one — that stops being
+  # true the moment `apply` can also run from a GitHub Actions runner,
+  # which is a fresh ephemeral VM with no .tfstate on it every time.
+  # Values are deliberately left blank here and supplied at `terraform
+  # init` time via `-backend-config` (see backend.hcl.example locally, or
+  # the apply-cluster.yml workflow for CI) so nothing environment-specific
+  # is hardcoded into version control.
+  backend "azurerm" {}
 }
 
 provider "azurerm" {
@@ -33,8 +39,10 @@ provider "azurerm" {
 # computed from azurerm_kubernetes_cluster.this, which doesn't exist until
 # the cluster is created. Terraform can usually sequence this correctly in
 # a single `terraform apply`, but if you hit a provider-auth error on a
-# from-scratch apply, run the two-stage apply documented in README.md
-# instead: create the cluster first, then apply everything else.
+# from-scratch apply, run the two-stage apply documented in docs/cluster.md
+# instead: create the cluster first, then apply everything else. The
+# apply-cluster.yml GitHub Actions workflow already does this as two
+# explicit steps.
 
 provider "kubernetes" {
   host                   = azurerm_kubernetes_cluster.this.kube_config.0.host

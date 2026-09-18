@@ -1,6 +1,6 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-16. Update this section (and only this
+**Last updated:** 2026-09-18. Update this section (and only this
 section, generally) as the project progresses — it's meant to always
 reflect current reality, not the state at some past milestone.
 
@@ -12,7 +12,12 @@ placeholders — and each has its own `docs/` folder:
 - `launchpad-platform-infra` — cluster Terraform, `storage`/`keyvault`
   modules, the generic Helm chart with Workload Identity support,
   `docs/runbook.md` (the full apply-through-demo sequence), and this
-  `docs/architecture/` directory.
+  `docs/architecture/` directory. `cluster/` now also has a GitHub
+  Actions path to apply it (`.github/workflows/apply-cluster.yml` +
+  `docs/cluster.md#ci-driven-apply`), modeled on the `toneforge` project's
+  `deploy-infra.yml` (service-principal secret, not OIDC — a deliberate
+  POC simplification). This changes *how* the cluster gets applied, not
+  *whether* it has been — see below, still not run.
 - `launchpad-dotnet-app-template` — the minimal .NET app, Dockerfile,
   `descriptor.yaml`, build-only GitHub Actions workflow.
 - `launchpad-app-infra-template` — per-app Terraform (resource group,
@@ -36,13 +41,17 @@ and (for the TypeScript) actually compiled — but:
 
 - `launchpad-platform-infra//cluster` has never been `terraform apply`'d.
   No resource group, AKS cluster, or ACR exists yet.
+- The Terraform state backend storage account is also not yet created
+  (`docs/cluster.md#ci-driven-apply` has the bootstrap commands) — needed
+  before *either* the local or the CI apply path can run, since the
+  backend block is no longer optional now that CI apply is possible.
+  The `AZURE_CREDENTIALS` GitHub secret and the three `TF_BACKEND_*`
+  repo variables the workflow needs are also not yet set.
 - The chart has never been packaged or pushed to an ACR.
 - The ApplicationSet has never been applied to a real ArgoCD instance.
 - No Entra ID app registrations exist yet (neither the shared
   generated-app workflow identity nor the platform API's own resource/
   caller apps).
-- The Terraform state backend storage account (a one-time prerequisite)
-  hasn't been created.
 - `launchpad-platform-api` has never actually been started with real
   config, and `scaffold_service` has never been called — successfully or
   otherwise.

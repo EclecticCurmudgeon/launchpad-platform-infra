@@ -1,0 +1,114 @@
+# ---------------------------------------------------------------------------
+# apply-cluster.yml
+#
+# Applies launchpad-platform-infra//cluster's Terraform: resource group,
+# AKS, ACR, and ArgoCD. Modeled on toneforge's deploy-infra.yml pattern —
+# azure/login with a service-principal secret (not OIDC federation), which
+# is a deliberate simplification for this POC — but adapted for
+# Terraform's two-stage apply instead of a single Bicep deployment, and
+# gated as workflow_dispatch-only (plus a typed confirmation) since this
+# is a rare, deliberate, foundational apply, not something that should
+# fire on every push to infra/**.
+#
+# Required GitHub Secrets (Settings -> Secrets and variables -> Actions):
+#   AZURE_CREDENTIALS — sdk-auth JSON service principal, same shape
+#                        toneforge's deploy-infra.yml uses. Either reuse
+#                        that same SP (if its subscription is where this
+#                        demo should live) or mint a fresh one:
+#                          az ad sp create-for-rbac --sdk-auth \
+#                            --role Contributor \
+#                            --scopes /subscriptions/<sub-id>
+#
+# Required GitHub Actions Variables (same location, "Variables" tab):
+#   TF_BACKEND_RESOURCE_GROUP  — resource group holding the state storage account
+#   TF_BACKEND_STORAGE_ACCOUNT — that storage account's name
+#   TF_BACKEND_CONTAINER       — blob container name (e.g. "cluster")
+#
+# One-time prerequisite: the state storage account itself, plus a role
+# assignment granting the AZURE_CREDENTIALS service principal
+# "Storage Blob Data Contributor" on it. See
+# docs/cluster.md#ci-driven-apply for the exact bootstrap commands — this
+# workflow assumes that's already done.
+#
+# Recommended hardening (not yet wired up): protect this with a GitHub
+# Environment (e.g. "cluster-apply") with required reviewers, then
+# uncomment the `environment:` line below. That gives a real human
+# approval gate in front of a foundational-infra apply, on top of the
+# typed confirmation input. See docs/cluster.md#ci-driven-apply.
+# ---------------------------------------------------------------------------
+
+name: Apply Cluster Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "apply" to confirm you want to run terraform apply against Azure'
+        required: true
+
+jobs:
+  apply-cluster:
+    name: Terraform apply (cluster/)
+    runs-on: ubuntu-latest
+    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers
+    defaults:
+      run:
+        working-directory: cluster
+
+    steps:
+      - name: Check confirmation input
+        if: github.event.inputs.confirm != 'apply'
+        run: |
+          echo "::error::Confirmation input must be exactly 'apply' — got '${{ github.event.inputs.confirm }}'"
+          exit 1
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform init (remote state)
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TF_BACKEND_CONTAINER }}" \
+            -backend-config="key=cluster.tfstate" \
+            -backend-config="use_azuread_auth=true"
+
+      # Stage 1: the kubernetes/helm providers (see providers.tf) authenticate
+      # off attributes computed from azurerm_kubernetes_cluster.this, which
+      # doesn't exist yet on a from-scratch apply. Scripting the two-stage
+      # apply from docs/cluster.md as two explicit steps sidesteps the
+      # provider chicken-and-egg problem entirely, rather than trying to
+      # make a single `apply` sequence itself correctly.
+      - name: Terraform apply — stage 1 (cluster + registry)
+        run: |
+          terraform apply -auto-approve \
+            -target=azurerm_resource_group.this \
+            -target=azurerm_container_registry.this \
+            -target=azurerm_kubernetes_cluster.this \
+            -target=azurerm_role_assignment.aks_acr_pull
+
+      - name: Terraform apply — stage 2 (namespace + ArgoCD)
+        run: terraform apply -auto-approve
+
+      - name: Print outputs
+        run: |
+          echo "============================================"
+          echo "resource_group_name: $(terraform output -raw resource_group_name)"
+          echo "aks_cluster_name:    $(terraform output -raw aks_cluster_name)"
+          echo "acr_login_server:    $(terraform output -raw acr_login_server)"
+          echo "oidc_issuer_url:     $(terraform output -raw oidc_issuer_url)"
+          echo "============================================"
+          echo "kube_config_raw is sensitive and intentionally not printed here."
+          echo "Fetch cluster credentials with:"
+          echo "  az aks get-credentials --resource-group $(terraform output -raw resource_group_name) --name $(terraform output -raw aks_cluster_name)"

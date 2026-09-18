@@ -1,0 +1,18 @@
+# Copy to backend.hcl (gitignored) for local `terraform init
+# -backend-config=backend.hcl`. The apply-cluster.yml GitHub Actions
+# workflow passes the same values as individual -backend-config flags,
+# sourced from repo Variables instead of this file — see
+# ../docs/cluster.md#ci-driven-apply.
+#
+# These point at the ONE-TIME state storage account created by the
+# bootstrap steps in cluster.md's "CI-driven apply" section. No storage
+# key lives here: use_azuread_auth = true means Terraform authenticates to
+# this storage account with whatever Azure identity is already active
+# (your own `az login` locally, or the AZURE_CREDENTIALS service principal
+# in CI) instead of a separate key or SAS token.
+
+resource_group_name  = "launchpad-tfstate-rg"
+storage_account_name = "launchpadtfstateXXXXX"   # must be globally unique — see cluster.md
+container_name       = "cluster"
+key                  = "cluster.tfstate"
+use_azuread_auth     = true
