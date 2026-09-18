@@ -207,6 +207,55 @@ az ad app federated-credential create \
   }'
 ```
 
+### Gotcha: GitHub may present an ID-based subject, not a name-based one
+
+The federated credential above assumes GitHub's OIDC token has a subject
+like `repo:<owner>/<repo>:ref:refs/heads/<branch>`. That's the common
+case, but some accounts/orgs have a setting enabled ("customize the
+subject claim" / stable-ID subjects, meant to survive a repo rename or
+transfer) that changes the format to include each side's numeric ID:
+`repo:<owner-login>@<owner-id>/<repo-name>@<repo-id>:ref:refs/heads/<branch>`.
+There isn't a reliable way to know which format applies to a given
+account without checking.
+
+**Check ahead of time** (avoids a wasted failed run):
+
+```bash
+gh api repos/<owner>/<repo> --jq '{owner_id: .owner.id, repo_id: .id}'
+```
+
+If you're not sure whether your account uses the plain or ID-based form,
+just try the plain form first (as created above) — if it's wrong, the
+next apply-cluster.yml run's "Log in to Azure" step fails fast with a
+clear signal:
+
+```
+AADSTS700213: No matching federated identity record found for presented
+assertion subject '<the exact subject GitHub actually sent>'. ...
+```
+
+That error prints the **exact** subject GitHub presented — copy it
+verbatim and update the federated credential to match:
+
+```bash
+az ad app federated-credential update   --id "$APP_ID"   --federated-credential-id "launchpad-platform-infra-main"   --parameters '{
+    "name": "launchpad-platform-infra-main",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "subject": "<paste the exact subject from the error here>",
+    "audiences": ["api://AzureADTokenExchange"]
+  }'
+```
+
+(Older `az` CLI without `federated-credential update`: `az ad app
+federated-credential delete --id "$APP_ID" --federated-credential-id
+"launchpad-platform-infra-main"`, then re-run the `create` command above
+with the corrected `subject`.)
+
+If your account turns out to use the ID-based form, the **second**
+(environment-scoped) federated credential a few steps up needs the same
+treatment — swap in `<owner-login>@<owner-id>/<repo-name>@<repo-id>` there
+too, not just on the branch-scoped one.
+
 ### One-time: GitHub variables
 
 Everything below is a repo Variable, not a Secret — a client ID, tenant
@@ -264,11 +313,19 @@ with `terraform destroy` from the `cluster/` directory when you're done.
 
 ## Troubleshooting
 
+**`Log in to Azure` step fails with `AADSTS700213: No matching federated
+identity record found for presented assertion subject '...'`.** The
+federated credential's `subject` doesn't match what GitHub actually sent
+— almost always the ID-based vs. name-based subject format mismatch. See
+"Gotcha: GitHub may present an ID-based subject, not a name-based one"
+under "CI-driven apply" above; the fix is to copy the exact subject from
+this error into the federated credential.
+
 **`terraform apply` (stage 2) can't authenticate the kubernetes/helm
-provider.** See "Apply" above — this is the known chicken-and-egg issue
-with provider blocks that depend on a resource's computed attributes.
-Re-running `terraform apply` after the cluster settles almost always
-resolves it.
+provider.** See "Local apply" above — this is the known chicken-and-egg
+issue with provider blocks that depend on a resource's computed
+attributes. Re-running `terraform apply` after the cluster settles almost
+always resolves it.
 
 **`azurerm_kubernetes_cluster` fails with a quota or SKU-availability
 error.** Azure-side capacity constraint in your subscription/region, not a

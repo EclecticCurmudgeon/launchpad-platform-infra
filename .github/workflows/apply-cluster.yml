@@ -31,6 +31,11 @@
 #   - a federated credential on the app registration trusting GitHub's
 #     OIDC issuer for this repo/branch
 #
+# If "Log in to Azure" fails with AADSTS700213 ("No matching federated
+# identity record found..."), your account presents an ID-based subject
+# claim, not the plain owner/repo form — see docs/cluster.md's "Gotcha:
+# GitHub may present an ID-based subject" for the fix.
+#
 # Recommended hardening (not yet wired up): protect this with a GitHub
 # Environment (e.g. "cluster-apply") with required reviewers, then
 # uncomment the `environment:` line below. That gives a real human
