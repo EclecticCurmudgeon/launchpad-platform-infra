@@ -14,10 +14,13 @@ placeholders — and each has its own `docs/` folder:
   `docs/runbook.md` (the full apply-through-demo sequence), and this
   `docs/architecture/` directory. `cluster/` now also has a GitHub
   Actions path to apply it (`.github/workflows/apply-cluster.yml` +
-  `docs/cluster.md#ci-driven-apply`), modeled on the `toneforge` project's
-  `deploy-infra.yml` (service-principal secret, not OIDC — a deliberate
-  POC simplification). This changes *how* the cluster gets applied, not
-  *whether* it has been — see below, still not run.
+  `docs/cluster.md#ci-driven-apply`): OIDC-federated login (an Entra app
+  registration + federated credential, no stored client secret), remote
+  state, a two-stage apply scripted as explicit steps, and a typed
+  confirmation gate (with a documented but not-yet-wired-up GitHub
+  Environment approval gate as a further hardening step). This changes
+  *how* the cluster gets applied, not *whether* it has been — see below,
+  still not run.
 - `launchpad-dotnet-app-template` — the minimal .NET app, Dockerfile,
   `descriptor.yaml`, build-only GitHub Actions workflow.
 - `launchpad-app-infra-template` — per-app Terraform (resource group,
@@ -41,12 +44,15 @@ and (for the TypeScript) actually compiled — but:
 
 - `launchpad-platform-infra//cluster` has never been `terraform apply`'d.
   No resource group, AKS cluster, or ACR exists yet.
-- The Terraform state backend storage account is also not yet created
-  (`docs/cluster.md#ci-driven-apply` has the bootstrap commands) — needed
-  before *either* the local or the CI apply path can run, since the
-  backend block is no longer optional now that CI apply is possible.
-  The `AZURE_CREDENTIALS` GitHub secret and the three `TF_BACKEND_*`
-  repo variables the workflow needs are also not yet set.
+- The Terraform state backend storage account has been created (outside
+  Terraform, per `docs/cluster.md#ci-driven-apply`), but the Entra app
+  registration + federated credential for OIDC login, the RBAC role
+  assignments (subscription Contributor + Storage Blob Data Contributor
+  on that storage account), and the six GitHub repo Variables
+  (`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID` +
+  `TF_BACKEND_RESOURCE_GROUP`/`TF_BACKEND_STORAGE_ACCOUNT`/
+  `TF_BACKEND_CONTAINER`) have not been set up yet — the workflow isn't
+  runnable until they are.
 - The chart has never been packaged or pushed to an ACR.
 - The ApplicationSet has never been applied to a real ArgoCD instance.
 - No Entra ID app registrations exist yet (neither the shared

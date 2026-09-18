@@ -2,39 +2,45 @@
 # apply-cluster.yml
 #
 # Applies launchpad-platform-infra//cluster's Terraform: resource group,
-# AKS, ACR, and ArgoCD. Modeled on toneforge's deploy-infra.yml pattern —
-# azure/login with a service-principal secret (not OIDC federation), which
-# is a deliberate simplification for this POC — but adapted for
-# Terraform's two-stage apply instead of a single Bicep deployment, and
-# gated as workflow_dispatch-only (plus a typed confirmation) since this
-# is a rare, deliberate, foundational apply, not something that should
-# fire on every push to infra/**.
+# AKS, ACR, and ArgoCD. Two-stage apply (see providers.tf and docs/cluster.md
+# for why), gated as workflow_dispatch-only (plus a typed confirmation)
+# since this is a rare, deliberate, foundational apply, not something that
+# should fire on every push to infra/**.
 #
-# Required GitHub Secrets (Settings -> Secrets and variables -> Actions):
-#   AZURE_CREDENTIALS — sdk-auth JSON service principal, same shape
-#                        toneforge's deploy-infra.yml uses. Either reuse
-#                        that same SP (if its subscription is where this
-#                        demo should live) or mint a fresh one:
-#                          az ad sp create-for-rbac --sdk-auth \
-#                            --role Contributor \
-#                            --scopes /subscriptions/<sub-id>
+# Auth: OIDC federation, not a stored secret. GitHub issues this job a
+# short-lived OIDC token; Entra ID trusts it (and only it — scoped to this
+# exact repo+branch) via a federated credential on an app registration, in
+# exchange for an Azure access token. No client secret exists anywhere.
+# Full one-time setup: docs/cluster.md#ci-driven-apply.
 #
-# Required GitHub Actions Variables (same location, "Variables" tab):
+# Required GitHub Actions Variables (Settings -> Secrets and variables ->
+# Actions -> Variables tab — none of these are secrets):
+#   AZURE_CLIENT_ID            — the app registration's application (client) ID
+#   AZURE_TENANT_ID            — your Entra tenant ID
+#   AZURE_SUBSCRIPTION_ID      — the subscription this demo runs in
 #   TF_BACKEND_RESOURCE_GROUP  — resource group holding the state storage account
 #   TF_BACKEND_STORAGE_ACCOUNT — that storage account's name
 #   TF_BACKEND_CONTAINER       — blob container name (e.g. "cluster")
 #
-# One-time prerequisite: the state storage account itself, plus a role
-# assignment granting the AZURE_CREDENTIALS service principal
-# "Storage Blob Data Contributor" on it. See
-# docs/cluster.md#ci-driven-apply for the exact bootstrap commands — this
-# workflow assumes that's already done.
+# One-time prerequisites (docs/cluster.md#ci-driven-apply has the exact
+# commands for all of this):
+#   - the state storage account itself
+#   - an Entra app registration + service principal
+#   - that principal granted Contributor (subscription) and Storage Blob
+#     Data Contributor (the state storage account)
+#   - a federated credential on the app registration trusting GitHub's
+#     OIDC issuer for this repo/branch
 #
 # Recommended hardening (not yet wired up): protect this with a GitHub
 # Environment (e.g. "cluster-apply") with required reviewers, then
 # uncomment the `environment:` line below. That gives a real human
 # approval gate in front of a foundational-infra apply, on top of the
-# typed confirmation input. See docs/cluster.md#ci-driven-apply.
+# typed confirmation input. If you do this, add a SECOND federated
+# credential scoped to that environment (subject
+# repo:<owner>/<repo>:environment:cluster-apply) — the OIDC token's
+# subject claim changes once a run has to pass an Environment gate, so
+# the branch-scoped credential alone won't match anymore.
+# See docs/cluster.md#ci-driven-apply.
 # ---------------------------------------------------------------------------
 
 name: Apply Cluster Infrastructure
@@ -50,10 +56,21 @@ jobs:
   apply-cluster:
     name: Terraform apply (cluster/)
     runs-on: ubuntu-latest
-    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers
+    permissions:
+      id-token: write   # required — this is what lets GitHub mint the OIDC token this job exchanges for an Azure token
+      contents: read
+    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers (see header comment)
     defaults:
       run:
         working-directory: cluster
+    env:
+      # Lets the azurerm Terraform provider authenticate via OIDC token
+      # exchange directly, independent of (and more robust than relying
+      # on) the Azure CLI session azure/login also sets up below.
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_USE_OIDC: true
 
     steps:
       - name: Check confirmation input
@@ -68,7 +85,9 @@ jobs:
       - name: Log in to Azure
         uses: azure/login@v2
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3

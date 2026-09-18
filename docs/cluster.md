@@ -96,14 +96,22 @@ kubectl -n argocd get secret argocd-initial-admin-secret \
 ## CI-driven apply
 
 Running `apply` from GitHub Actions instead of your own CLI session means:
-credentials shift from your local `az login` to a service-principal secret
-CI can use; state has to live somewhere durable that both a laptop and a
-fresh runner can reach (local state no longer works at all, even for the
-local path above); the two-stage apply has to be scripted as two explicit
-steps instead of relying on Terraform to sequence a single apply; and a
+credentials shift from your local `az login` to something CI can use;
+state has to live somewhere durable that both a laptop and a fresh runner
+can reach (local state no longer works at all, even for the local path
+above); the two-stage apply has to be scripted as two explicit steps
+instead of relying on Terraform to sequence a single apply; and a
 foundational apply like this one usually wants a manual approval gate in
 front of it rather than firing on every push. This section covers all
 four; the workflow itself is `.github/workflows/apply-cluster.yml`.
+
+**Auth is OIDC federation, not a stored secret.** An Entra app
+registration has a federated credential that trusts GitHub's own OIDC
+issuer, but only for tokens asserting they came from this exact
+repo+branch (or, once the approval gate below is wired up, this exact
+Environment). GitHub mints that token fresh for each job run; nothing
+long-lived sits in a GitHub secret at all — there's no client secret to
+leak, rotate, or accidentally reuse across repos.
 
 ### One-time: bootstrap the state storage account
 
@@ -131,11 +139,12 @@ az storage container create \
   --account-name "$TFSTATE_SA" \
   --auth-mode login
 
-# Let the SAME service principal you put in the AZURE_CREDENTIALS secret
-# read/write state blobs here — this is what use_azuread_auth = true relies
-# on instead of a separate storage-account-key secret:
+# Let the OIDC app registration you create below read/write state blobs
+# here — this is what use_azuread_auth = true relies on instead of a
+# separate storage-account-key secret. Run this AFTER step "Create the
+# OIDC identity" further down, once you have $APP_ID.
 az role assignment create \
-  --assignee <appId from that service principal's sdk-auth JSON> \
+  --assignee "$APP_ID" \
   --role "Storage Blob Data Contributor" \
   --scope $(az storage account show --name "$TFSTATE_SA" --resource-group "$TFSTATE_RG" --query id -o tsv)
 ```
@@ -144,20 +153,81 @@ Keep `$TFSTATE_RG`, `$TFSTATE_SA`, and `$TFSTATE_CONTAINER` — they're the
 values both `backend.hcl` (local) and the GitHub repo Variables (CI) need
 next.
 
-### One-time: GitHub secret and variables
+### One-time: create the OIDC identity
+
+This is the one genuinely new piece versus a secret-based login. It's an
+app registration (the identity that logs in), a service principal record
+for it, the same two RBAC role assignments a secret-based SP would've
+needed, and a federated credential (the actual OIDC trust relationship).
 
 ```bash
+APP_NAME="launchpad-cluster-apply"
+APP_ID=$(az ad app create --display-name "$APP_NAME" --query appId -o tsv)
+az ad sp create --id "$APP_ID"
+echo "APP_ID=$APP_ID"   # you'll need this again below and in the storage role assignment above
+
+SUB_ID=$(az account show --query id -o tsv)
+TENANT_ID=$(az account show --query tenantId -o tsv)
+
+# Contributor on the subscription — same scope a secret-based SP would need.
+# Narrow this to a specific resource group instead if you'd rather.
+az role assignment create \
+  --assignee "$APP_ID" \
+  --role "Contributor" \
+  --scope "/subscriptions/$SUB_ID"
+
+# The federated credential: tells Entra to trust an OIDC token from
+# GitHub's issuer, but ONLY one whose subject claim says it came from this
+# exact repo, on this exact branch. This is an exact string match — no
+# wildcards.
+az ad app federated-credential create \
+  --id "$APP_ID" \
+  --parameters '{
+    "name": "launchpad-platform-infra-main",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "subject": "repo:EclecticCurmudgeon/launchpad-platform-infra:ref:refs/heads/main",
+    "audiences": ["api://AzureADTokenExchange"]
+  }'
+```
+
+If you later wire up the `cluster-apply` Environment approval gate below,
+add a **second** federated credential rather than replacing this one — a
+`workflow_dispatch` run that has to pass through an Environment presents a
+different subject claim (`repo:<owner>/<repo>:environment:cluster-apply`)
+than a plain branch-triggered run does:
+
+```bash
+az ad app federated-credential create \
+  --id "$APP_ID" \
+  --parameters '{
+    "name": "launchpad-platform-infra-cluster-apply-env",
+    "issuer": "https://token.actions.githubusercontent.com",
+    "subject": "repo:EclecticCurmudgeon/launchpad-platform-infra:environment:cluster-apply",
+    "audiences": ["api://AzureADTokenExchange"]
+  }'
+```
+
+### One-time: GitHub variables
+
+Everything below is a repo Variable, not a Secret — a client ID, tenant
+ID, and subscription ID aren't sensitive on their own; the federated
+credential above is what actually gates access, and only GitHub's own
+OIDC token can satisfy it.
+
+```bash
+gh variable set AZURE_CLIENT_ID       --body "$APP_ID"                 -R EclecticCurmudgeon/launchpad-platform-infra
+gh variable set AZURE_TENANT_ID       --body "$TENANT_ID"              -R EclecticCurmudgeon/launchpad-platform-infra
+gh variable set AZURE_SUBSCRIPTION_ID --body "$SUB_ID"                 -R EclecticCurmudgeon/launchpad-platform-infra
 gh variable set TF_BACKEND_RESOURCE_GROUP  --body "$TFSTATE_RG"        -R EclecticCurmudgeon/launchpad-platform-infra
 gh variable set TF_BACKEND_STORAGE_ACCOUNT --body "$TFSTATE_SA"        -R EclecticCurmudgeon/launchpad-platform-infra
 gh variable set TF_BACKEND_CONTAINER       --body "$TFSTATE_CONTAINER" -R EclecticCurmudgeon/launchpad-platform-infra
+```
 
-# Same auth pattern as toneforge's deploy-infra.yml: a service-principal
-# sdk-auth JSON in a single secret, not OIDC federation. Reuse toneforge's
-# existing SP (same JSON) if its subscription is where this demo should
-# live, or mint a fresh one the same way toneforge's workflow doc
-# describes (az ad sp create-for-rbac --sdk-auth --role Contributor
-# --scopes /subscriptions/<sub-id>), then:
-gh secret set AZURE_CREDENTIALS -R EclecticCurmudgeon/launchpad-platform-infra < /path/to/creds.json
+If you'd already created an `AZURE_CREDENTIALS` secret from an earlier
+version of this doc, delete it — the workflow no longer reads it:
+
+```bash
+gh secret delete AZURE_CREDENTIALS -R EclecticCurmudgeon/launchpad-platform-infra
 ```
 
 ### Optional but recommended: an approval gate
