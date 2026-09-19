@@ -26,8 +26,11 @@
 # commands for all of this):
 #   - the state storage account itself
 #   - an Entra app registration + service principal
-#   - that principal granted Contributor (subscription) and Storage Blob
-#     Data Contributor (the state storage account)
+#   - that principal granted Contributor AND User Access Administrator
+#     (subscription) — Contributor alone can't create the
+#     azurerm_role_assignment.aks_acr_pull resource in cluster/main.tf,
+#     since Contributor deliberately excludes RBAC-write actions — plus
+#     Storage Blob Data Contributor (the state storage account)
 #   - a federated credential on the app registration trusting GitHub's
 #     OIDC issuer for this repo/branch
 #
@@ -35,6 +38,11 @@
 # identity record found..."), your account presents an ID-based subject
 # claim, not the plain owner/repo form — see docs/cluster.md's "Gotcha:
 # GitHub may present an ID-based subject" for the fix.
+#
+# If stage 1 fails on azurerm_role_assignment.aks_acr_pull with a 403
+# AuthorizationFailed on roleAssignments/write, the app registration is
+# missing the User Access Administrator grant above — Contributor alone
+# is not enough to create a role assignment.
 #
 # Recommended hardening (not yet wired up): protect this with a GitHub
 # Environment (e.g. "cluster-apply") with required reviewers, then

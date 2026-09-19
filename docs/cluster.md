@@ -157,8 +157,9 @@ next.
 
 This is the one genuinely new piece versus a secret-based login. It's an
 app registration (the identity that logs in), a service principal record
-for it, the same two RBAC role assignments a secret-based SP would've
-needed, and a federated credential (the actual OIDC trust relationship).
+for it, the RBAC role assignments a secret-based SP would've needed (plus
+one Contributor alone doesn't cover — see the note below), and a
+federated credential (the actual OIDC trust relationship).
 
 ```bash
 APP_NAME="launchpad-cluster-apply"
@@ -175,6 +176,18 @@ az role assignment create \
   --assignee "$APP_ID" \
   --role "Contributor" \
   --scope "/subscriptions/$SUB_ID"
+
+# Contributor deliberately excludes Microsoft.Authorization/*/Write — it
+# can create resources but can't grant access to them. cluster/main.tf has
+# one resource that does exactly that (azurerm_role_assignment.aks_acr_pull,
+# granting the AKS kubelet identity AcrPull on the ACR), so the identity
+# running `apply` needs this in addition to Contributor, at the same scope:
+az role assignment create \
+  --assignee "$APP_ID" \
+  --role "User Access Administrator" \
+  --scope "/subscriptions/$SUB_ID"
+# (Owner covers both Contributor and User Access Administrator in one role,
+# if you'd rather grant a single role than two.)
 
 # The federated credential: tells Entra to trust an OIDC token from
 # GitHub's issuer, but ONLY one whose subject claim says it came from this
@@ -320,6 +333,17 @@ federated credential's `subject` doesn't match what GitHub actually sent
 "Gotcha: GitHub may present an ID-based subject, not a name-based one"
 under "CI-driven apply" above; the fix is to copy the exact subject from
 this error into the federated credential.
+
+**Stage 1 fails on `azurerm_role_assignment.aks_acr_pull` with `403
+AuthorizationFailed` on `Microsoft.Authorization/roleAssignments/write`.**
+The identity running `apply` only has `Contributor`, which deliberately
+excludes RBAC-write actions — it can create resources but can't grant
+access to them, and this resource does exactly that (AcrPull for the AKS
+kubelet identity). Grant it `User Access Administrator` at the same scope
+as its `Contributor` grant (see "One-time: create the OIDC identity"
+above) and re-run — the resource group, ACR, and AKS cluster created
+before the failure are already in state, so the re-run only needs to add
+the missing role assignment before moving on.
 
 **`terraform apply` (stage 2) can't authenticate the kubernetes/helm
 provider.** See "Local apply" above — this is the known chicken-and-egg
