@@ -1,6 +1,6 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-18. Update this section (and only this
+**Last updated:** 2026-09-21. Update this section (and only this
 section, generally) as the project progresses — it's meant to always
 reflect current reality, not the state at some past milestone.
 
@@ -12,15 +12,15 @@ placeholders — and each has its own `docs/` folder:
 - `launchpad-platform-infra` — cluster Terraform, `storage`/`keyvault`
   modules, the generic Helm chart with Workload Identity support,
   `docs/runbook.md` (the full apply-through-demo sequence), and this
-  `docs/architecture/` directory. `cluster/` now also has a GitHub
-  Actions path to apply it (`.github/workflows/apply-cluster.yml` +
+  `docs/architecture/` directory. `cluster/` has a GitHub Actions path to
+  apply it (`.github/workflows/apply-cluster.yml` +
   `docs/cluster.md#ci-driven-apply`): OIDC-federated login (an Entra app
   registration + federated credential, no stored client secret), remote
   state, a two-stage apply scripted as explicit steps, and a typed
   confirmation gate (with a documented but not-yet-wired-up GitHub
-  Environment approval gate as a further hardening step). This changes
-  *how* the cluster gets applied, not *whether* it has been — see below,
-  still not run.
+  Environment approval gate as a further hardening step).
+  **`cluster/` has now actually been applied via this workflow** —
+  see below, this is real infrastructure now, not just a runnable path.
 - `launchpad-dotnet-app-template` — the minimal .NET app, Dockerfile,
   `descriptor.yaml`, build-only GitHub Actions workflow.
 - `launchpad-app-infra-template` — per-app Terraform (resource group,
@@ -36,23 +36,27 @@ placeholders — and each has its own `docs/` folder:
   renderer. **`npm install` and `npm run typecheck` both pass clean** as
   of the last fix (see below).
 
-## What has NOT been done yet — this is the important part
+## What has been run against real infrastructure — and what hasn't yet
 
-**Nothing in this project has been run against real Azure or GitHub
-infrastructure yet.** Every piece above is written, internally reviewed,
-and (for the TypeScript) actually compiled — but:
+**The cluster is live.** `launchpad-platform-infra//cluster` has been
+applied via `.github/workflows/apply-cluster.yml` (OIDC login, remote
+state) — a real resource group (`launchpad-rg`), AKS cluster
+(`launchpad-aks`), ACR (`launchpadacrk3ms0a`), the AcrPull role
+assignment, and ArgoCD are all running on Azure. The one-time identity
+setup this needed (Entra app registration, federated credential,
+Contributor + **User Access Administrator** — Contributor alone can't
+create the AcrPull role assignment — + Storage Blob Data Contributor on
+the state storage account, six GitHub repo Variables) is done and
+documented in `docs/cluster.md#ci-driven-apply`, including two gotchas
+hit and fixed along the way: GitHub's ID-based OIDC subject-claim format
+(some accounts present `owner@id/repo@id` instead of plain
+`owner/repo` — see "Gotcha" in that doc), and the missing
+User Access Administrator grant. **Not yet verified**: nobody has run
+`kubectl get nodes` / `kubectl get pods -n argocd` against it yet to
+confirm the cluster is healthy, not just that `terraform apply` exited 0.
 
-- `launchpad-platform-infra//cluster` has never been `terraform apply`'d.
-  No resource group, AKS cluster, or ACR exists yet.
-- The Terraform state backend storage account has been created (outside
-  Terraform, per `docs/cluster.md#ci-driven-apply`), but the Entra app
-  registration + federated credential for OIDC login, the RBAC role
-  assignments (subscription Contributor + Storage Blob Data Contributor
-  on that storage account), and the six GitHub repo Variables
-  (`AZURE_CLIENT_ID`/`AZURE_TENANT_ID`/`AZURE_SUBSCRIPTION_ID` +
-  `TF_BACKEND_RESOURCE_GROUP`/`TF_BACKEND_STORAGE_ACCOUNT`/
-  `TF_BACKEND_CONTAINER`) have not been set up yet — the workflow isn't
-  runnable until they are.
+Everything from here down in the runbook is still untouched:
+
 - The chart has never been packaged or pushed to an ACR.
 - The ApplicationSet has never been applied to a real ArgoCD instance.
 - No Entra ID app registrations exist yet (neither the shared
@@ -63,10 +67,11 @@ and (for the TypeScript) actually compiled — but:
   otherwise.
 - Neither `orders-service` nor `catalog-service` exist anywhere.
 
-In short: **the codebase is complete and internally consistent; the demo
-has not yet been run once.** `launchpad-platform-infra/docs/runbook.md`
-is the ordered sequence to actually do that, starting from step 1
-(applying the cluster). Nothing before that step has been attempted.
+In short: **the codebase is complete and internally consistent; the
+cluster (runbook step 1) is the first piece of the demo actually running
+against real Azure.** `launchpad-platform-infra/docs/runbook.md` is the
+ordered sequence for everything else — next up is step 2 (package and
+publish the chart to the now-live ACR).
 
 ## Known issues already found and fixed (don't rediscover these)
 
@@ -137,10 +142,14 @@ which is which:
 
 ## Recommended next action
 
-Work through `launchpad-platform-infra/docs/runbook.md` starting at Step
-1 (apply the cluster) — nothing before that step has been attempted, and
-everything after it depends on the outputs from the step before. Update
-the "last updated" line and status list at the top of this document as
-real progress happens (cluster applied, chart published, first instance
-bootstrapped, etc.) — that's what keeps this file useful as a handoff
-across time, not just across computers.
+First, verify the cluster is actually healthy (see
+`docs/cluster.md#verify`) — `terraform apply` exiting 0 confirms Azure
+accepted the resources, not that ArgoCD and the CSI driver came up
+correctly inside them. Then continue `launchpad-platform-infra/docs/runbook.md`
+at Step 2 (package and publish the chart) — everything from there depends
+on outputs already carried forward from step 1
+(`resource_group_name`/`acr_name`/`acr_login_server`/`oidc_issuer_url`).
+Update the "last updated" line and status list at the top of this
+document as real progress happens (chart published, ApplicationSet
+applied, first instance bootstrapped, etc.) — that's what keeps this file
+useful as a handoff across time, not just across computers.
