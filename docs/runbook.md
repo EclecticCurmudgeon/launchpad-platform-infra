@@ -125,17 +125,30 @@ apply reuse it):
 az ad app create --display-name "launchpad-app-workflows"
 # note the appId — this is APP_AZURE_CLIENT_ID
 
-az ad app federated-credential create \
-  --id <appId> \
-  --parameters '{
-    "name": "launchpad-github-actions",
-    "issuer": "https://token.actions.githubusercontent.com",
-    "subject": "repo:<GITHUB_OWNER>/*:ref:refs/heads/main",
-    "audiences": ["api://AzureADTokenExchange"]
-  }'
-
 az ad sp create --id <appId>
+```
 
+**No federated credential is created here, and that's intentional** — the
+original plan for this step (a single credential with a wildcard subject
+like `repo:<GITHUB_OWNER>/*:ref:refs/heads/main`, covering every future
+generated repo at once) doesn't actually work: Entra federated credentials
+require an *exact* match against the token's `sub` claim, so a literal `*`
+never matches anything. Combined with this account's GitHub OIDC subjects
+embedding each repo's numeric ID (see `docs/cluster.md`'s "Gotcha:
+GitHub may present an ID-based subject"), a credential can't even be
+created correctly until the target repo exists.
+
+Instead, `launchpad-platform-api`'s `scaffold_service` adds this app's
+federated credential itself, per repo, right after creating each
+`<app>-src`/`<app>-infra` repo and before dispatching that repo's first
+workflow run — see `launchpad-platform-api`'s
+[`docs/auth.md`](../../launchpad-platform-api/docs/auth.md#federated-credentials-for-generated-repos-scaffold_services-own-graph-auth)
+for how, and for the one-time setup that section needs (a new
+`launchpad-orchestrator` app registration with `Application.ReadWrite.OwnedBy`
+over this one). That doc's one-time setup should be done as part of this
+step, in parallel with the role assignments below.
+
+```bash
 # AcrPush, so build-push.yml can push images
 az role assignment create --assignee <appId> --role AcrPush \
   --scope $(az acr show --name <acr_name from step 1> --query id -o tsv)
