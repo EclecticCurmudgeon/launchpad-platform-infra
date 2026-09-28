@@ -1,6 +1,6 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-21. Update this section (and only this
+**Last updated:** 2026-09-28. Update this section (and only this
 section, generally) as the project progresses — it's meant to always
 reflect current reality, not the state at some past milestone.
 
@@ -55,23 +55,34 @@ User Access Administrator grant. **Not yet verified**: nobody has run
 `kubectl get nodes` / `kubectl get pods -n argocd` against it yet to
 confirm the cluster is healthy, not just that `terraform apply` exited 0.
 
+**The chart is published.** `launchpad-app-chart:0.1.0` is pushed to
+`launchpadacrk3ms0a.azurecr.io/helm` (repo tagged `v0.1.0`). Hit one more
+environment gotcha along the way: `az acr login`'s default path shells out
+to Docker and fails with `DOCKER_COMMAND_ERROR` when Docker isn't
+installed — worked around with `az acr login --expose-token` +
+`helm registry login` instead (documented in `docs/chart.md`'s publish
+section and `docs/runbook.md` step 2). That's runbook step 2 done.
+
 Everything from here down in the runbook is still untouched:
 
-- The chart has never been packaged or pushed to an ACR.
 - The ApplicationSet has never been applied to a real ArgoCD instance.
 - No Entra ID app registrations exist yet (neither the shared
   generated-app workflow identity nor the platform API's own resource/
   caller apps).
+- The *separate* Terraform state backend for generated app infra repos
+  (runbook step 3 — a different storage account from the one the cluster
+  itself uses) hasn't been created yet.
 - `launchpad-platform-api` has never actually been started with real
   config, and `scaffold_service` has never been called — successfully or
   otherwise.
 - Neither `orders-service` nor `catalog-service` exist anywhere.
 
 In short: **the codebase is complete and internally consistent; the
-cluster (runbook step 1) is the first piece of the demo actually running
-against real Azure.** `launchpad-platform-infra/docs/runbook.md` is the
-ordered sequence for everything else — next up is step 2 (package and
-publish the chart to the now-live ACR).
+cluster and the chart (runbook steps 1–2) are real and live against
+Azure.** `launchpad-platform-infra/docs/runbook.md` is the ordered
+sequence for everything else — next up is step 3 (the app-infra state
+backend), then step 4 (three more Entra app registrations) and step 5
+(apply the ArgoCD ApplicationSet).
 
 ## Known issues already found and fixed (don't rediscover these)
 
@@ -142,14 +153,17 @@ which is which:
 
 ## Recommended next action
 
-First, verify the cluster is actually healthy (see
-`docs/cluster.md#verify`) — `terraform apply` exiting 0 confirms Azure
-accepted the resources, not that ArgoCD and the CSI driver came up
-correctly inside them. Then continue `launchpad-platform-infra/docs/runbook.md`
-at Step 2 (package and publish the chart) — everything from there depends
-on outputs already carried forward from step 1
-(`resource_group_name`/`acr_name`/`acr_login_server`/`oidc_issuer_url`).
-Update the "last updated" line and status list at the top of this
-document as real progress happens (chart published, ApplicationSet
-applied, first instance bootstrapped, etc.) — that's what keeps this file
-useful as a handoff across time, not just across computers.
+If the cluster's health hasn't actually been checked yet (see
+`docs/cluster.md#verify`), do that first — `terraform apply` exiting 0
+confirms Azure accepted the resources, not that ArgoCD and the CSI driver
+came up correctly inside them. Otherwise continue
+`launchpad-platform-infra/docs/runbook.md` at Step 3 (the one-time
+Terraform state backend for generated app infra repos — a separate
+storage account from the cluster's own backend), then Step 4 (three Entra
+app registrations) and Step 5 (apply the ArgoCD ApplicationSet from
+`launchpad-gitops`, carrying forward the chart version and ACR login
+server from step 2). Update the "last updated" line and status list at
+the top of this document as real progress happens (ApplicationSet
+applied, platform-api running, first instance bootstrapped, etc.) —
+that's what keeps this file useful as a handoff across time, not just
+across computers.
