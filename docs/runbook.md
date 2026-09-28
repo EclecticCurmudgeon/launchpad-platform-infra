@@ -74,6 +74,11 @@ helm package .
 helm push launchpad-app-chart-0.1.0.tgz "oci://<acr_login_server from step 1>/helm"
 ```
 
+No Docker installed/running? `az acr login` fails with
+`DOCKER_COMMAND_ERROR` in that case — see
+[`chart.md`](./chart.md#publish-as-an-oci-chart) for the `--expose-token`
+/ `helm registry login` alternative, which skips Docker entirely.
+
 **Carry forward:** the chart version you just published (`0.1.0` if you
 haven't changed `Chart.yaml`).
 

@@ -114,6 +114,22 @@ helm push launchpad-app-chart-0.1.0.tgz oci://<acr-login-server>/helm
 # expect: Pushed: <acr-login-server>/helm/launchpad-app-chart:0.1.0
 ```
 
+**No Docker installed/running?** `az acr login`'s normal path shells out
+to Docker to store the credential, and fails with `DOCKER_COMMAND_ERROR`
+if it's missing. Skip Docker entirely with `--expose-token` and log
+helm in directly instead:
+
+```bash
+ACR_TOKEN=$(az acr login --name <acr-name> --expose-token --output tsv --query accessToken)
+helm registry login <acr-login-server> \
+  --username 00000000-0000-0000-0000-000000000000 \
+  --password "$ACR_TOKEN"
+```
+
+That username is a real ACR convention (a fixed placeholder meaning "the
+password is a token, not a user credential"), not a typo. `helm package`
+and `helm push` proceed exactly as above once this login succeeds.
+
 Bump `version` in `Chart.yaml` before re-packaging when the chart changes —
 `helm push` will refuse to silently overwrite an existing tag.
 
