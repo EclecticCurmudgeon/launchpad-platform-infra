@@ -1,8 +1,9 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-29 (later same day). Update this section (and only this
-section, generally) as the project progresses — it's meant to always
-reflect current reality, not the state at some past milestone.
+**Last updated:** 2026-09-29 (later same day, third update). Update this
+section (and only this section, generally) as the project progresses —
+it's meant to always reflect current reality, not the state at some past
+milestone.
 
 ## What's actually done
 
@@ -125,11 +126,92 @@ Still open:
   the Inspector) — the original motivating design point for
   `scaffold_service` existing at all — hasn't happened yet.
 - All of this session's fixes are committed locally across
-  `launchpad-platform-infra`, `launchpad-app-infra-template`, and
-  `launchpad-platform-api`, but only `launchpad-app-infra-template`'s two
-  fix commits have actually been pushed to GitHub (they had to be, for
-  `orders-service`/`catalog-service` to pick them up). Everything else is
-  still local-only — push when ready.
+  `launchpad-platform-infra`, `launchpad-app-infra-template`,
+  `launchpad-platform-api`, and now `launchpad-gitops`, but only
+  `launchpad-app-infra-template`'s two fix commits have actually been
+  pushed to GitHub (they had to be, for `orders-service`/`catalog-service`
+  to pick them up). Everything else is still local-only — push when
+  ready.
+- The Key Vault secrets-automation change (`docs/secrets.md`) is written
+  and committed but **not yet applied**: `terraform apply` hasn't been
+  run against it, `npm install` for `@azure/keyvault-secrets` hasn't
+  completed anywhere yet (blocked by a network/proxy issue in the
+  environment this was written in, unrelated to the change itself), and
+  the Graph admin-consent + CI directory-role grants it depends on
+  haven't been done. None of this is real until that happens.
+
+## GitOps deployment: pods never appeared, now resolved
+
+After steps 7–8, neither `orders-service` nor `catalog-service` ever
+actually produced running pods — the ApplicationSet showed the expected
+directories discovered, but every `Application` stayed `Unknown`. Root
+cause turned out to be two independent, stacked problems, both real
+first-run bugs:
+
+1. ArgoCD had no credential registered for `launchpad-gitops` at all — the
+   git generator and the `$values` source both need one, separate from
+   anything GitHub Actions uses. Fixed (at the time) with a hand-applied
+   `kubectl create secret`; see the Key Vault automation section below
+   for where this landed for good.
+2. Once that was fixed, the OCI Helm chart source (`oci://.../helm`,
+   `chart: launchpad-app-chart`) still failed with `"object required"`.
+   Extensive investigation (registered an ArgoCD `type: helm,
+   enableOCI: true` credential in every permutation of bare-domain vs.
+   domain+subpath `url`, and `chart:` vs. `path:` in the Application
+   source) confirmed this is a genuine, currently-unresolved **upstream
+   ArgoCD bug**: registered OCI registry credentials never reach the
+   repo-server's actual `helm pull` invocation (see argoproj/argo-cd
+   issues #19086 and #10823). Rather than keep working around it by hand,
+   the registry (`launchpad-platform-infra//cluster`'s ACR) was switched
+   to Standard SKU with anonymous pull enabled — the chart is public
+   within the registry, so ArgoCD never needs an OCI credential for it at
+   all. Full blow-by-blow: `launchpad-gitops/docs/bootstrap.md`'s
+   "Gotcha" section.
+
+**Not yet verified**: nobody has confirmed sync actually clears and
+`kubectl get pods -n orders-service` / `-n catalog-service` show healthy
+pods since the anonymous-pull change was applied — this needs a real
+`terraform apply` of the updated `cluster/main.tf` before it can work.
+
+## Secrets: moved from manual/.env to Key Vault automation
+
+Getting the pipeline working surfaced a real complaint: too many manual
+one-off `kubectl`/`az` commands and hand-pasted `.env` values had
+accumulated (the ArgoCD credential above, the orchestrator's Graph client
+secret, the cross-repo GitHub PAT). Since the whole point of this
+platform is automation, this was worth fixing properly rather than
+leaving as tribal knowledge:
+
+- A new platform-level Key Vault (`cluster/keyvault.tf`) holds all of
+  this platform's own control-plane secrets.
+- The `launchpad-orchestrator` app registration and its client secret are
+  now fully Terraform-managed (`cluster/identity.tf`) — created and
+  written into Key Vault together, never typed by a human. Only the Graph
+  admin-consent grant and the CI identity's own directory role remain
+  manual, and both are deliberate approval gates, not oversights.
+- ArgoCD's `launchpad-gitops` credential is now synced from Key Vault by
+  the Secrets Store CSI Driver (`cluster/argocd.tf`) instead of a
+  hand-applied Secret.
+- `launchpad-platform-api` now pulls its own secrets
+  (`ORCHESTRATOR_AZURE_CLIENT_ID`/`SECRET`, `GITHUB_TOKEN`,
+  `PLATFORM_INFRA_READ_TOKEN`, `ARGOCD_AUTH_TOKEN`) from Key Vault
+  automatically at startup when `AZURE_KEY_VAULT_URI` is set.
+- `scripts/seed-platform-secrets.sh` is the one remaining manual step,
+  for the handful of values that genuinely originate outside Azure (a
+  GitHub PAT, an ArgoCD token) — run once, not pasted into `.env` on
+  every machine.
+
+Full picture: `docs/secrets.md`. **None of this has been applied or
+tested against the live cluster yet** — it's written and committed, but
+needs a `terraform apply` (which will need a new required GitHub Actions
+variable, `PLATFORM_KEYVAULT_READER_OBJECT_ID`, and likely the CI
+identity's directory-role grant — see `docs/secrets.md` and the updated
+`apply-cluster.yml` header) before any of it is real infrastructure. This
+is the same "write it, apply it, fix from what actually breaks" pattern
+every other fix in this project followed — expect at least one round of
+real Terraform/Graph API errors on first apply, most likely around the
+`azuread_application_owner` resource type or the CI identity's Graph
+permissions, since neither has been exercised against a real tenant yet.
 
 In short: **the codebase is complete, internally consistent, and now
 proven end to end — the cluster, the chart, and a real generated app
@@ -250,16 +332,29 @@ which is which:
 
 ## Recommended next action
 
-Runbook steps 1 through 8 are all done — both demo apps exist and were
-bootstrapped end to end through the real pipeline. Two things worth doing
-next, in either order: verify `orders-service` and `catalog-service` both
-actually came up healthy in the cluster
-(`kubectl get pods -n orders-service`, `-n catalog-service`, plus the
-still-outstanding cluster-level `kubectl get nodes` / `-n argocd` check),
-and/or move on to the live-demo goal — calling `scaffold_service` from a
-real MCP-capable agent instead of the Inspector, for a third app. Also
-worth deciding when to push the remaining local-only commits (see "Still
-open" above) so the repos on GitHub match what's actually been proven to
-work. Update the "last updated" line and status list at the top of this
-document as real progress happens — that's what keeps this file useful as
-a handoff across time, not just across computers.
+1. Set the new `PLATFORM_KEYVAULT_READER_OBJECT_ID` GitHub Actions
+   variable (your own `az ad signed-in-user show --query id -o tsv`),
+   grant the CI identity the Application Administrator directory role
+   (see `docs/secrets.md`), and run `apply-cluster.yml` to actually
+   provision the Key Vault, the orchestrator app, and the CSI-sourced
+   ArgoCD credential — fixing whatever the first real Terraform/Graph
+   errors turn out to be, the same way every other fix in this project
+   got proven.
+2. After the admin-consent step, run `scripts/seed-platform-secrets.sh`,
+   set `AZURE_KEY_VAULT_URI` in `launchpad-platform-api`'s `.env`, and
+   confirm `npm run dev` still starts clean pulling secrets from the
+   vault instead of `.env`.
+3. Confirm sync finally clears and `kubectl get pods -n orders-service` /
+   `-n catalog-service` show real healthy pods now that ACR allows
+   anonymous pull — this has been blocked since steps 7–8 and still
+   hasn't been directly confirmed.
+4. Run the still-outstanding cluster-level `kubectl get nodes` / `-n
+   argocd` health check.
+5. Move on to the live-demo goal — calling `scaffold_service` from a real
+   MCP-capable agent instead of the Inspector, for a third app.
+
+Also worth deciding when to push the remaining local-only commits (see
+"Still open" above) so the repos on GitHub match what's actually been
+proven to work. Update the "last updated" line and status list at the top
+of this document as real progress happens — that's what keeps this file
+useful as a handoff across time, not just across computers.
