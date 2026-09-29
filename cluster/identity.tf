@@ -80,10 +80,71 @@ resource "azurerm_key_vault_secret" "orchestrator_client_id" {
   name         = "orchestrator-azure-client-id"
   value        = azuread_application.orchestrator.client_id
   key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
 
 resource "azurerm_key_vault_secret" "orchestrator_client_secret" {
   name         = "orchestrator-azure-client-secret"
   value        = azuread_application_password.orchestrator.value
   key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
+}
+
+# ---------------------------------------------------------------------------
+# ArgoCD's launchpad-gitops credential: bootstrap placeholders
+#
+# argocd.tf's SecretProviderClass mounts these three secrets into
+# repo-server via the CSI driver -- and a CSI volume that references a
+# Key Vault secret which doesn't exist yet fails to mount at all, which
+# stops the pod from ever starting, which is why the very first
+# `helm_release.argocd` apply against a brand-new vault times out
+# ("context deadline exceeded") waiting on a repo-server that can never
+# come up. Nobody can have run scripts/seed-platform-secrets.sh yet at
+# that point -- the vault it seeds didn't exist until this same apply.
+#
+# So Terraform creates these three with placeholder values just to let
+# the CSI mount (and therefore the pod, and therefore this Helm release)
+# succeed. The url is real and non-secret; username/password are
+# deliberately non-functional until scripts/seed-platform-secrets.sh sets
+# the real ones. `ignore_changes` is what makes that safe: without it,
+# the NEXT `terraform apply` would see the seed script's real values as
+# drift from this file's placeholder and stomp them back -- exactly the
+# failure mode this project hit once already with admin_enabled on the
+# ACR resource (intentional there; would be actively harmful here).
+resource "azurerm_key_vault_secret" "argocd_gitops_repo_url" {
+  name         = "argocd-gitops-repo-url"
+  value        = var.gitops_repo_url
+  key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "azurerm_key_vault_secret" "argocd_gitops_repo_username" {
+  name         = "argocd-gitops-repo-username"
+  value        = "unset-run-seed-platform-secrets-sh"
+  key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
+
+  lifecycle {
+    ignore_changes = [value]
+  }
+}
+
+resource "azurerm_key_vault_secret" "argocd_gitops_repo_password" {
+  name         = "argocd-gitops-repo-password"
+  value        = "unset-run-seed-platform-secrets-sh"
+  key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
+
+  lifecycle {
+    ignore_changes = [value]
+  }
 }

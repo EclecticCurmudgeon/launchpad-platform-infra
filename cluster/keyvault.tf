@@ -49,3 +49,29 @@ resource "azurerm_role_assignment" "kubelet_platform_kv_reader" {
   principal_id                      = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
   skip_service_principal_aad_check  = true
 }
+
+# The identity actually RUNNING this Terraform (launchpad-cluster-apply,
+# via OIDC -- see docs/cluster.md) needs write access too: identity.tf's
+# azurerm_key_vault_secret resources create the orchestrator's client
+# id/secret, and the vault uses RBAC authorization (modules/keyvault sets
+# enable_rbac_authorization = true), so "can log into Azure" alone doesn't
+# imply "can write a secret" -- confirmed by a real first-apply 403
+# ("Caller is not authorized to perform action ... getSecret").
+# "Secrets Officer" (not just "Secrets User") is what allows the
+# create/set, not only read.
+resource "azurerm_role_assignment" "ci_platform_kv_secrets_officer" {
+  scope                = module.platform_keyvault.id
+  role_definition_name = "Key Vault Secrets Officer"
+  principal_id          = data.azurerm_client_config.current.object_id
+}
+
+# Azure RBAC role assignments take a little time to actually propagate --
+# without this, the very next resource to use the grant above (in the
+# same apply) can still 403 even though the assignment already exists.
+# Same category of issue as the AKS/ACR role-assignment sequencing this
+# project hit earlier; a short sleep is simpler and more honest here than
+# pretending a fixed retry count would always be enough.
+resource "time_sleep" "wait_for_ci_kv_rbac" {
+  depends_on      = [azurerm_role_assignment.ci_platform_kv_secrets_officer]
+  create_duration = "30s"
+}

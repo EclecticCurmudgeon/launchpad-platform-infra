@@ -69,7 +69,15 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
     }
   }
 
-  depends_on = [kubernetes_namespace.argocd]
+  # Must exist before this is applied -- the CSI driver mounts by secret
+  # NAME, but if the secret object doesn't exist in the vault yet, the
+  # mount fails outright (see identity.tf's bootstrap-placeholder note).
+  depends_on = [
+    kubernetes_namespace.argocd,
+    azurerm_key_vault_secret.argocd_gitops_repo_url,
+    azurerm_key_vault_secret.argocd_gitops_repo_username,
+    azurerm_key_vault_secret.argocd_gitops_repo_password,
+  ]
 }
 
 resource "helm_release" "argocd" {

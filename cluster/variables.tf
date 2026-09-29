@@ -46,3 +46,8 @@ variable "platform_keyvault_reader_object_id" {
   EOT
   type = string
 }
+
+variable "gitops_repo_url" {
+  description = "HTTPS clone URL of the launchpad-gitops repo (e.g. https://github.com/<owner>/launchpad-gitops.git) -- not secret, just the repo location. Stored in Key Vault as argocd-gitops-repo-url; see docs/secrets.md."
+  type        = string
+}

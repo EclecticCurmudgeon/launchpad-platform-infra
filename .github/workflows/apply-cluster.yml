@@ -25,6 +25,9 @@
 #                                         platform Key Vault's secrets (see
 #                                         keyvault.tf / docs/secrets.md); for
 #                                         now, a human's own object id
+#   GITOPS_REPO_URL                     — HTTPS clone URL of launchpad-gitops
+#                                         (e.g. https://github.com/<owner>/launchpad-gitops.git)
+#                                         -- not secret, just its location
 #
 # One-time prerequisites (docs/cluster.md#ci-driven-apply has the exact
 # commands for all of this):
@@ -152,7 +155,8 @@ jobs:
       - name: Terraform apply — stage 2 (namespace, Key Vault, identities, ArgoCD)
         run: |
           terraform apply -auto-approve \
-            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}"
+            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}" \
+            -var "gitops_repo_url=${{ vars.GITOPS_REPO_URL }}"
 
       - name: Print outputs
         run: |

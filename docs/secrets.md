@@ -15,7 +15,7 @@ as AKS/ACR (`launchpad-platform-kv...`), reusing `modules/keyvault` (the
 same module `launchpad-app-infra-template` uses per generated app — this
 is just a platform-level instance of it, not a new pattern).
 
-Two identities can read it:
+Three identities touch it:
 
 - **A human operator's own Entra object id** (`platform_keyvault_reader_object_id`),
   for running `launchpad-platform-api` locally via `az login` +
@@ -33,6 +33,16 @@ Two identities can read it:
   ArgoCD is shared cluster infrastructure, not a tenant app, so the
   per-app isolation `docs/architecture/05-identity-and-security.md`
   insists on doesn't apply to it.
+- **The identity actually running this Terraform** (`launchpad-cluster-apply`,
+  logged in via OIDC -- see `docs/cluster.md`), granted "Key Vault Secrets
+  Officer" (write, not just read) in `keyvault.tf`. This is what lets
+  `identity.tf` create the orchestrator's secrets and the ArgoCD
+  bootstrap-placeholder secrets below in the first place. A `time_sleep`
+  right after that role assignment gives Azure RBAC a few seconds to
+  actually propagate before anything tries to use it -- both of these
+  were missing on the very first real apply, and both failed loudly and
+  specifically (a 403 naming the exact missing action) rather than
+  quietly.
 
 ## What's fully automated now
 
@@ -46,6 +56,30 @@ No human ever generates or copies the orchestrator's client secret — Terraform
 creates the app registration and the secret together and writes the secret
 directly into Key Vault. Rotation is automatic every 180 days
 (`time_rotating.orchestrator_secret`).
+
+## Bootstrapping ArgoCD's credential before it can be seeded
+
+There's a real chicken-and-egg here: ArgoCD's repo-server mounts its git
+credential via a CSI volume pointed at three Key Vault secrets
+(`argocd-gitops-repo-url`/`-username`/`-password`), but on a from-scratch
+apply, nobody can have run `scripts/seed-platform-secrets.sh` yet -- the
+vault it seeds doesn't exist until this same apply creates it. A CSI
+volume that references a secret which doesn't exist fails to mount at
+all, which stops the pod from starting, which is why the very first
+`helm_release.argocd` apply times out ("context deadline exceeded")
+waiting on a repo-server that can never come up.
+
+`identity.tf` breaks this by creating those three secrets itself with
+placeholder values -- the URL is real (`var.gitops_repo_url`, not
+secret), username/password are deliberately non-functional strings.
+That's enough for the CSI mount, and therefore the pod, and therefore the
+Helm release, to succeed. `lifecycle { ignore_changes = [value] }` on all
+three is what makes this safe: without it, the next `terraform apply`
+would see the seed script's real values as drift from the placeholder
+and overwrite them right back -- the ACR `admin_enabled`
+drift-correction earlier in this project was exactly this mechanism used
+on purpose; here it would be actively harmful, so it's turned off for
+just these three.
 
 ## What still needs one human action, and why
 
