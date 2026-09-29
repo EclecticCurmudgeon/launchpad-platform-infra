@@ -66,21 +66,45 @@ be typed in **once**, into the vault, rather than copy-pasted into a
    grant is a real approval gate, not something we want a CI identity able
    to self-approve.
 
-2. **The CI identity's own directory role.** `identity.tf`'s
-   `azuread_*` resources are Microsoft Graph operations. The Azure RBAC
-   roles the CI identity already has (Contributor, User Access
-   Administrator) don't cover Graph at all — it separately needs an Entra
-   **directory role** (Application Administrator or Cloud Application
-   Administrator), granted once:
+2. **`launchpad-cluster-apply`'s own directory role.** This is the app
+   registration `apply-cluster.yml` logs into Azure as (see
+   `docs/cluster.md#one-time-create-the-oidc-identity`) — NOT
+   `launchpad-app-workflows` (that one's for generated app repos' own CI,
+   unrelated to this). `identity.tf`'s `azuread_*` resources are Microsoft
+   Graph operations; the Azure RBAC roles this identity already has
+   (Contributor, User Access Administrator) don't cover Graph at all — it
+   separately needs an Entra **directory role** (Application
+   Administrator or Cloud Application Administrator), granted once. Run
+   this on the machine/account you used to set up the OIDC identity in
+   the first place (it needs Privileged Role Administrator or Global
+   Administrator rights itself, in `launchpad-platform-infra`'s tenant —
+   this isn't a repo-scoped action):
    ```bash
+   CI_APP_ID=$(az ad app list --display-name "launchpad-cluster-apply" --query "[0].appId" -o tsv)
+   CI_SP_ID=$(az ad sp show --id "$CI_APP_ID" --query id -o tsv)
+
+   ROLE_TEMPLATE_ID="9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3"  # Application Administrator
+
+   # Built-in directory roles must be "activated" in a tenant before you
+   # can assign members to them — this looks up whether that's already
+   # happened, and activates it if not (a no-op if it's already active).
+   ROLE_ID=$(az rest --method GET \
+     --uri "https://graph.microsoft.com/v1.0/directoryRoles?\$filter=roleTemplateId eq '$ROLE_TEMPLATE_ID'" \
+     --query "value[0].id" -o tsv)
+
+   if [ -z "$ROLE_ID" ]; then
+     ROLE_ID=$(az rest --method POST \
+       --uri "https://graph.microsoft.com/v1.0/directoryRoles" \
+       --body "{\"roleTemplateId\": \"$ROLE_TEMPLATE_ID\"}" \
+       --query id -o tsv)
+   fi
+
    az rest --method POST \
-     --uri "https://graph.microsoft.com/v1.0/directoryRoles(roleTemplateId='9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3')/members/\$ref" \
-     --body "{\"@odata.id\": \"https://graph.microsoft.com/v1.0/servicePrincipals/<CI-identity-object-id>\"}"
+     --uri "https://graph.microsoft.com/v1.0/directoryRoles/$ROLE_ID/members/\$ref" \
+     --body "{\"@odata.id\": \"https://graph.microsoft.com/v1.0/servicePrincipals/$CI_SP_ID\"}"
    ```
-   (`9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3` is the built-in Application
-   Administrator role template id.) Expect an "Insufficient privileges to
-   complete the operation" error from the azuread provider on first apply
-   if this is missing.
+   Expect an "Insufficient privileges to complete the operation" error
+   from the azuread provider on first apply if this grant is missing.
 
 3. **Values that originate on GitHub or ArgoCD, not Azure**: the
    cross-repo read PAT (`PLATFORM_INFRA_READ_TOKEN`), the GitHub token
