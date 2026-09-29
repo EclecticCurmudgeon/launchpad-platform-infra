@@ -21,8 +21,19 @@ resource "azurerm_container_registry" "this" {
   # readable so ArgoCD never needs to authenticate to it at all. See
   # launchpad-gitops's docs/bootstrap.md for the full story (five
   # attempts at real OCI auth, all documented, before landing here).
-  sku                    = "Standard"
-  anonymous_pull_enabled = true
+  sku = "Standard"
+  # STEP 1 OF 2, live-tested: Azure's ACR update API validates
+  # anonymous_pull_enabled against the registry's CURRENT sku, not the
+  # target sku in the same request -- so an existing Basic-tier registry
+  # can't jump both sku and anonymous_pull_enabled in one apply (confirmed
+  # via a real failed apply: "Anonymous pull is not supported for SKU
+  # Managed_Basic", even though this config's OWN sku was already
+  # "Standard"). Land this apply with sku=Standard first; once that's
+  # settled, flip anonymous_pull_enabled to true below and apply again.
+  # A from-scratch registry that's never been Basic wouldn't hit this at
+  # all -- it's purely a live-upgrade sequencing quirk on this one
+  # already-existing resource.
+  anonymous_pull_enabled = false
   # Was briefly flipped to true by hand (az acr update --admin-enabled
   # true) while chasing the ArgoCD OCI bug above -- no longer needed now
   # that pulls are anonymous, and applying this file again will correctly
