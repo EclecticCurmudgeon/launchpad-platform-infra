@@ -1,6 +1,6 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-29. Update this section (and only this
+**Last updated:** 2026-09-29 (later same day). Update this section (and only this
 section, generally) as the project progresses — it's meant to always
 reflect current reality, not the state at some past milestone.
 
@@ -105,21 +105,31 @@ fixed by running it for the first time against live GitHub/Azure — see
 "Known issues" below for all of them. This is exactly the kind of thing a
 from-scratch first real run is for.
 
+**Step 8 is also done** — `catalog-service` (`storage` only) was
+bootstrapped via `scaffold_service` immediately after `orders-service`,
+and completed successfully on the first try, with no new errors — good
+confirmation that the five fixes from step 7 were the real, complete set
+of first-run bugs, not a partial fix.
+
 Still open:
 
 - Nobody has run `kubectl get nodes` / `kubectl get pods -n argocd`
   against the cluster to confirm it's healthy, not just that
   `terraform apply` exited 0 (carried over from before step 3 — still
   true).
-- Nobody has confirmed `orders-service`'s pod actually came up healthy in
-  the cluster after ArgoCD's reconcile (i.e., that the deployed workload
-  itself works, not just that every step up to the GitOps commit
-  succeeded).
-- `catalog-service` (runbook step 8, `storage` only) hasn't been
-  bootstrapped yet.
+- Nobody has confirmed `orders-service`'s or `catalog-service`'s pods
+  actually came up healthy in the cluster after ArgoCD's reconcile (i.e.,
+  that the deployed workloads themselves work, not just that every step
+  up to the GitOps commit succeeded).
 - A live demo of a third app via an actual MCP-capable agent (rather than
   the Inspector) — the original motivating design point for
   `scaffold_service` existing at all — hasn't happened yet.
+- All of this session's fixes are committed locally across
+  `launchpad-platform-infra`, `launchpad-app-infra-template`, and
+  `launchpad-platform-api`, but only `launchpad-app-infra-template`'s two
+  fix commits have actually been pushed to GitHub (they had to be, for
+  `orders-service`/`catalog-service` to pick them up). Everything else is
+  still local-only — push when ready.
 
 In short: **the codebase is complete, internally consistent, and now
 proven end to end — the cluster, the chart, and a real generated app
@@ -240,18 +250,16 @@ which is which:
 
 ## Recommended next action
 
-If the cluster's health hasn't actually been checked yet (see
-`docs/cluster.md#verify`), do that — it's the oldest open item on this
-list and still worth closing out. Otherwise, continue
-`launchpad-platform-infra/docs/runbook.md` at **Step 8**: bootstrap
-`catalog-service` (`storage` only) the same way `orders-service` just
-was, via `scaffold_service` from the MCP Inspector. It should now go
-smoothly end to end on the first try, since every bug that step 7 found
-is already fixed. After that, verify `orders-service` and
-`catalog-service` both actually came up healthy in the cluster
-(`kubectl get pods -n orders-service`, `-n catalog-service`), and consider
-the live-demo goal: calling `scaffold_service` from a real MCP-capable
-agent instead of the Inspector, for a third app. Update the "last
-updated" line and status list at the top of this document as real
-progress happens — that's what keeps this file useful as a handoff across
-time, not just across computers.
+Runbook steps 1 through 8 are all done — both demo apps exist and were
+bootstrapped end to end through the real pipeline. Two things worth doing
+next, in either order: verify `orders-service` and `catalog-service` both
+actually came up healthy in the cluster
+(`kubectl get pods -n orders-service`, `-n catalog-service`, plus the
+still-outstanding cluster-level `kubectl get nodes` / `-n argocd` check),
+and/or move on to the live-demo goal — calling `scaffold_service` from a
+real MCP-capable agent instead of the Inspector, for a third app. Also
+worth deciding when to push the remaining local-only commits (see "Still
+open" above) so the repos on GitHub match what's actually been proven to
+work. Update the "last updated" line and status list at the top of this
+document as real progress happens — that's what keeps this file useful as
+a handoff across time, not just across computers.
