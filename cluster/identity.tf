@@ -1,16 +1,8 @@
-terraform {
-  required_providers {
-    azuread = {
-      source  = "hashicorp/azuread"
-      version = "~> 2.47"
-    }
-    time = {
-      source  = "hashicorp/time"
-      version = "~> 0.12"
-    }
-  }
-}
-
+# Providers azuread/time are declared once, in providers.tf, alongside the
+# rest -- Terraform only permits a single required_providers block per
+# module (a from-real-first-apply lesson: this used to be its own
+# terraform{} block here and failed with "Duplicate required providers
+# configuration").
 provider "azuread" {}
 
 # ---------------------------------------------------------------------------
