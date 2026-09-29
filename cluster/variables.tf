@@ -33,3 +33,16 @@ variable "argocd_chart_version" {
   type        = string
   default     = "7.6.12"
 }
+
+variable "platform_keyvault_reader_object_id" {
+  description = <<-EOT
+    Entra object id of the identity allowed to read the platform Key
+    Vault's secrets (see keyvault.tf / docs/secrets.md). For now this is a
+    human operator running launchpad-platform-api locally: get your own
+    with `az ad signed-in-user show --query id -o tsv`. Once platform-api
+    runs in-cluster under its own workload identity, point this at that
+    identity's object id instead -- there is no safe default, so this is
+    intentionally required rather than optional.
+  EOT
+  type = string
+}

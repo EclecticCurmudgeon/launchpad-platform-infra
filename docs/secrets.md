@@ -1,0 +1,105 @@
+# Platform secrets: how they get created, stored, and consumed
+
+This is the map of every secret the platform itself needs (not a
+generated app's own secrets — those are per-app, see
+`launchpad-app-infra-template/docs/identity.md`), what creates its value,
+where it lives at rest, and how the thing that needs it gets it. The goal
+this follows: a human should type a secret value in at most once, ever,
+for values that genuinely can't be machine-generated — everything else is
+Terraform-managed end to end.
+
+## The platform Key Vault
+
+`cluster/keyvault.tf` provisions one Key Vault in the same resource group
+as AKS/ACR (`launchpad-platform-kv...`), reusing `modules/keyvault` (the
+same module `launchpad-app-infra-template` uses per generated app — this
+is just a platform-level instance of it, not a new pattern).
+
+Two identities can read it:
+
+- **A human operator's own Entra object id** (`platform_keyvault_reader_object_id`),
+  for running `launchpad-platform-api` locally via `az login` +
+  `DefaultAzureCredential`. Get yours with:
+  ```bash
+  az ad signed-in-user show --query id -o tsv
+  ```
+  There's no safe default for this variable — it's required. Once
+  platform-api is containerized and deployed into this cluster, swap this
+  for its pod's own workload identity instead.
+- **The AKS cluster's kubelet identity**, granted read access in
+  `keyvault.tf` so ArgoCD's repo-server can pull its own git credential
+  via the Secrets Store CSI Driver (see `argocd.tf` and below). This
+  deliberately does NOT reuse the per-app workload-identity pattern —
+  ArgoCD is shared cluster infrastructure, not a tenant app, so the
+  per-app isolation `docs/architecture/05-identity-and-security.md`
+  insists on doesn't apply to it.
+
+## What's fully automated now
+
+| Secret | Created by | Stored at | Consumed by |
+|---|---|---|---|
+| `orchestrator-azure-client-id` / `-client-secret` | `identity.tf` (`azuread_application` + `azuread_application_password`) | Platform Key Vault | `launchpad-platform-api` at startup (`hydrateSecretsFromKeyVault`) |
+| ArgoCD's `launchpad-gitops` git credential (`launchpad-gitops-repo` Secret, `argocd.argoproj.io/secret-type: repository`) | Secrets Store CSI Driver, syncing three Key Vault secrets (`argocd-gitops-repo-url`/`-username`/`-password`) via `secretObjects` in `argocd.tf` | Platform Key Vault → materialized into the `argocd` namespace | `argocd-repo-server` |
+| ACR pull access | `azurerm_role_assignment.aks_acr_pull` (main.tf) + anonymous pull for the Helm chart registry | N/A — no credential exists at all | kubelet / ArgoCD |
+
+No human ever generates or copies the orchestrator's client secret — Terraform
+creates the app registration and the secret together and writes the secret
+directly into Key Vault. Rotation is automatic every 180 days
+(`time_rotating.orchestrator_secret`).
+
+## What still needs one human action, and why
+
+A few values genuinely originate outside Azure, or are a deliberate
+security gate — these can't be Terraform-generated, but they only need to
+be typed in **once**, into the vault, rather than copy-pasted into a
+`.env` file on every machine that ever runs the platform:
+
+1. **Graph API admin consent for the orchestrator app.** `identity.tf`
+   *declares* that the orchestrator app wants
+   `Application.ReadWrite.OwnedBy`, but declaring a permission never
+   grants it — someone with Entra permission-grant rights has to run this
+   once, after the first apply:
+   ```bash
+   az ad app permission admin-consent --id "$(terraform output -raw orchestrator_client_id)"
+   ```
+   This is deliberately left manual: a directory-wide Graph permission
+   grant is a real approval gate, not something we want a CI identity able
+   to self-approve.
+
+2. **The CI identity's own directory role.** `identity.tf`'s
+   `azuread_*` resources are Microsoft Graph operations. The Azure RBAC
+   roles the CI identity already has (Contributor, User Access
+   Administrator) don't cover Graph at all — it separately needs an Entra
+   **directory role** (Application Administrator or Cloud Application
+   Administrator), granted once:
+   ```bash
+   az rest --method POST \
+     --uri "https://graph.microsoft.com/v1.0/directoryRoles(roleTemplateId='9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3')/members/\$ref" \
+     --body "{\"@odata.id\": \"https://graph.microsoft.com/v1.0/servicePrincipals/<CI-identity-object-id>\"}"
+   ```
+   (`9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3` is the built-in Application
+   Administrator role template id.) Expect an "Insufficient privileges to
+   complete the operation" error from the azuread provider on first apply
+   if this is missing.
+
+3. **Values that originate on GitHub or ArgoCD, not Azure**: the
+   cross-repo read PAT (`PLATFORM_INFRA_READ_TOKEN`), the GitHub token
+   `launchpad-platform-api` itself uses, and the ArgoCD API auth token.
+   These still require a human to generate the value once (GitHub/ArgoCD
+   have no Terraform-manageable "create me a token" primitive here), but
+   from there they're seeded into the vault, not `.env`:
+   ```bash
+   ./scripts/seed-platform-secrets.sh
+   ```
+   See that script's own comments for exactly which values it asks for
+   and where each one comes from.
+
+## Verifying it worked
+
+```bash
+az keyvault secret list --vault-name <platform-kv-name> -o table
+kubectl get secret launchpad-gitops-repo -n argocd -o jsonpath='{.metadata.labels}'
+# expect: {"argocd.argoproj.io/secret-type":"repository", ...}
+kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-repo-server
+kubectl describe pod -n argocd -l app.kubernetes.io/name=argocd-repo-server | grep -A3 gitops-repo-creds
+```

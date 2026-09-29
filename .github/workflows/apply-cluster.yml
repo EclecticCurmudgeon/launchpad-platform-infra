@@ -15,12 +15,16 @@
 #
 # Required GitHub Actions Variables (Settings -> Secrets and variables ->
 # Actions -> Variables tab — none of these are secrets):
-#   AZURE_CLIENT_ID            — the app registration's application (client) ID
-#   AZURE_TENANT_ID            — your Entra tenant ID
-#   AZURE_SUBSCRIPTION_ID      — the subscription this demo runs in
-#   TF_BACKEND_RESOURCE_GROUP  — resource group holding the state storage account
-#   TF_BACKEND_STORAGE_ACCOUNT — that storage account's name
-#   TF_BACKEND_CONTAINER       — blob container name (e.g. "cluster")
+#   AZURE_CLIENT_ID                     — the app registration's application (client) ID
+#   AZURE_TENANT_ID                     — your Entra tenant ID
+#   AZURE_SUBSCRIPTION_ID               — the subscription this demo runs in
+#   TF_BACKEND_RESOURCE_GROUP           — resource group holding the state storage account
+#   TF_BACKEND_STORAGE_ACCOUNT          — that storage account's name
+#   TF_BACKEND_CONTAINER                — blob container name (e.g. "cluster")
+#   PLATFORM_KEYVAULT_READER_OBJECT_ID  — Entra object id of whoever reads the
+#                                         platform Key Vault's secrets (see
+#                                         keyvault.tf / docs/secrets.md); for
+#                                         now, a human's own object id
 #
 # One-time prerequisites (docs/cluster.md#ci-driven-apply has the exact
 # commands for all of this):
@@ -33,6 +37,20 @@
 #     Storage Blob Data Contributor (the state storage account)
 #   - a federated credential on the app registration trusting GitHub's
 #     OIDC issuer for this repo/branch
+#   - that same principal ALSO granted an Entra DIRECTORY role (Application
+#     Administrator or Cloud Application Administrator) — separate from,
+#     and not implied by, the Azure RBAC roles above. identity.tf's
+#     azuread_application/azuread_service_principal/azuread_application_owner
+#     resources are Microsoft Graph operations, not ARM operations, so
+#     Contributor/User Access Administrator (which only govern ARM/RBAC)
+#     don't cover them at all. Expect an "Insufficient privileges to
+#     complete the operation" error from the azuread provider on first
+#     apply if this grant is missing.
+#   - after the first successful apply, someone with Entra permission-grant
+#     rights runs `az ad app permission admin-consent --id <orchestrator
+#     client id>` once — see docs/secrets.md. Left manual on purpose: a
+#     directory-wide Graph permission grant is a deliberate approval gate,
+#     not something this CI identity should be able to self-approve.
 #
 # If "Log in to Azure" fails with AADSTS700213 ("No matching federated
 # identity record found..."), your account presents an ID-based subject
@@ -125,13 +143,16 @@ jobs:
       - name: Terraform apply — stage 1 (cluster + registry)
         run: |
           terraform apply -auto-approve \
+            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}" \
             -target=azurerm_resource_group.this \
             -target=azurerm_container_registry.this \
             -target=azurerm_kubernetes_cluster.this \
             -target=azurerm_role_assignment.aks_acr_pull
 
-      - name: Terraform apply — stage 2 (namespace + ArgoCD)
-        run: terraform apply -auto-approve
+      - name: Terraform apply — stage 2 (namespace, Key Vault, identities, ArgoCD)
+        run: |
+          terraform apply -auto-approve \
+            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}"
 
       - name: Print outputs
         run: |
