@@ -13,8 +13,21 @@ resource "azurerm_container_registry" "this" {
   name                = "${var.prefix}acr${random_string.acr_suffix.result}"
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
-  sku                 = "Basic"
-  admin_enabled       = false
+  # Standard, not Basic: anonymous_pull_enabled requires it (Basic
+  # rejects the setting outright). Needed because of a confirmed,
+  # currently-unresolved ArgoCD bug where registered OCI registry
+  # credentials don't reach the repo-server's helm pull -- rather than
+  # fight that, launchpad-app-chart's registry is made anonymously
+  # readable so ArgoCD never needs to authenticate to it at all. See
+  # launchpad-gitops's docs/bootstrap.md for the full story (five
+  # attempts at real OCI auth, all documented, before landing here).
+  sku                    = "Standard"
+  anonymous_pull_enabled = true
+  # Was briefly flipped to true by hand (az acr update --admin-enabled
+  # true) while chasing the ArgoCD OCI bug above -- no longer needed now
+  # that pulls are anonymous, and applying this file again will correctly
+  # drift-correct it back to false.
+  admin_enabled = false
 }
 
 resource "azurerm_kubernetes_cluster" "this" {
