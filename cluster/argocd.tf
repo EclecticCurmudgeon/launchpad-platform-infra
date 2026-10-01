@@ -39,9 +39,18 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
     spec = {
       provider = "azure"
       parameters = {
-        usePodIdentity            = "false"
-        useVMManagedIdentity      = "true"
-        vmManagedIdentityClientId = azurerm_kubernetes_cluster.this.kubelet_identity[0].client_id
+        usePodIdentity       = "false"
+        useVMManagedIdentity = "true"
+        # Real bug, caught from a live FailedMount event: "Multiple user
+        # assigned identities exist, please specify the clientId". The
+        # parameter name is userAssignedIdentityID -- vmManagedIdentityClientId
+        # isn't a real key this provider recognizes, so it was silently
+        # ignored and the provider fell back to an unqualified IMDS call,
+        # which is ambiguous on a node with more than one user-assigned
+        # identity attached (which an AKS node always has at least one of
+        # -- the kubelet identity itself). See AKS's own docs: "Access
+        # with a user-assigned managed identity" under CSI Secrets Store.
+        userAssignedIdentityID = azurerm_kubernetes_cluster.this.kubelet_identity[0].client_id
         keyvaultName              = module.platform_keyvault.name
         tenantId                  = data.azurerm_client_config.current.tenant_id
         # Real bug, caught from a live FailedMount event ("yaml: unmarshal
