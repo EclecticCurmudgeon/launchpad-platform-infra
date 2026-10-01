@@ -44,11 +44,19 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
         vmManagedIdentityClientId = azurerm_kubernetes_cluster.this.kubelet_identity[0].client_id
         keyvaultName              = module.platform_keyvault.name
         tenantId                  = data.azurerm_client_config.current.tenant_id
+        # Real bug, caught from a live FailedMount event ("yaml: unmarshal
+        # errors..."): this provider's `objects` field is parsed TWICE --
+        # the outer YAML's `array` must be a list of STRINGS, each of
+        # which is itself a tiny YAML document describing one object. A
+        # list of plain maps (what a single yamlencode() naturally
+        # produces) fails the outer unmarshal, because the provider's Go
+        # struct expects `array: []string`, not `array: []map`. Each
+        # element needs its OWN yamlencode() call so it becomes a string.
         objects = yamlencode({
           array = [
-            { objectName = "argocd-gitops-repo-url", objectType = "secret" },
-            { objectName = "argocd-gitops-repo-username", objectType = "secret" },
-            { objectName = "argocd-gitops-repo-password", objectType = "secret" },
+            yamlencode({ objectName = "argocd-gitops-repo-url", objectType = "secret" }),
+            yamlencode({ objectName = "argocd-gitops-repo-username", objectType = "secret" }),
+            yamlencode({ objectName = "argocd-gitops-repo-password", objectType = "secret" }),
           ]
         })
       }
