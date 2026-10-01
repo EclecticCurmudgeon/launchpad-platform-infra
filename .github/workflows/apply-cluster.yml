@@ -147,6 +147,7 @@ jobs:
         run: |
           terraform apply -auto-approve \
             -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}" \
+            -var "gitops_repo_url=${{ vars.GITOPS_REPO_URL }}" \
             -target=azurerm_resource_group.this \
             -target=azurerm_container_registry.this \
             -target=azurerm_kubernetes_cluster.this \
