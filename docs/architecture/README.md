@@ -7,6 +7,19 @@ you shouldn't need access to anything outside this git repo (and the four
 sibling repos it references by name) to understand what this project is,
 why it's built the way it is, and what state it's actually in.
 
+Not technical, or just need the five-minute version first? Start with
+these two instead of the numbered list below:
+
+- **[`00-executive-summary.md`](./00-executive-summary.md)** — the
+  elevator pitch: what problem this solves and why it matters, in about
+  a minute.
+- **[`00-system-overview.md`](./00-system-overview.md)** — what the
+  system does and how a new service actually gets created, with
+  diagrams, deliberately without the implementation detail the numbered
+  docs below get into.
+
+The full technical picture, in order:
+
 1. **[`01-project-context.md`](./01-project-context.md)** — the real
    organizational problem this whole effort exists to solve, and the
    decisions that shaped everything downstream.
