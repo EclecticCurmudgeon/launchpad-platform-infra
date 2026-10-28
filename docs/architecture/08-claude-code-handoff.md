@@ -241,15 +241,25 @@ fb2dae0).
 
 ## 7. Git state and what to push
 
-State observed 2026-10-28 (verify with `git status -sb` in each repo):
+State after the 2026-10-28 documentation session (verify with
+`git --no-optional-locks status -sb` in each repo). All commits below are
+**local only — nothing was pushed**:
 
 | Repo | Branch status | Notes |
 |---|---|---|
-| `launchpad-platform-infra` | up to date with `origin/main` at 57a2100 | This session's new docs (07, 08, demo guide, CLAUDE.md, README/06 updates) are **uncommitted or locally committed** — check `git log` / `git status`. |
-| `launchpad-platform-api` | **ahead 7** | Includes Key Vault hydration (b68dffb). Needs `package-lock.json` refresh after `npm install`. |
-| `launchpad-gitops` | **ahead 7** | Docs updates (99d0562 etc.). |
-| `launchpad-app-infra-template` | **ahead 1** | Fix commits for quoting and RBAC doc; the quoting fix **must be pushed** for generated repos to pick it up (earlier commits were pushed). Stray `.tgz` untracked. |
-| `launchpad-dotnet-app-template` | up to date | — |
+| `launchpad-platform-infra` | ahead 1 (`85d3d47`) | New docs: 07, 08, `poc-demo-guide.md`, `CLAUDE.md`, README/06/runbook updates. Earlier commits (through `57a2100`) were already pushed. |
+| `launchpad-platform-api` | **ahead 8** | Includes Key Vault hydration (`b68dffb`) + `CLAUDE.md`. Needs `package-lock.json` refresh after `npm install`. |
+| `launchpad-gitops` | **ahead 8** | Docs updates (`99d0562` etc.) + `CLAUDE.md`. |
+| `launchpad-app-infra-template` | **ahead 2** | Includes the `enabled_resources` quoting fix and the RBAC doc; the quoting fix **must be pushed** for generated repos to pick it up if not already. Stray untracked `launchpad-app-chart-0.1.0.tgz` — delete it. |
+| `launchpad-dotnet-app-template` | ahead 1 | `CLAUDE.md` only. |
+
+Stale lock files: the old sandbox shell could not delete files, so git left
+`index.lock`, `HEAD.lock` and `objects/maintenance.lock` behind. They were
+**renamed** to `*.stale-<timestamp>` inside each repo's `.git/` (harmless,
+safe to delete) so your own git commands work. Some zero-byte
+`.git/objects/*/tmp_obj_*` files may also remain; `git gc` or manual
+deletion cleans them. If any git command still reports a lock, confirm no
+git process is running and remove that lock file.
 
 Pushing is the user's call (§3.4). Ask before pushing; the user may say
 "push everything".
