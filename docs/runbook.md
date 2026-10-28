@@ -1,5 +1,13 @@
 # End-to-end bootstrap runbook
 
+> **Superseded for running the demo.** [`poc-demo-guide.md`](./poc-demo-guide.md)
+> is the current, complete, from-scratch procedure (it includes the Key Vault
+> secrets automation, the ACR anonymous-pull two-step, and the known
+> blockers). This runbook is kept for its step-order rationale and the
+> repo-to-repo handoffs, but some commands (for example, manual
+> `kubectl create secret` and the `.env`-only secret handling) pre-date the
+> automation described in [`secrets.md`](./secrets.md).
+
 The full sequence to go from five prestaged, empty-of-real-infra repos to
 two running application instances plus a live third-app demo. Each step
 links to the fuller documentation for that piece rather than repeating it

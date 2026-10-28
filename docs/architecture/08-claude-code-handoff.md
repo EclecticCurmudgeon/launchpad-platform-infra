@@ -1,0 +1,496 @@
+# Claude Code handoff — everything needed to continue without the original chat
+
+**Written:** 2026-10-28, at the point the work moved from a Cowork chat
+session to Claude Code for faster iteration.
+**Audience:** a fresh Claude Code session (or a human) with *no memory of the
+chat that produced this project*. It is intentionally verbose. Skim the
+table of contents, read §1–§4 fully, then use the rest as reference.
+
+If you read only one thing: §1 (state in 90 seconds), §3 (rules of
+engagement) and §9 (the open issue).
+
+---
+
+## Contents
+
+1. [State in 90 seconds](#1-state-in-90-seconds)
+2. [Workspace layout and the five repos](#2-workspace-layout-and-the-five-repos)
+3. [Rules of engagement (user preferences and constraints)](#3-rules-of-engagement-user-preferences-and-constraints)
+4. [Environment and tooling quirks](#4-environment-and-tooling-quirks)
+5. [Name catalog: identities, resources, variables](#5-name-catalog-identities-resources-variables)
+6. [Secrets: where each one lives](#6-secrets-where-each-one-lives)
+7. [Git state and what to push](#7-git-state-and-what-to-push)
+8. [Document map](#8-document-map)
+9. [The open issue: ArgoCD Applications not syncing](#9-the-open-issue-argocd-applications-not-syncing)
+10. [Prioritized backlog](#10-prioritized-backlog)
+11. [Consolidated gotcha ledger](#11-consolidated-gotcha-ledger)
+12. [How to verify things quickly](#12-how-to-verify-things-quickly)
+13. [Design decisions you should not re-litigate](#13-design-decisions-you-should-not-re-litigate)
+14. [Glossary](#14-glossary)
+15. [Your first 30 minutes in Claude Code](#15-your-first-30-minutes-in-claude-code)
+
+---
+
+## 1. State in 90 seconds
+
+**What this is.** "Launchpad": a proof of concept of an *agentic internal
+developer platform* on Azure + GitHub. An MCP-capable agent calls one tool,
+`scaffold_service`, with an app name and the Azure resources it needs
+(`storage`, `keyvault`), and the platform creates: a source repo (from a .NET
+template) with an image built into ACR; an infra repo (from a Terraform
+template) whose pipeline provisions a per-app resource group, managed
+identity, and the requested resources; and a GitOps commit that makes
+ArgoCD deploy the app via one shared Helm chart. Auth to the platform is
+Entra ID service-to-service. Real-world context and rationale:
+[`01-project-context.md`](./01-project-context.md); one-minute pitch:
+[`00-executive-summary.md`](./00-executive-summary.md).
+
+**What works (proven against real Azure/GitHub):**
+
+* Foundation applied by GitHub Actions: AKS, ACR (Standard), ArgoCD (Helm),
+  Secrets Store CSI driver, platform Key Vault, Terraform-managed
+  `launchpad-orchestrator` app + secret, CSI-sourced ArgoCD git credential.
+  ArgoCD pods are healthy.
+* Shared Helm chart published to ACR (`launchpad-app-chart:0.1.0`).
+* `scaffold_service` ran end to end twice (`orders-service` with
+  storage+keyvault; `catalog-service` with storage) via MCP Inspector.
+* `platform-api` can hydrate its secrets from Key Vault (code written;
+  end-to-end start in KV mode is **unverified**).
+
+**What does not work / is unverified:**
+
+* ArgoCD Applications for `orders-service` and `catalog-service` do not
+  reach Synced/Healthy; no app pods. **Open; user tabled it** — §9.
+* **New finding (2026-10-28, from code reading):** image name mismatch —
+  workflow pushes `<app>-src`, chart pulls `<app>`. Will break pods even
+  after sync works. §9 hypothesis H3 and
+  [`07-…md` §6.2](./07-requester-workflow-mcp-to-cloud.md#62-phase-1b--wait-for-the-build-orchestrator-step-2).
+* ACR `anonymous_pull_enabled = true` (step 2 of a two-step apply) is
+  **not yet committed/applied**.
+* `seed-platform-secrets.sh` has not been confirmed run with real values.
+* Live demo via a real agent (not Inspector): not done.
+* `npm install` of `@azure/keyvault-secrets` / lockfile: not confirmed.
+
+**What was just produced** (docs only, this session): executive summary,
+system overview, requester-workflow doc (07), standalone POC demo guide
+(`../poc-demo-guide.md`), this handoff, and `CLAUDE.md` files.
+
+---
+
+## 2. Workspace layout and the five repos
+
+On the user's machine (Linux, **fish** shell): `/home/grot/code/launchpad/`
+containing five sibling git repos. (From the old Cowork device bridge the
+same folder is `~/mnt/code/launchpad/`.) GitHub owner: **EclecticCurmudgeon**.
+
+| Repo | Role | Language / tech | Key paths |
+|---|---|---|---|
+| `launchpad-platform-infra` | Foundation. AKS + ACR + ArgoCD + Key Vault + orchestrator identity; shared Terraform modules; shared Helm chart; **all architecture docs** | Terraform (azurerm, azuread, kubernetes, helm, time, random), Helm, bash, GitHub Actions | `cluster/*.tf`, `modules/{storage,keyvault}`, `chart/`, `scripts/seed-platform-secrets.sh`, `.github/workflows/apply-cluster.yml`, `docs/` |
+| `launchpad-platform-api` | The orchestrator + MCP server (the "brain") | Node ≥20, TypeScript ESM, Express, `@modelcontextprotocol/sdk`, Octokit, jose, zod, libsodium, js-yaml, jszip, `@azure/identity`, `@azure/keyvault-secrets` | `src/orchestrator.ts`, `src/mcp/**`, `src/auth/entraAuth.ts`, `src/github/templates.ts`, `src/azure/*`, `src/gitops/*`, `src/config.ts` |
+| `launchpad-gitops` | Desired state. ApplicationSet + `manifests/<app>/{values,instance}.yaml` | YAML | `applicationset.yaml`, `manifests/`, `docs/` |
+| `launchpad-app-infra-template` | GitHub *template repo* copied to `<app>-infra`: per-app Terraform + `plan-apply.yml` | Terraform, Actions | `main.tf`, `.github/workflows/plan-apply.yml`, `docs/` |
+| `launchpad-dotnet-app-template` | GitHub *template repo* copied to `<app>-src`: minimal .NET app, Dockerfile, `descriptor.yaml`, `build-push.yml` | .NET, Docker, Actions | `src/`, `Dockerfile`, `descriptor.yaml`, `.github/workflows/build-push.yml` |
+
+Data flow between them: [`04-repository-map.md`](./04-repository-map.md) and
+[`07-…md`](./07-requester-workflow-mcp-to-cloud.md).
+
+Generated at runtime (not in the workspace unless cloned): `<app>-src`,
+`<app>-infra` under the same GitHub owner.
+
+---
+
+## 3. Rules of engagement (user preferences and constraints)
+
+These came directly from the user during the project. Treat them as
+standing instructions.
+
+1. **Automation first.** Verbatim: *"would rather not put in a shitload of
+   work arounds and manual steps, the whole point in all this is to be as
+   automated as possible"* and *"where possible we should have secrets
+   created automatically in a keyvault in the AKS resource group for the
+   workload to pull. none of this manual shit. It's a waste of time and we
+   lose track of repeatability."* → Prefer Terraform/CI/code over
+   hand-run `az`/`kubectl`. If a manual step is truly unavoidable (e.g.
+   Graph admin consent — a deliberate approval gate), isolate it, document
+   *why*, and keep it to one place.
+2. **Be concrete.** Verbatim: *"You need to give me the damn repo name when
+   you need me to do something, don't be vague."* Whenever the user must
+   act, name: the exact repo, the exact location (file / Settings page /
+   terminal), the exact command.
+3. **The user's shell is fish.** Give fish-valid commands (`set -x VAR val`,
+   `(cmd)` or `$(cmd)` substitution, no `VAR=$(…) cmd` prefix assignments,
+   no heredocs that rely on bash). When unsure, give both bash and fish.
+4. **Git: commit locally; never push unless explicitly asked.** The user
+   pushes from their own terminal. Do not run `git push`.
+5. **Docs keep real-world gotchas, generically, with no secrets.** Every
+   hard-won lesson goes into the relevant repo's `docs/` (and the ledger in
+   §11). Never write tokens, secrets, or client secrets into docs.
+6. **Verbose is fine for documentation** (the user asked for "extremely
+   verbose" handoff material). For chat replies, be short and outcome-first.
+7. **Say what is verified vs inferred.** The user has been burned by
+   plausible-but-wrong guidance (wrong identity named; bash given to a fish
+   user; a Python line-match bug that duplicated a line). Verify edits with
+   a diff or a re-read; label inferences.
+8. **No unrequested scope.** The user tabled the ArgoCD sync issue to do
+   docs first; don't silently expand scope. Surface findings (like the
+   image-name mismatch) and ask before changing deployed behaviour.
+9. **Commit message trailers** (when the harness provides them) — follow
+   the harness's attribution instruction.
+
+---
+
+## 4. Environment and tooling quirks
+
+### 4.1 The old Cowork device bridge (why the project is moving)
+
+The previous session ran in a cloud sandbox with a *bridge shell*
+(`mcp__remote-devices__device_bash`) into the user's computer. Limits found:
+
+* **No `gh`, `kubectl`, `az`, `terraform` in the bridge shell.** The user
+  ran those from their own terminal and pasted output. In Claude Code on
+  the user's real machine, those tools should exist — **check with
+  `which az terraform kubectl helm gh node npm`**.
+* **Outbound blocks:** npm registry returned 403 and SSH (port 22) was
+  blocked from the bridge. In a normal Claude Code session these should not
+  apply; if `npm install` fails, that's the cause of the original
+  "`npm install` not done" note.
+* **File deletion was disabled** in the bridge by default. Side effect:
+  `git status` (which takes `.git/index.lock` briefly) left stale
+  zero-byte `index.lock` files that it could not unlink. As of 2026-10-28
+  these exist in `launchpad-platform-api`, `launchpad-platform-infra`,
+  `launchpad-app-infra-template` (`.git/index.lock`). **First action in any
+  repo before committing:** if `git commit` complains about
+  `index.lock`, confirm no git process is running and `rm .git/index.lock`.
+  Prefer `git --no-optional-locks status` going forward.
+* A **stray `launchpad-app-chart-0.1.0.tgz`** sits untracked in
+  `launchpad-app-infra-template/` (a `helm package` output in the wrong
+  directory). The real one belongs to `launchpad-platform-infra/chart/`.
+  Delete it from the template repo; never commit it.
+
+### 4.2 Things that bit us repeatedly
+
+* **Terraform prompts for every declared variable even under `-target`.**
+  In CI there is no TTY → hang. Every `-var` for every declared variable
+  must be on both apply commands in `apply-cluster.yml`.
+* **Only one `required_providers` block per module.**
+* **Edit tooling hazard:** a Python line-matching substitution once
+  duplicated a `-var` line in `apply-cluster.yml`. After any scripted edit
+  to a workflow/Terraform file, `git diff` it.
+* **Don't rely on `terraform output` in CI-only setups** — state is remote
+  (`cluster` container); `terraform init -backend-config=backend.hcl`
+  locally first.
+
+---
+
+## 5. Name catalog: identities, resources, variables
+
+### 5.1 Entra app registrations — never confuse these
+
+| Display name | Purpose | Auth mechanism | Created by | Notes |
+|---|---|---|---|---|
+| `launchpad-cluster-apply` | The identity `apply-cluster.yml` logs in as | GitHub OIDC federated credential on `launchpad-platform-infra` `main` | by hand (one-time) | Azure RBAC: Contributor + User Access Administrator (subscription), Storage Blob Data Contributor (state SA). **Plus Entra directory role Application Administrator** (Graph ops in `identity.tf`). I (the earlier assistant) once named `launchpad-app-workflows` here by mistake — wrong. |
+| `launchpad-app-workflows` | Shared identity for every generated repo's CI (`build-push.yml`, `plan-apply.yml`) | One OIDC federated credential **per generated repo**, created by `scaffold_service` via Graph | by hand (one-time); credentials by code | RBAC: AcrPush (ACR), Contributor + User Access Administrator (subscription), Storage Blob Data Contributor (app state SA). Cap: 20 federated credentials. |
+| `launchpad-orchestrator` | platform-api's own identity for calling Microsoft Graph | Client secret (in platform Key Vault) | **Terraform** (`cluster/identity.tf`) | Needs admin-consented `Application.ReadWrite.OwnedBy` (manual gate) and is made **owner** of `launchpad-app-workflows` (so `app-workflows` must pre-exist). Secret rotates every 180 days (`time_rotating`). |
+| `launchpad-platform-api` | The *resource* (audience) callers get tokens for | n/a (resource app) | by hand | Identifier URI `api://<tenant-id>/launchpad-platform-api` |
+| `launchpad-agent-caller` | A *caller* app (the agent/Inspector) | client credentials | by hand | Its appId goes in `PLATFORM_API_ALLOWED_CLIENTS` |
+
+### 5.2 Azure resources (typical names; suffixes vary)
+
+* `launchpad-rg` — resource group for cluster stuff.
+* `launchpad-aks` — AKS (2 × Standard_B2s, OIDC issuer + workload identity enabled, Key Vault CSI add-on).
+* `launchpadacr<suffix>` (e.g. `launchpadacrk3ms0a`) — ACR, **Standard** SKU; chart at `oci://<login-server>/helm`.
+* `launchpad-platform-kv…` — platform Key Vault (RBAC mode).
+* `launchpad-tfstate-rg` + a storage account (`launchpadtfstate…`) with containers `cluster` (platform state) and `tfstate` (per-app state `<app>.tfstate`). The cluster and app state may live in different accounts in the user's tenant — check `gh variable list -R EclecticCurmudgeon/launchpad-platform-infra`.
+* Per app (created by `<app>-infra`): a resource group, a user-assigned managed identity with a federated identity credential for `system:serviceaccount:<ns>:<sa>`, optional storage account and Key Vault with RBAC for the identity.
+
+### 5.3 GitHub Actions variables
+
+* On `launchpad-platform-infra` (8): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_BACKEND_RESOURCE_GROUP`, `TF_BACKEND_STORAGE_ACCOUNT`, `TF_BACKEND_CONTAINER`, `PLATFORM_KEYVAULT_READER_OBJECT_ID`, `GITOPS_REPO_URL`.
+* On each generated `<app>-src`: `ACR_NAME`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (set by platform-api).
+* On each generated `<app>-infra`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`; secret `PLATFORM_INFRA_READ_TOKEN` (set by platform-api).
+
+### 5.4 Kubernetes
+
+Namespaces: `argocd`, one per app (= app name). ArgoCD Secret
+`launchpad-gitops-repo` (label `argocd.argoproj.io/secret-type: repository`)
+is materialized by the CSI driver from Key Vault via `SecretProviderClass`
+`secretObjects`.
+
+---
+
+## 6. Secrets: where each one lives
+
+Full detail: [`../secrets.md`](../secrets.md). Summary:
+
+| Secret | Origin | At rest | Consumer | Human involvement |
+|---|---|---|---|---|
+| Orchestrator Graph client id/secret | Terraform (`identity.tf`) | Platform KV `orchestrator-azure-client-id` / `-secret` | platform-api at start | none (admin consent once) |
+| `github-token` (classic PAT, repo+workflow) | GitHub | KV | platform-api | seed once |
+| `platform-infra-read-token` (fine-grained PAT) | GitHub | KV | platform-api → pushes to each `<app>-infra` as Actions secret | seed once |
+| `argocd-gitops-repo-url` / `-username` / `-password` | URL from var; user/pass placeholders from Terraform, **real values from seed script** | KV (`lifecycle.ignore_changes = [value]` protects seeded values from Terraform drift) | ArgoCD repo-server via CSI → `launchpad-gitops-repo` | seed once |
+| `argocd-auth-token` (optional) | ArgoCD | KV | platform-api live status | optional |
+| Caller client secret | Entra | operator's scratch | agent / token fetch | per demo |
+
+The CSI parameter set for the ArgoCD SPC: `usePodIdentity: "false"`,
+`useVMManagedIdentity: "true"`, `userAssignedIdentityID: <kubelet identity client id>`;
+`objects` must be a YAML array of YAML **strings** (not nested maps). Three
+separate wrong attempts at this are recorded in the git log (ce57840,
+fb2dae0).
+
+---
+
+## 7. Git state and what to push
+
+State observed 2026-10-28 (verify with `git status -sb` in each repo):
+
+| Repo | Branch status | Notes |
+|---|---|---|
+| `launchpad-platform-infra` | up to date with `origin/main` at 57a2100 | This session's new docs (07, 08, demo guide, CLAUDE.md, README/06 updates) are **uncommitted or locally committed** — check `git log` / `git status`. |
+| `launchpad-platform-api` | **ahead 7** | Includes Key Vault hydration (b68dffb). Needs `package-lock.json` refresh after `npm install`. |
+| `launchpad-gitops` | **ahead 7** | Docs updates (99d0562 etc.). |
+| `launchpad-app-infra-template` | **ahead 1** | Fix commits for quoting and RBAC doc; the quoting fix **must be pushed** for generated repos to pick it up (earlier commits were pushed). Stray `.tgz` untracked. |
+| `launchpad-dotnet-app-template` | up to date | — |
+
+Pushing is the user's call (§3.4). Ask before pushing; the user may say
+"push everything".
+
+---
+
+## 8. Document map
+
+Inside `launchpad-platform-infra/docs/`:
+
+| Doc | Read when |
+|---|---|
+| `architecture/00-executive-summary.md` | Explaining the project in a minute |
+| `architecture/00-system-overview.md` | Non-technical walkthrough with diagrams |
+| `architecture/01-project-context.md` | Why this exists (real org problem) |
+| `architecture/02-production-target-architecture.md` | What the real thing looks like at scale |
+| `architecture/03-poc-architecture.md` | What was simplified for the POC |
+| `architecture/04-repository-map.md` | Repo ownership & data flow |
+| `architecture/05-identity-and-security.md` | Workload Identity + Entra auth chain |
+| `architecture/06-build-status-and-handoff.md` | Chronological build status & known issues (kept updated) |
+| `architecture/07-requester-workflow-mcp-to-cloud.md` | **MCP → API → tool calls → workflow in depth, with diagrams** |
+| `architecture/08-claude-code-handoff.md` | This file |
+| `poc-demo-guide.md` | **Run the demo from scratch, from anywhere** |
+| `runbook.md` | Older terse order of operations (superseded by the demo guide where they differ) |
+| `cluster.md`, `modules.md`, `chart.md`, `secrets.md` | Component references |
+
+Other repos' `docs/`: platform-api (`architecture, auth, local-dev, scaffold`),
+gitops (`applicationset, bootstrap, instance-metadata`), app-infra-template
+(`architecture, identity, terraform, workflow`), dotnet template
+(`descriptor, local-dev, workflow`). The Claude *project* "Agentic Platform
+Engineering" also holds five design docs (production target design, master
+roadmap, golden-path scope, ArgoCD/Helm rendering design, POC/MVP demo plan).
+
+---
+
+## 9. The open issue: ArgoCD Applications not syncing
+
+**Symptom (user's words: "still fucked"):** after `scaffold_service`, the
+ApplicationSet produces Applications for `orders-service`/`catalog-service`
+but they never become Synced/Healthy and no pods exist in those namespaces.
+User explicitly tabled it; they will want it solved once docs/handoff are
+done.
+
+**Already fixed on the way (don't redo):** ArgoCD git credential (now
+CSI-from-KV); OCI Helm credential bug (workaround: anonymous ACR pull);
+CSI SPC shape/param bugs; missing placeholder KV secrets; Terraform
+provider/variable bugs.
+
+### Hypotheses, in order of cheapness × likelihood
+
+* **H1 — ACR anonymous pull not enabled.** `cluster/main.tf` still has
+  `anonymous_pull_enabled = false` (step 1 of 2). Fix: set `true`, commit,
+  push, run *Apply Cluster Infrastructure*. Verify:
+  `az acr show -n $ACR_NAME --query "{sku:sku.name,anon:anonymousPullEnabled}"`.
+* **H2 — ArgoCD git credential still the placeholder.** The seed script
+  needs real values for `argocd-gitops-repo-username/password`. Verify:
+  `kubectl describe applicationset launchpad-apps -n argocd` → `Status.Conditions`
+  contains `authentication required`? Or
+  `kubectl logs -n argocd deploy/argocd-repo-server | tail`.
+* **H3 — Image name mismatch (certain, but a later failure).** Workflow
+  `IMAGE_NAME = github.event.repository.name` → `orders-service-src`;
+  `buildChartValues` uses `<ACR>/<app>` → `orders-service`. Pods will
+  `ImagePullBackOff`. Verify: `az acr repository list -n $ACR_NAME -o tsv`.
+  Fix proposal: make `build-push.yml` strip the `-src` suffix (or use an
+  `APP_NAME` repo variable set by `setRepoVariable`), then re-scaffold. Needs
+  user approval since it changes the template contract and invalidates
+  existing generated repos.
+* **H4 — Chart version/location.** ApplicationSet `targetRevision` must
+  equal a pushed chart tag; `repoURL` shape `oci://<login-server>/helm` with
+  `chart: launchpad-app-chart` (not `path:`). Verify:
+  `helm pull oci://$ACR_LOGIN_SERVER/helm/launchpad-app-chart --version 0.1.0`
+  works **after** `helm registry logout`.
+* **H5 — Chart template errors with the rendered values** (e.g. missing
+  ServiceAccount annotation values, SPC `objects`). Verify:
+  `helm template x oci://… -f <values.yaml from gitops>` locally.
+* **H6 — ApplicationSet/`goTemplate` issues** (`missingkey=error`): verify
+  `kubectl get applicationset launchpad-apps -n argocd -o yaml` events.
+
+### Diagnostic sequence (fish-safe)
+
+```fish
+kubectl get applicationset,applications -n argocd
+kubectl describe applicationset launchpad-apps -n argocd | tail -40
+kubectl describe application orders-service -n argocd | tail -60
+kubectl logs -n argocd deploy/argocd-repo-server --tail=100
+kubectl logs -n argocd deploy/argocd-applicationset-controller --tail=100
+kubectl get secret launchpad-gitops-repo -n argocd -o jsonpath='{.data.url}' | base64 -d; echo
+kubectl get pods -n orders-service
+kubectl get events -n orders-service --sort-by=.lastTimestamp | tail -20
+```
+
+Interpretation: `authentication required` / `repository not found` → H2.
+`failed to pull chart` / `unauthorized` / `not found` → H1/H4. Application
+`Synced` but pod `ImagePullBackOff` / `ErrImagePull` → H3. Pod
+`ContainerCreating` with a CSI mount error → app identity / Key Vault RBAC
+(see `launchpad-app-infra-template/docs/identity.md` debugging checklist).
+
+---
+
+## 10. Prioritized backlog
+
+**P0 — unblock the demo**
+
+1. Fix H1: flip `anonymous_pull_enabled = true`, apply (user pushes + runs workflow).
+2. Run `scripts/seed-platform-secrets.sh <kv-name>` with real values; restart repo-server (H2).
+3. Fix H3 (image name) with user's approval; delete and re-scaffold the two apps.
+4. Diagnose whatever remains (§9).
+5. Run `npm install` in `launchpad-platform-api`; commit `package-lock.json`; start API in Key Vault mode (`AZURE_KEY_VAULT_URI`) — confirm clean start.
+
+**P1 — make it demo-able for real**
+
+6. Real agent demo (not Inspector): static-token config or a small token-minting helper; consider tunnel for remote agents.
+7. `get_service_status` with live ArgoCD (needs `ARGOCD_SERVER_URL` reachable + `argocd-auth-token` seeded).
+8. Progress feedback / async job pattern for `scaffold_service` (long synchronous call is the biggest UX problem).
+9. Idempotency / resume for `scaffold_service`; a `decommission_service` tool (destroy Terraform, remove GitOps folder, delete repos, prune federated credentials).
+
+**P2 — hardening toward the real target design**
+
+10. Containerize platform-api; run in AKS with workload identity (removes the orchestrator client secret and the laptop dependency).
+11. GitHub App instead of PATs.
+12. Per-user identity passthrough (auth-code/device flow).
+13. Replace per-repo federated credentials (20-credential cap) — see `07-…md` §13.
+14. Descriptor schema for named secrets; more resource types; region input.
+15. Environment protection / approval gate on `apply-cluster.yml`.
+
+---
+
+## 11. Consolidated gotcha ledger
+
+(Earlier numbered list, 8 items, lives in [`06-…md`](./06-build-status-and-handoff.md#known-issues-already-found-and-fixed-dont-rediscover-these); this ledger adds the infra/CI ones and cross-references.)
+
+| # | Area | Gotcha | Fix |
+|---|---|---|---|
+| 1 | Entra | Federated credentials need an **exact** `sub` match; wildcards don't work | Per-repo credential created by `ensureFederatedCredentialForRepo` |
+| 2 | GitHub OIDC | Some accounts present ID-based subjects `owner@id/repo@id` | Use the subject in the AADSTS700213 error; orchestrator uses ids from the create-repo response |
+| 3 | Azure RBAC | Contributor cannot write role assignments | Add User Access Administrator (cluster CI identity **and** `launchpad-app-workflows`) |
+| 4 | Entra vs Azure | `azuread` resources are Graph ops, not ARM; RBAC roles don't cover them | Directory role Application Administrator on `launchpad-cluster-apply` |
+| 5 | Graph | Declared app permissions aren't granted until admin consent | Manual `az ad app permission admin-consent` (deliberate gate) |
+| 6 | Terraform | One `required_providers` block per module | Consolidated in `providers.tf` |
+| 7 | Terraform CI | All declared vars prompt even with `-target`; CI hangs | Pass every `-var` on both stage commands |
+| 8 | ACR | Anonymous pull requires Standard; Azure validates vs *current* SKU | Two-step apply |
+| 9 | ArgoCD | Registered OCI Helm credentials don't reach `helm pull` (argo-cd #19086, #10823) | Anonymous pull instead |
+| 10 | CSI | Mount fails if referenced KV secrets don't exist | Placeholder secrets with `ignore_changes=[value]` |
+| 11 | CSI | `objects` must be array of YAML strings | `yamlencode` each item |
+| 12 | CSI | Param is `userAssignedIdentityID`, not `vmManagedIdentityClientId`; multiple identities need explicit id | Fixed in `argocd.tf` |
+| 13 | Azure RBAC | New role assignments take a moment to propagate | `time_sleep` |
+| 14 | GitHub | Repo from template is async | `waitForRepoReady` |
+| 15 | GitHub Actions | Workflow query/dispatch by filename 404s briefly | Retry through 404 |
+| 16 | GitHub | Per-run `GITHUB_TOKEN` can't read other repos | `PLATFORM_INFRA_READ_TOKEN` secret |
+| 17 | Node | `libsodium-wrappers` ESM entry broken | Load via `createRequire` |
+| 18 | MCP SDK | `req.auth` name collision | `req.launchpadAuth` |
+| 19 | Shell | `-var 'enabled_resources=["a","b"]'` must be single-quoted | Fixed in `plan-apply.yml` |
+| 20 | Helm | `az acr login` needs Docker | `--expose-token` + `helm registry login` |
+| 21 | Image naming | Pushed `<app>-src`, pulled `<app>` | **Unfixed** — §9 H3 |
+| 22 | Tooling | Bridge shell can't delete files → stale `index.lock` | `rm .git/index.lock` in real shell |
+
+---
+
+## 12. How to verify things quickly
+
+```fish
+# Is the foundation alive?
+az aks get-credentials -g launchpad-rg -n launchpad-aks --overwrite-existing
+kubectl get nodes
+kubectl get pods -n argocd
+kubectl get pods -n kube-system -l app=secrets-store-csi-driver
+
+# Is the chart pullable anonymously?
+helm registry logout <acr-login-server>
+helm pull oci://<acr-login-server>/helm/launchpad-app-chart --version 0.1.0
+
+# Can the API start and auth?
+cd launchpad-platform-api; npm run typecheck; npm run dev
+curl -s http://localhost:3000/healthz
+
+# What did the GitOps repo declare?
+git -C ../launchpad-gitops pull; ls ../launchpad-gitops/manifests
+
+# What federated credentials exist (20 cap)?
+az ad app federated-credential list --id <APP_AZURE_CLIENT_ID> --query "[].name" -o tsv
+```
+
+Unit-level: `npm test` in platform-api (Node test runner, `src/**/*.test.ts`;
+at the time of writing there are few or no tests — the renderer is pure and
+the best first target).
+
+---
+
+## 13. Design decisions you should not re-litigate
+
+(Rationale lives in `01`–`05`; stated briefly so you don't waste time.)
+
+* **GitOps via ApplicationSet + one shared chart** instead of per-app charts
+  or a rendering service: the renderer is pure data-merge, so no service is
+  needed. Chart per component list (`components[]`) covers
+  frontend/middleware/backend shapes.
+* **Per-app Terraform in a generated infra repo** (not a central monolith):
+  isolation, ownership, and the pipeline-as-product story.
+* **Workload Identity per app** (not shared kubelet identity): per-app
+  isolation was the promise of the design; ArgoCD is the sole exception
+  (shared cluster infra) and uses kubelet identity deliberately.
+* **Service-to-service auth only for the MVP.**
+* **A stored client secret for the orchestrator** is a deliberate,
+  documented exception, to be removed by hosting platform-api in AKS.
+* **No rollback in `scaffold_service`** is a deliberate MVP simplification.
+* **Manual admin consent / directory role** are deliberate approval gates.
+
+---
+
+## 14. Glossary
+
+* **MCP** — Model Context Protocol. Standard for agents to call tools.
+* **Streamable HTTP** — MCP transport over HTTP POST/GET with an
+  `mcp-session-id` header.
+* **IDP** — internal developer platform.
+* **Golden path** — the paved, supported way to build/deploy a service.
+* **Descriptor** — `descriptor.yaml` in `<app>-src`: `app`, `resources`, `port`.
+* **Instance** — one deployed app, = a `manifests/<app>/` folder.
+* **ApplicationSet** — ArgoCD generator that creates one Application per
+  GitOps folder.
+* **Workload Identity** — AKS feature: pod's ServiceAccount token exchanged
+  for an Azure AD token via federated credential.
+* **CSI Secrets Store** — mounts Key Vault secrets as files / syncs to K8s Secrets.
+* **OIDC federation (GitHub→Azure)** — Actions job presents a signed token;
+  Entra trusts it by exact `sub`; no stored secret.
+
+---
+
+## 15. Your first 30 minutes in Claude Code
+
+1. `cd /home/grot/code/launchpad` and read `CLAUDE.md` (auto-loaded).
+2. `which az terraform kubectl helm gh node npm jq` — note what's missing.
+3. For each repo: `git --no-optional-locks status -sb`; clear stale `.git/index.lock`
+   only if no git process is running.
+4. Read this file's §3 again. Then ask the user which to do first:
+   the P0 list (§10) is the proposed order.
+5. If asked to fix the image-name bug (H3): change
+   `launchpad-dotnet-app-template/.github/workflows/build-push.yml` so the
+   image is named `<app>` (strip `-src`), update that repo's
+   `docs/workflow.md`/`descriptor.md`, add a note to the gotcha ledger and
+   `06-…md`, commit locally in that repo, tell the user to push it and to
+   delete/re-scaffold existing services.
+6. Keep `06-build-status-and-handoff.md` updated as the live status
+   document; keep this file for stable facts.

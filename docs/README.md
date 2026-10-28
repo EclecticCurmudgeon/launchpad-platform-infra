@@ -8,6 +8,7 @@ cadence yet at demo scale (see the root `README.md` for that reasoning).
 
 Read these in order the first time through:
 
+00. **[`poc-demo-guide.md`](./poc-demo-guide.md)** — the current, complete, from-scratch procedure to stand up the POC and run the live demo from any machine (supersedes the runbook below for running the demo).
 0. **[`runbook.md`](./runbook.md)** — the full end-to-end sequence across all five Launchpad repos, from applying this cluster through the live third-app demo. Start here if you're actually running the demo rather than just reading about one piece of it.
 
 **New to this project, or handing it off?** Start at [`architecture/README.md`](./architecture/README.md) instead — full project context, the production-scale design this POC proves out, the repository map, the identity/security model, and current build status, all in one place.

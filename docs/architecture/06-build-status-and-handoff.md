@@ -1,9 +1,35 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-09-29 (later same day, third update). Update this
+**Last updated:** 2026-10-28 (Claude Code handoff; see the update block directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
+
+## Update 2026-10-28 (read this first; older sections below are chronological)
+
+Since the notes below were written:
+
+* **Key Vault secrets automation is now applied and working.** The platform
+  Key Vault, Terraform-managed `launchpad-orchestrator` app/secret, and the
+  CSI-sourced ArgoCD git credential are live; **all ArgoCD pods are healthy**.
+  Getting there took several fixes (documented in `secrets.md` and the git
+  log): duplicate `required_providers`, ACR anonymous-pull two-step apply,
+  Key Vault RBAC + propagation `time_sleep`, placeholder KV secrets so the
+  CSI mount can succeed, `objects` as an array of YAML strings, the correct
+  `userAssignedIdentityID` parameter, and passing `gitops_repo_url` to
+  stage 1 (Terraform prompts for all variables even under `-target`).
+* **Still open:** `orders-service`/`catalog-service` Applications do not
+  sync (tabled by the user). Diagnostic plan: `08-claude-code-handoff.md` §9.
+* **New confirmed bug (found by code reading, unfixed):** the build workflow
+  pushes the image as `<app>-src` while the chart pulls `<ACR>/<app>`.
+  See `07-requester-workflow-mcp-to-cloud.md` §6.2.
+* **Pending infra step:** ACR `anonymous_pull_enabled = true` (step 2 of the
+  two-step apply) is not yet committed/applied. The seed script still needs
+  to be run with real values.
+* **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
+  `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
+  `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved
+  from a Cowork chat session to Claude Code at this point.
 
 ## What's actually done
 

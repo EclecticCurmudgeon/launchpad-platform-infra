@@ -41,6 +41,22 @@ The full technical picture, in order:
    real Azure/GitHub, and what to do next. Read this one last, and read it
    again every time you come back to this project.
 
+## Running it, and continuing the work
+
+* **[`07-requester-workflow-mcp-to-cloud.md`](./07-requester-workflow-mcp-to-cloud.md)**
+  — the focused, diagram-heavy walkthrough of one request: MCP transport and
+  session, Entra auth, tool contracts, every `scaffold_service` step, polling
+  and timeouts, the asynchronous ArgoCD tail, failure modes and cleanup.
+* **[`../poc-demo-guide.md`](../poc-demo-guide.md)** — complete, self-contained
+  instructions to stand up the POC from scratch on any machine and run the live
+  demo (with a talk track), reset it, and tear it down.
+* **[`08-claude-code-handoff.md`](./08-claude-code-handoff.md)** — everything a
+  fresh Claude Code session (or person) needs: current state, rules of
+  engagement, environment quirks, name catalog, secrets map, the open ArgoCD
+  issue with a diagnostic plan, prioritized backlog, gotcha ledger.
+* Each repo also has a `CLAUDE.md`; the canonical one is
+  `launchpad-platform-infra/CLAUDE.md`.
+
 ## Where the rest of the documentation lives
 
 This directory is the *map*. The *detail* for any one piece lives beside
