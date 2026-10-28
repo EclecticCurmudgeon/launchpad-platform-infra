@@ -58,7 +58,7 @@ git-with-subdirectory source syntax:
 
 ```hcl
 module "storage" {
-  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/storage?ref=v0.1.0"
+  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/storage?ref=v0.1.1"
 
   name                 = "ordersvc"
   resource_group_name  = azurerm_resource_group.app.name
@@ -67,7 +67,7 @@ module "storage" {
 }
 
 module "keyvault" {
-  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/keyvault?ref=v0.1.0"
+  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/keyvault?ref=v0.1.1"
 
   name                 = "ordersvc-kv"
   resource_group_name  = azurerm_resource_group.app.name

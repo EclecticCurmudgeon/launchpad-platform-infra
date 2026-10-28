@@ -18,14 +18,21 @@ Since the notes below were written:
   CSI mount can succeed, `objects` as an array of YAML strings, the correct
   `userAssignedIdentityID` parameter, and passing `gitops_repo_url` to
   stage 1 (Terraform prompts for all variables even under `-target`).
-* **Still open:** `orders-service`/`catalog-service` Applications do not
-  sync (tabled by the user). Diagnostic plan: `08-claude-code-handoff.md` §9.
-* **New confirmed bug (found by code reading, unfixed):** the build workflow
-  pushes the image as `<app>-src` while the chart pulls `<ACR>/<app>`.
-  See `07-requester-workflow-mcp-to-cloud.md` §6.2.
-* **Pending infra step:** ACR `anonymous_pull_enabled = true` (step 2 of the
-  two-step apply) is not yet committed/applied. The seed script still needs
-  to be run with real values.
+* **ArgoCD sync: fixed and applied (verified live).** Cause: `oci://` in the
+  chart `repoURL` (ArgoCD 2.x needs it scheme-less). The ApplicationSet now
+  lives in `cluster/argocd.tf`; `apply-cluster.yml` migrated the old
+  hand-applied one. All three Applications went `Synced`. ACR anonymous
+  pull (step 2) is applied. Details: `08-claude-code-handoff.md` §9.
+* **Image name mismatch (H3): fixed on the platform side.** The chart now
+  pulls `<ACR>/<app>-src`, which is what `build-push.yml` pushes
+  (`sourceRepoName()` in platform-api's `renderer.ts` names both). The
+  existing apps' `values.yaml` in launchpad-gitops were corrected.
+* **Missing Key Vault secret (H7): fixed in `modules/keyvault` v0.1.1.**
+  Pods of keyvault apps were stuck in `FailedMount` / `SecretNotFound` for
+  `db-connection-string`, which the renderer always mounts but nothing
+  created. The module now creates a placeholder. Existing `<app>-infra`
+  repos need their `?ref` bumped and `plan-apply` re-run.
+* The seed script still needs to be run with real values.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved

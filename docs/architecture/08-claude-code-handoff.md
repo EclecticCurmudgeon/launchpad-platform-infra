@@ -339,6 +339,30 @@ Helm release, scheme-less `repoURL: <acr>/helm` + `chart:`, new var
 `applicationset.yaml` is now a reference copy and `docs/bootstrap.md`
 documents the real cause. H3 still needs its own fix (§10 P0.3).
 
+**Result (verified live after the apply, same day):** the migration step
+deleted the old object, Helm recreated it, repo-server switched to
+`helm pull oci://…/helm/launchpad-app-chart` (succeeds), and all three
+Applications went **Synced**. Pods then exposed two app-level bugs:
+
+* **H3 confirmed:** `catalog-service` `ImagePullBackOff` on
+  `<acr>/catalog-service:<sha>`. Every tag the values ask for exists under
+  `<app>-src`. **Fix:** the platform side now pulls `<app>-src`. A new
+  `sourceRepoName()` in `launchpad-platform-api/src/gitops/renderer.ts` names
+  both the source repo and the image, with a unit test
+  (`renderer.test.ts`). The three `launchpad-gitops/manifests/*/values.yaml`
+  were corrected. The template contract (`build-push.yml`) is unchanged.
+* **H7 (new):** `orders-service`/`my-service` stuck `ContainerCreating`,
+  `FailedMount` → `SecretNotFound` for `db-connection-string`. The vault
+  answered 404, not 403, so workload identity + RBAC work. The renderer
+  always mounts that one secret (MVP), but nothing created it. **Fix:**
+  `modules/keyvault` (tag **v0.1.1**) creates a placeholder with
+  `ignore_changes = [value]`, after granting the deploying identity
+  (`launchpad-app-workflows`) Key Vault Secrets Officer on that vault plus
+  a 30 s `time_sleep`. `launchpad-app-infra-template` pins v0.1.1 and
+  declares the `time` provider. Existing `orders-service-infra` and
+  `my-service-infra` need the same bump and a `plan-apply` re-run
+  (`apply=true`, same inputs as their last run).
+
 ### Hypotheses (original list, kept for reference)
 
 * **H1 — ACR anonymous pull not enabled.** `cluster/main.tf` still has
@@ -444,11 +468,13 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 18 | MCP SDK | `req.auth` name collision | `req.launchpadAuth` |
 | 19 | Shell | `-var 'enabled_resources=["a","b"]'` must be single-quoted | Fixed in `plan-apply.yml` |
 | 20 | Helm | `az acr login` needs Docker | `--expose-token` + `helm registry login` |
-| 21 | Image naming | Pushed `<app>-src`, pulled `<app>` | **Unfixed** — §9 H3 |
+| 21 | Image naming | Pushed `<app>-src`, pulled `<app>` | Chart pulls `<app>-src`; one `sourceRepoName()` names both (§9) |
 | 22 | Tooling | Bridge shell can't delete files → stale `index.lock` | `rm .git/index.lock` in real shell |
 | 23 | ArgoCD | `repository` secrets match the repoURL exactly; only `repo-creds` templates match by prefix | Don't rely on a bare-domain `repository` secret for a sub-path repoURL |
 | 24 | Helm | argo-cd chart runs `extraObjects` through `tpl`, eating ApplicationSet `{{…}}` | Escape as ``{{`{{.path.basename}}`}}`` |
 | 25 | Helm | Helm won't adopt a kubectl-created object | One-time delete step in `apply-cluster.yml` keyed on the `managed-by=Helm` label |
+| 26 | CSI | Renderer mounts `db-connection-string` for every keyvault app; nothing created it → `SecretNotFound` | Placeholder in `modules/keyvault` v0.1.1 (needs Secrets Officer for the deployer; data plane isn't covered by Contributor) |
+| 27 | Terraform | Generated `<app>-infra` repos pin `?ref=vX`; module fixes don't reach existing apps | Bump `?ref` in each `<app>-infra` and re-run `plan-apply` |
 
 ---
 
