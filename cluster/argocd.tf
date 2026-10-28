@@ -97,6 +97,119 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
   ]
 }
 
+# ---------------------------------------------------------------------------
+# The ApplicationSet that turns every launchpad-gitops manifests/<app>/
+# folder into an Application
+#
+# This used to be launchpad-gitops/applicationset.yaml, rendered with sed
+# and `kubectl apply`'d by hand as `launchpad-apps` (see launchpad-gitops's
+# docs/bootstrap.md). It now ships as an extraObjects entry on the ArgoCD
+# Helm release below, so it is applied by apply-cluster.yml like
+# everything else. A plain kubernetes_manifest would need the
+# ApplicationSet CRD to already exist at plan time, which it doesn't on a
+# from-scratch apply (the same chicken-and-egg as the SPC above); Helm
+# installs the chart's CRDs before its templates, so extraObjects doesn't
+# have that problem.
+#
+# Helm refuses to adopt an object it didn't create ("invalid ownership
+# metadata"), so on a cluster that still has the old hand-applied
+# launchpad-apps, apply-cluster.yml deletes it just before stage 2 and Helm
+# recreates it here under the same name. That step only fires when the
+# existing object is NOT Helm-managed, so it's a one-time migration and a
+# no-op on every later run and on a from-scratch cluster. Deleting the
+# ApplicationSet cascades to its Applications; the controller recreates
+# them from manifests/ on its next reconcile.
+#
+# Two real gotchas encoded here:
+#
+#   * The chart source's repoURL has NO oci:// scheme. ArgoCD 2.x only uses
+#     OCI mode for a Helm source when the repo has enableOCI set or the
+#     repoURL has no scheme (helm.IsHelmOciRepo). With oci:// and no
+#     exactly-matching enableOCI repository secret, repo-server falls back
+#     to classic HTTP-repo mode, runs `helm pull --repo oci://... <chart>`,
+#     and Helm fails with "is not a valid chart repository or cannot be
+#     reached: object required" -- which looks like an auth error but
+#     isn't. (Repository secrets match the repoURL exactly; only repo-creds
+#     templates match by prefix.) No repository secret is needed at all
+#     because the registry allows anonymous pull (main.tf).
+#
+#   * The argo-cd chart passes extraObjects through Helm's `tpl`, so the
+#     ApplicationSet's own go-template placeholders must be escaped with
+#     backticks or Helm evaluates them first.
+# ---------------------------------------------------------------------------
+
+locals {
+  launchpad_apps_applicationset = {
+    apiVersion = "argoproj.io/v1alpha1"
+    kind       = "ApplicationSet"
+    metadata = {
+      name      = "launchpad-apps"
+      namespace = "argocd"
+      # Set explicitly (not left to Helm) because apply-cluster.yml's
+      # one-time migration step keys off this label to tell the
+      # Helm-managed object apart from the old hand-applied one.
+      labels = {
+        "app.kubernetes.io/managed-by" = "Helm"
+      }
+    }
+    spec = {
+      goTemplate        = true
+      goTemplateOptions = ["missingkey=error"]
+      generators = [
+        {
+          git = {
+            repoURL  = var.gitops_repo_url
+            revision = "main"
+            directories = [
+              { path = "manifests/*" }
+            ]
+          }
+        }
+      ]
+      template = {
+        metadata = {
+          name = "{{`{{.path.basename}}`}}"
+        }
+        spec = {
+          project = "default"
+          sources = [
+            # The shared chart, the same chart and version for every
+            # instance. Scheme-less repoURL on purpose -- see above.
+            {
+              repoURL        = "${azurerm_container_registry.this.login_server}/helm"
+              chart          = "launchpad-app-chart"
+              targetRevision = var.app_chart_version
+              helm = {
+                valueFiles = [
+                  "$values/manifests/{{`{{.path.basename}}`}}/values.yaml"
+                ]
+              }
+            },
+            # launchpad-gitops again, only to supply the values file above
+            # via the $values alias (ArgoCD's multi-source pattern).
+            {
+              repoURL        = var.gitops_repo_url
+              targetRevision = "main"
+              ref            = "values"
+            },
+          ]
+          destination = {
+            server    = "https://kubernetes.default.svc"
+            namespace = "{{`{{.path.basename}}`}}"
+          }
+          syncPolicy = {
+            automated = {
+              prune    = true
+              selfHeal = true
+            }
+            syncOptions = ["CreateNamespace=true"]
+          }
+        }
+      }
+    }
+  }
+}
+
 resource "helm_release" "argocd" {
   name       = "argocd"
   repository = "https://argoproj.github.io/argo-helm"
@@ -141,6 +254,7 @@ resource "helm_release" "argocd" {
           }
         ]
       }
+      extraObjects = [local.launchpad_apps_applicationset]
     })
   ]
 

@@ -14,26 +14,24 @@ resource "azurerm_container_registry" "this" {
   resource_group_name = azurerm_resource_group.this.name
   location            = azurerm_resource_group.this.location
   # Standard, not Basic: anonymous_pull_enabled requires it (Basic
-  # rejects the setting outright). Needed because of a confirmed,
-  # currently-unresolved ArgoCD bug where registered OCI registry
-  # credentials don't reach the repo-server's helm pull -- rather than
-  # fight that, launchpad-app-chart's registry is made anonymously
-  # readable so ArgoCD never needs to authenticate to it at all. See
-  # launchpad-gitops's docs/bootstrap.md for the full story (five
-  # attempts at real OCI auth, all documented, before landing here).
+  # rejects the setting outright). launchpad-app-chart is made
+  # anonymously readable so ArgoCD's repo-server never needs a registry
+  # credential to pull it (argocd.tf). The earlier belief that this was
+  # forced by an upstream ArgoCD credentials bug was a misdiagnosis: the
+  # real failure was the oci:// scheme in the Application's repoURL, see
+  # the ApplicationSet note in argocd.tf. Anonymous pull is kept because
+  # it removes a credential to manage and the chart is not sensitive.
   sku = "Standard"
-  # STEP 1 OF 2, live-tested: Azure's ACR update API validates
-  # anonymous_pull_enabled against the registry's CURRENT sku, not the
-  # target sku in the same request -- so an existing Basic-tier registry
-  # can't jump both sku and anonymous_pull_enabled in one apply (confirmed
-  # via a real failed apply: "Anonymous pull is not supported for SKU
-  # Managed_Basic", even though this config's OWN sku was already
-  # "Standard"). Land this apply with sku=Standard first; once that's
-  # settled, flip anonymous_pull_enabled to true below and apply again.
-  # A from-scratch registry that's never been Basic wouldn't hit this at
-  # all -- it's purely a live-upgrade sequencing quirk on this one
-  # already-existing resource.
-  anonymous_pull_enabled = false
+  # STEP 2 OF 2. Azure's ACR update API validates anonymous_pull_enabled
+  # against the registry's CURRENT sku, not the target sku in the same
+  # request -- so an existing Basic-tier registry can't jump both sku and
+  # anonymous_pull_enabled in one apply (confirmed via a real failed
+  # apply: "Anonymous pull is not supported for SKU Managed_Basic", even
+  # though this config's OWN sku was already "Standard"). Step 1 landed
+  # sku=Standard on its own (verified live: `az acr show` reports
+  # Standard). A from-scratch registry that's never been Basic wouldn't
+  # hit this at all.
+  anonymous_pull_enabled = true
   # Was briefly flipped to true by hand (az acr update --admin-enabled
   # true) while chasing the ArgoCD OCI bug above -- no longer needed now
   # that pulls are anonymous, and applying this file again will correctly

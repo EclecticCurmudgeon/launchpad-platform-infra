@@ -34,6 +34,12 @@ variable "argocd_chart_version" {
   default     = "7.6.12"
 }
 
+variable "app_chart_version" {
+  description = "Version of launchpad-app-chart (published to ACR under helm/) that the ApplicationSet deploys for every app. Must be a tag that has actually been pushed."
+  type        = string
+  default     = "0.1.0"
+}
+
 variable "platform_keyvault_reader_object_id" {
   description = <<-EOT
     Entra object id of the identity allowed to read the platform Key

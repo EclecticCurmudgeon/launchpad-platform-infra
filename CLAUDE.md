@@ -42,8 +42,8 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 
 ## Current open issues (as of 2026-10-28)
 
-1. ArgoCD Applications for `orders-service`/`catalog-service` not syncing (user tabled; details in handoff §9).
+1. ArgoCD Applications not syncing: **root cause found** (`oci://` scheme in the chart `repoURL`; ArgoCD 2.x needs it scheme-less). Fix in `cluster/argocd.tf` + `apply-cluster.yml`, not yet pushed/applied (handoff §9).
 2. **Image name mismatch**: `build-push.yml` pushes `<app>-src`, chart pulls `<app>` — unfixed, needs user approval.
-3. ACR `anonymous_pull_enabled = true` (step 2 of two-step apply) not yet applied.
+3. ACR `anonymous_pull_enabled = true` set in `cluster/main.tf`, not yet pushed/applied.
 4. Seed script not confirmed run with real values; `npm install` / lockfile for `@azure/keyvault-secrets` unconfirmed.
 5. Stale `.git/index.lock` files may exist (from a sandbox shell that could not delete): remove with `rm .git/index.lock` after confirming no git process is running.

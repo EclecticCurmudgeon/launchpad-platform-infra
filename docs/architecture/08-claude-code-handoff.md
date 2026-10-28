@@ -60,13 +60,14 @@ Entra ID service-to-service. Real-world context and rationale:
 **What does not work / is unverified:**
 
 * ArgoCD Applications for `orders-service` and `catalog-service` do not
-  reach Synced/Healthy; no app pods. **Open; user tabled it** — §9.
+  reach Synced/Healthy; no app pods. **Root cause found 2026-10-28; fix
+  written locally, not yet pushed/applied** — §9.
 * **New finding (2026-10-28, from code reading):** image name mismatch —
   workflow pushes `<app>-src`, chart pulls `<app>`. Will break pods even
   after sync works. §9 hypothesis H3 and
   [`07-…md` §6.2](./07-requester-workflow-mcp-to-cloud.md#62-phase-1b--wait-for-the-build-orchestrator-step-2).
 * ACR `anonymous_pull_enabled = true` (step 2 of a two-step apply) is
-  **not yet committed/applied**.
+  **set in `cluster/main.tf` locally, not yet committed/applied**.
 * `seed-platform-secrets.sh` has not been confirmed run with real values.
 * Live demo via a real agent (not Inspector): not done.
 * `npm install` of `@azure/keyvault-secrets` / lockfile: not confirmed.
@@ -308,7 +309,37 @@ CSI-from-KV); OCI Helm credential bug (workaround: anonymous ACR pull);
 CSI SPC shape/param bugs; missing placeholder KV secrets; Terraform
 provider/variable bugs.
 
-### Hypotheses, in order of cheapness × likelihood
+### Diagnosis (2026-10-28, from a live run of the sequence below)
+
+**Root cause (verified):** the chart source's `repoURL` was
+`oci://<acr>/helm`. ArgoCD is **v2.12.6**, which only uses OCI mode when
+the repo has `enableOCI` or the repoURL has **no scheme**
+(`reposerver/repository/repository.go`:
+`repo.EnableOCI || helm.IsHelmOciRepo(repo.Repo)`). So repo-server ran
+`helm pull --repo oci://… launchpad-app-chart` (classic mode) and Helm
+failed with "not a valid chart repository … object required". The
+hand-made `launchpad-acr-helm` secret (url = bare domain) never matched,
+because `repository` secrets match exactly; only `repo-creds` match by
+prefix. The earlier "upstream ArgoCD credentials bug" conclusion was a
+misdiagnosis.
+
+Hypothesis results: **H1 confirmed** (anon pull off; anonymous pull → 401).
+**H2 ruled out** (git generator works, `GetGitDirectories OK`). **H3
+confirmed** (ACR has only `*-src` image repos). H4/H5 untestable until the
+pull works. H6 fine. Also found: a third app `my-service`, and the stale
+`launchpad-acr-helm` secret that `launchpad-gitops/docs/bootstrap.md` said
+was removed.
+
+**Fix (local, uncommitted at time of writing):**
+`cluster/argocd.tf` now owns the ApplicationSet (`extraObjects` on the ArgoCD
+Helm release, scheme-less `repoURL: <acr>/helm` + `chart:`, new var
+`app_chart_version`); `cluster/main.tf` sets `anonymous_pull_enabled = true`;
+`apply-cluster.yml` deletes the old hand-applied `launchpad-apps` once
+(only if not labelled `managed-by=Helm`) before stage 2. `launchpad-gitops`'s
+`applicationset.yaml` is now a reference copy and `docs/bootstrap.md`
+documents the real cause. H3 still needs its own fix (§10 P0.3).
+
+### Hypotheses (original list, kept for reference)
 
 * **H1 — ACR anonymous pull not enabled.** `cluster/main.tf` still has
   `anonymous_pull_enabled = false` (step 1 of 2). Fix: set `true`, commit,
@@ -401,7 +432,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 6 | Terraform | One `required_providers` block per module | Consolidated in `providers.tf` |
 | 7 | Terraform CI | All declared vars prompt even with `-target`; CI hangs | Pass every `-var` on both stage commands |
 | 8 | ACR | Anonymous pull requires Standard; Azure validates vs *current* SKU | Two-step apply |
-| 9 | ArgoCD | Registered OCI Helm credentials don't reach `helm pull` (argo-cd #19086, #10823) | Anonymous pull instead |
+| 9 | ArgoCD | ~~Registered OCI Helm credentials don't reach `helm pull`~~ Misdiagnosis: ArgoCD 2.x needs a **scheme-less** Helm OCI `repoURL` (`<acr>/helm` + `chart:`); `oci://` falls back to `helm pull --repo` → "object required" | Scheme-less repoURL in `cluster/argocd.tf`; anonymous pull so no credential |
 | 10 | CSI | Mount fails if referenced KV secrets don't exist | Placeholder secrets with `ignore_changes=[value]` |
 | 11 | CSI | `objects` must be array of YAML strings | `yamlencode` each item |
 | 12 | CSI | Param is `userAssignedIdentityID`, not `vmManagedIdentityClientId`; multiple identities need explicit id | Fixed in `argocd.tf` |
@@ -415,6 +446,9 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 20 | Helm | `az acr login` needs Docker | `--expose-token` + `helm registry login` |
 | 21 | Image naming | Pushed `<app>-src`, pulled `<app>` | **Unfixed** — §9 H3 |
 | 22 | Tooling | Bridge shell can't delete files → stale `index.lock` | `rm .git/index.lock` in real shell |
+| 23 | ArgoCD | `repository` secrets match the repoURL exactly; only `repo-creds` templates match by prefix | Don't rely on a bare-domain `repository` secret for a sub-path repoURL |
+| 24 | Helm | argo-cd chart runs `extraObjects` through `tpl`, eating ApplicationSet `{{…}}` | Escape as ``{{`{{.path.basename}}`}}`` |
+| 25 | Helm | Helm won't adopt a kubectl-created object | One-time delete step in `apply-cluster.yml` keyed on the `managed-by=Helm` label |
 
 ---
 

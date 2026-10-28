@@ -153,6 +153,35 @@ jobs:
             -target=azurerm_kubernetes_cluster.this \
             -target=azurerm_role_assignment.aks_acr_pull
 
+      # One-time migration, safe to re-run: launchpad-apps used to be
+      # kubectl-applied by hand and is now part of the ArgoCD Helm release
+      # (cluster/argocd.tf). Helm won't adopt an object it didn't create,
+      # so delete the hand-applied one if it's still there. Anything
+      # already labelled managed-by=Helm is left alone, and a missing
+      # object or missing CRD (from-scratch cluster) is a no-op.
+      - name: Remove hand-applied ApplicationSet (one-time migration)
+        run: |
+          az aks get-credentials \
+            --resource-group "$(terraform output -raw resource_group_name)" \
+            --name "$(terraform output -raw aks_cluster_name)" \
+            --overwrite-existing
+          if ! kubectl get crd applicationsets.argoproj.io >/dev/null 2>&1; then
+            echo "ApplicationSet CRD not installed yet; nothing to migrate."
+            exit 0
+          fi
+          if ! kubectl get applicationset launchpad-apps -n argocd >/dev/null 2>&1; then
+            echo "No existing launchpad-apps; nothing to migrate."
+            exit 0
+          fi
+          managed_by="$(kubectl get applicationset launchpad-apps -n argocd \
+            -o jsonpath='{.metadata.labels.app\.kubernetes\.io/managed-by}')"
+          if [ "$managed_by" = "Helm" ]; then
+            echo "launchpad-apps is already Helm-managed; nothing to migrate."
+            exit 0
+          fi
+          echo "Deleting hand-applied launchpad-apps so the ArgoCD Helm release can own it."
+          kubectl delete applicationset launchpad-apps -n argocd --cascade=foreground --wait=true --timeout=5m
+
       - name: Terraform apply — stage 2 (namespace, Key Vault, identities, ArgoCD)
         run: |
           terraform apply -auto-approve \
