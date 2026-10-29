@@ -145,7 +145,9 @@ be typed in **once**, into the vault, rather than copy-pasted into a
    from the azuread provider on first apply if this grant is missing.
 
 3. **Values that originate on GitHub or ArgoCD, not Azure**: the
-   cross-repo read PAT (`PLATFORM_INFRA_READ_TOKEN`), the GitHub token
+   `launchpad-module-reader` GitHub App's id and private key
+   (`module-reader-app-id` / `module-reader-private-key`; replaced the
+   expiring cross-repo read PAT on 2026-10-29), the GitHub token
    `launchpad-platform-api` itself uses, and the ArgoCD API auth token.
    These still require a human to generate the value once (GitHub/ArgoCD
    have no Terraform-manageable "create me a token" primitive here), but
@@ -158,7 +160,8 @@ be typed in **once**, into the vault, rather than copy-pasted into a
 
 ## Gotchas found in practice (2026-10-29)
 
-* **Fine-grained PATs expire.** `PLATFORM_INFRA_READ_TOKEN` stopped working
+* **Fine-grained PATs expire** (why the module-read PAT was replaced by
+  the `launchpad-module-reader` GitHub App on 2026-10-29). `PLATFORM_INFRA_READ_TOKEN` stopped working
   mid-session (401 / "Invalid username or token" from `terraform init`'s
   module clone). On regeneration, update it in **three** places: the
   platform Key Vault (`platform-infra-read-token`), `.env` if

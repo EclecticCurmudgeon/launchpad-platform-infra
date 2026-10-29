@@ -205,7 +205,7 @@ The previous session ran in a cloud sandbox with a *bridge shell*
 
 * On `launchpad-platform-infra` (8): `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_BACKEND_RESOURCE_GROUP`, `TF_BACKEND_STORAGE_ACCOUNT`, `TF_BACKEND_CONTAINER`, `PLATFORM_KEYVAULT_READER_OBJECT_ID`, `GITOPS_REPO_URL`.
 * On each generated `<app>-src`: `ACR_NAME`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` (set by platform-api).
-* On each generated `<app>-infra`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`; secret `PLATFORM_INFRA_READ_TOKEN` (set by platform-api).
+* On each generated `<app>-infra`: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `MODULE_READER_APP_ID`; secret `MODULE_READER_PRIVATE_KEY` (set by platform-api; replaced the `PLATFORM_INFRA_READ_TOKEN` PAT secret on 2026-10-29).
 
 ### 5.4 Kubernetes
 
@@ -224,7 +224,7 @@ Full detail: [`../secrets.md`](../secrets.md). Summary:
 |---|---|---|---|---|
 | Orchestrator Graph client id/secret | Terraform (`identity.tf`) | Platform KV `orchestrator-azure-client-id` / `-secret` | platform-api at start | none (admin consent once) |
 | `github-token` (classic PAT, repo+workflow) | GitHub | KV | platform-api | seed once |
-| `platform-infra-read-token` (fine-grained PAT) | GitHub | KV | platform-api → pushes to each `<app>-infra` as Actions secret | seed once |
+| `module-reader-app-id` / `module-reader-private-key` (GitHub App `launchpad-module-reader`, Contents: Read on platform-infra) | GitHub | KV | platform-api → each `<app>-infra` (variable + secret) → per-run 1-hour token | seed once; key doesn't expire. Replaced the expiring `platform-infra-read-token` PAT |
 | `argocd-gitops-repo-url` / `-username` / `-password` | URL from var; user/pass placeholders from Terraform, **real values from seed script** | KV (`lifecycle.ignore_changes = [value]` protects seeded values from Terraform drift) | ArgoCD repo-server via CSI → `launchpad-gitops-repo` | seed once |
 | `argocd-auth-token` (optional) | ArgoCD | KV | platform-api live status | optional |
 | Caller client secret | Terraform (`identity.tf`) on the existing `launchpad-agent-caller` app | KV `agent-caller-client-id` / `-secret` | `scripts/get-caller-token.sh` | none |
@@ -516,7 +516,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 13 | Azure RBAC | New role assignments take a moment to propagate | `time_sleep` |
 | 14 | GitHub | Repo from template is async | `waitForRepoReady` |
 | 15 | GitHub Actions | Workflow query/dispatch by filename 404s briefly | Retry through 404 |
-| 16 | GitHub | Per-run `GITHUB_TOKEN` can't read other repos | `PLATFORM_INFRA_READ_TOKEN` secret |
+| 16 | GitHub | Per-run `GITHUB_TOKEN` can't read other repos | GitHub App `launchpad-module-reader` token minted per run (was a PAT secret) |
 | 17 | Node | `libsodium-wrappers` ESM entry broken | Load via `createRequire` |
 | 18 | MCP SDK | `req.auth` name collision | `req.launchpadAuth` |
 | 19 | Shell | `-var 'enabled_resources=["a","b"]'` must be single-quoted | Fixed in `plan-apply.yml` |
@@ -530,7 +530,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 27 | Terraform | Generated `<app>-infra` repos pin `?ref=vX`; module fixes don't reach existing apps | Bump `?ref` in each `<app>-infra` and re-run `plan-apply` |
 | 28 | Key Vault | Names can't contain `--`; `substr(app, 0, 10)` can end in `-` | `trimsuffix(…, "-")` in the template |
 | 29 | Entra | A new federated credential isn't usable for some seconds; immediate OIDC login fails `AADSTS700213` with a matching subject | 60 s wait in `ensureFederatedCredentialForRepo` |
-| 30 | GitHub | Fine-grained PATs expire (default 30 days); every `<app>-infra` holds its own copy of `PLATFORM_INFRA_READ_TOKEN` | Regenerate; update `.env`/KV **and** each infra repo's secret. Real fix: GitHub App (backlog 11) |
+| 30 | GitHub | Fine-grained PATs expire (default 30 days); every `<app>-infra` holds its own copy of `PLATFORM_INFRA_READ_TOKEN` | **Fixed 2026-10-29:** replaced by the `launchpad-module-reader` GitHub App (per-run token from a non-expiring key) |
 | 31 | CSI | CSI `secretObjects` won't overwrite a pre-existing, unowned Secret of the same name | Seed the vault with the real values; delete the old Secret only after that |
 | 32 | Entra | Hand-made and Terraform-made apps can share a display name | Check `appId`, not name; consent the Terraform one, retire the other |
 | 33 | Terraform | `cluster/keyvault.tf` uses the same `modules/keyvault` (local path) as app vaults, so app-only additions hit the platform vault too (409 `RoleAssignmentExists` on a duplicate Secrets Officer grant) | `create_app_secret_placeholder` (default true; platform sets false). Check every caller of a module before changing it |
