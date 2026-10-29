@@ -29,6 +29,11 @@ module "platform_keyvault" {
   # description). Once platform-api is containerized and deployed into
   # this cluster, switch this to its pod's own workload identity instead.
   principal_id = var.platform_keyvault_reader_object_id
+
+  # The app-vault placeholder (db-connection-string) and its deployer
+  # Secrets Officer grant don't belong here: the CI identity's grant is
+  # ci_platform_kv_secrets_officer below, and a duplicate fails with 409.
+  create_app_secret_placeholder = false
 }
 
 # ArgoCD's repo-server also reads from this vault -- its own git
@@ -44,10 +49,10 @@ module "platform_keyvault" {
 # same category of thing as the kubelet's AcrPull grant just above in
 # main.tf, not a repeat of that earlier mistake.
 resource "azurerm_role_assignment" "kubelet_platform_kv_reader" {
-  scope                             = module.platform_keyvault.id
-  role_definition_name              = "Key Vault Secrets User"
-  principal_id                      = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
-  skip_service_principal_aad_check  = true
+  scope                            = module.platform_keyvault.id
+  role_definition_name             = "Key Vault Secrets User"
+  principal_id                     = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
+  skip_service_principal_aad_check = true
 }
 
 # The identity actually RUNNING this Terraform (launchpad-cluster-apply,
@@ -62,7 +67,7 @@ resource "azurerm_role_assignment" "kubelet_platform_kv_reader" {
 resource "azurerm_role_assignment" "ci_platform_kv_secrets_officer" {
   scope                = module.platform_keyvault.id
   role_definition_name = "Key Vault Secrets Officer"
-  principal_id          = data.azurerm_client_config.current.object_id
+  principal_id         = data.azurerm_client_config.current.object_id
 }
 
 # Azure RBAC role assignments take a little time to actually propagate --
