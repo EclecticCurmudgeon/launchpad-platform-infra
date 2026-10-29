@@ -846,6 +846,19 @@ check `launchpad-gitops` for the folder and don't re-run (§11).
 
 ### 11.1 Remove one demo service (after a rehearsal or failed run)
 
+**Preferred: the `decommission_service` MCP tool.** Call it once with just
+`appName` (a dry run that lists what exists and what would be deleted), then
+again with `dryRun: false` and `confirm` set to the app name. It removes the
+GitOps folder, runs `terraform destroy` through the app's own
+`plan-apply.yml` (`destroy` input), deletes both federated credentials and
+both repos, in that order. Every step skips what's already gone, so it also
+cleans up a half-bootstrapped name after a failed `scaffold_service`. It
+leaves behind, on purpose: the ACR images, the emptied state blob, and the
+empty namespace. An infra repo created before 2026-10-29 needs the current
+`plan-apply.yml` copied in first; the tool says so if it's missing.
+
+The manual equivalent, for reference:
+
 Order matters (Azure first, then GitOps, then repos):
 
 1. If the infra apply ran, destroy the app's Azure resources:

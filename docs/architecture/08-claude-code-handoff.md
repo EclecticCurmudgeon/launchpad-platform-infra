@@ -482,7 +482,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 6. Real agent demo (not Inspector): static-token config or a small token-minting helper; consider tunnel for remote agents.
 7. `get_service_status` with live ArgoCD (needs `ARGOCD_SERVER_URL` reachable + `argocd-auth-token` seeded).
 8. Progress feedback / async job pattern for `scaffold_service` (long synchronous call is the biggest UX problem).
-9. Idempotency / resume for `scaffold_service`; a `decommission_service` tool (destroy Terraform, remove GitOps folder, delete repos, prune federated credentials).
+9. Idempotency / resume for `scaffold_service`. (`decommission_service` was added 2026-10-29: dry run by default, typed confirm, idempotent; see platform-api `docs/scaffold.md`.)
 
 **P2 — hardening toward the real target design**
 
