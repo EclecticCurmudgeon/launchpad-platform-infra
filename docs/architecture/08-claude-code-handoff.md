@@ -59,15 +59,12 @@ Entra ID service-to-service. Real-world context and rationale:
 
 **What does not work / is unverified:**
 
-* ArgoCD Applications for `orders-service` and `catalog-service` do not
-  reach Synced/Healthy; no app pods. **Root cause found 2026-10-28; fix
-  written locally, not yet pushed/applied** — §9.
-* **New finding (2026-10-28, from code reading):** image name mismatch —
-  workflow pushes `<app>-src`, chart pulls `<app>`. Will break pods even
-  after sync works. §9 hypothesis H3 and
-  [`07-…md` §6.2](./07-requester-workflow-mcp-to-cloud.md#62-phase-1b--wait-for-the-build-orchestrator-step-2).
-* ACR `anonymous_pull_enabled = true` (step 2 of a two-step apply) is
-  **set in `cluster/main.tf` locally, not yet committed/applied**.
+* ~~ArgoCD Applications do not reach Synced/Healthy~~ **Fixed and
+  verified 2026-10-28** (plus the image-name and missing-secret bugs it
+  uncovered) — §9.
+* ~~Image name mismatch~~ (workflow pushes `<app>-src`, chart pulled
+  `<app>`) — **fixed 2026-10-28**: the chart now pulls `<app>-src` (§9).
+* ACR `anonymous_pull_enabled = true` — **applied 2026-10-28**.
 * `seed-platform-secrets.sh` has not been confirmed run with real values.
 * Live demo via a real agent (not Inspector): not done.
 * `npm install` of `@azure/keyvault-secrets` / lockfile: not confirmed.
@@ -363,6 +360,62 @@ Applications went **Synced**. Pods then exposed two app-level bugs:
   `my-service-infra` need the same bump and a `plan-apply` re-run
   (`apply=true`, same inputs as their last run).
 
+**Final state (verified live, 2026-10-28):** both infra repos bumped to
+v0.1.1 and re-applied (`3 added, 0 changed, 0 destroyed` each). All three
+Applications are **Synced / Healthy**, with pods Running/ready on
+`<app>-src` images, and `db-connection-string` mounted in the keyvault apps.
+**§9 is closed.** Still to do: scaffold a new service to prove the fixed
+scaffold path end to end, and remove the unused hand-made
+`launchpad-acr-helm` secret.
+
+### Re-scaffold verification (2026-10-29)
+
+A brand-new `inventory-service` (storage + keyvault) was scaffolded through
+MCP to prove the fixed path. It took four attempts. Each failure was a new,
+real bug, fixed before the next attempt; leftovers were torn down each time
+(repos, RG, federated credentials, state blob):
+
+1. **Key Vault name `inventory--kv-…` → `VaultNameNotValid`.** The template
+   built `${substr(app_name, 0, 10)}-kv`, and a hyphen at position 10 gives
+   `--`. Fixed with `trimsuffix(…, "-")` in
+   `launchpad-app-infra-template/main.tf` (existing apps' names unchanged).
+2. **First build's Azure login failed `AADSTS700213`** although the
+   credential's subject matched exactly: created 15 s before the login, not
+   yet propagated. Fixed: `ensureFederatedCredentialForRepo` waits 60 s
+   after creating/updating a credential
+   (`launchpad-platform-api/src/azure/federatedCredentials.ts`).
+3. **Module download failed: "Invalid username or token".** The
+   `PLATFORM_INFRA_READ_TOKEN` fine-grained PAT expired mid-session (it
+   worked at 00:17 UTC, 401 at 00:31). Regenerated; updated in `.env`, the
+   platform Key Vault, and the Actions secret of every existing
+   `<app>-infra` repo (each holds its own copy).
+4. **Success** in ~8 min: `inventory-service` Synced/Healthy, pod Running on
+   `inventory-service-src:<sha>`, vault `inventory-kv-<suffix>`,
+   `db-connection-string` mounted.
+
+Also found and fixed during this work:
+
+* **ArgoCD's live gitops credential was the old hand-made Secret**
+  (`launchpad-gitops-repo`, created 2026-09-29, has a `type` key and no CSI
+  owner reference). The vault still held placeholders, so a CSI resync
+  after that Secret was deleted would have broken git access. The vault is
+  now seeded with the same working values.
+* **The vault was never seeded** (`github-token`, `platform-infra-read-token`
+  missing). Now seeded from the working `.env` values, via a temporary
+  Key Vault Secrets Officer grant that was removed afterwards.
+* **Two Entra apps both named `launchpad-orchestrator`.** The hand-made one
+  (`3b6cbf1a…`, in `.env`) had admin consent; the Terraform-managed one
+  (`1fc6dd62…`, in the vault) did not. Consent is now granted for the
+  Terraform one too. Both own `launchpad-app-workflows`. The hand-made one
+  should be deleted once platform-api runs in Key Vault mode.
+* `npm install` done; `package-lock.json` now includes
+  `@azure/keyvault-secrets`.
+* Afterwards: platform-api switched to **Key Vault mode** (`AZURE_KEY_VAULT_URI`
+  set, secret fields blank) and starts cleanly; the old orchestrator app and the
+  stale `launchpad-acr-helm` secret were deleted. Gotcha: `.env` had **no**
+  `AZURE_KEY_VAULT_URI=` line at all, so a `sed` replace silently did nothing;
+  append the line if it's missing.
+
 ### Hypotheses (original list, kept for reference)
 
 * **H1 — ACR anonymous pull not enabled.** `cluster/main.tf` still has
@@ -475,6 +528,11 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 25 | Helm | Helm won't adopt a kubectl-created object | One-time delete step in `apply-cluster.yml` keyed on the `managed-by=Helm` label |
 | 26 | CSI | Renderer mounts `db-connection-string` for every keyvault app; nothing created it → `SecretNotFound` | Placeholder in `modules/keyvault` v0.1.1 (needs Secrets Officer for the deployer; data plane isn't covered by Contributor) |
 | 27 | Terraform | Generated `<app>-infra` repos pin `?ref=vX`; module fixes don't reach existing apps | Bump `?ref` in each `<app>-infra` and re-run `plan-apply` |
+| 28 | Key Vault | Names can't contain `--`; `substr(app, 0, 10)` can end in `-` | `trimsuffix(…, "-")` in the template |
+| 29 | Entra | A new federated credential isn't usable for some seconds; immediate OIDC login fails `AADSTS700213` with a matching subject | 60 s wait in `ensureFederatedCredentialForRepo` |
+| 30 | GitHub | Fine-grained PATs expire (default 30 days); every `<app>-infra` holds its own copy of `PLATFORM_INFRA_READ_TOKEN` | Regenerate; update `.env`/KV **and** each infra repo's secret. Real fix: GitHub App (backlog 11) |
+| 31 | CSI | CSI `secretObjects` won't overwrite a pre-existing, unowned Secret of the same name | Seed the vault with the real values; delete the old Secret only after that |
+| 32 | Entra | Hand-made and Terraform-made apps can share a display name | Check `appId`, not name; consent the Terraform one, retire the other |
 
 ---
 

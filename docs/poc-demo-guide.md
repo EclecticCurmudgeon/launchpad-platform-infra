@@ -148,21 +148,18 @@ az acr show --name $ACR_NAME --query "{sku:sku.name, anon:anonymousPullEnabled}"
 
 Expect `{"sku":"Standard","anon":true}`.
 
-### B2. Image name mismatch (confirmed by code reading)
+### B2. Image name (fixed 2026-10-28)
 
-The build workflow pushes the image as `<app>-src`; the rendered chart
-values pull `<ACR>/<app>`. Pods will `ImagePullBackOff` even after sync is
-fixed. Full explanation: [`architecture/07-…md` §6.2](./architecture/07-requester-workflow-mcp-to-cloud.md#62-phase-1b--wait-for-the-build-orchestrator-step-2).
-Choose a fix, apply it, push, and **delete and re-scaffold** any service
-generated before the fix (their repos carry the old workflow copy).
-Verification that the bug exists / is fixed:
+The build workflow pushes the image under the source repo's name,
+`<app>-src`. The chart used to pull `<ACR>/<app>`, so pods went
+`ImagePullBackOff`. Now platform-api's renderer pulls `<ACR>/<app>-src`
+(`sourceRepoName()` in `src/gitops/renderer.ts` names both), so nothing
+needs to be done here. If you see `ImagePullBackOff`, compare:
 
 ```text
-az acr repository list --name $ACR_NAME -o tsv
+az acr repository list --name $ACR_NAME -o tsv                 # expect <app>-src
+grep -A2 'image:' launchpad-gitops/manifests/<app>/values.yaml  # expect <ACR>/<app>-src
 ```
-
-You want to see repositories named exactly like the app (`orders-service`),
-not `orders-service-src`.
 
 ### B3. platform-api dependencies
 
@@ -944,7 +941,7 @@ soft-deleted: if you recreate with the same name you may need to purge.
 | scaffold | Terraform authorization error on role assignment | `launchpad-app-workflows` lacks User Access Administrator | §6.4 |
 | ArgoCD | Applications `Unknown`, ApplicationSet shows zero apps | Git credential still placeholder | §6.9 |
 | ArgoCD | `Application` ComparisonError pulling chart | Anonymous pull not enabled or wrong version | B1; `helm pull` test §6.10 |
-| Pods | `ImagePullBackOff` | Image name mismatch | B2 |
+| Pods | `ImagePullBackOff` | Image repo/tag in `values.yaml` not in ACR | B2 |
 | Pods | `ContainerCreating` on CSI volume | Workload identity / Key Vault RBAC | `launchpad-app-infra-template/docs/identity.md` debugging checklist |
 | MCP client | times out | Request timeout too low | §9.1 step 4; server continues anyway |
 

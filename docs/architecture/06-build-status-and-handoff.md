@@ -30,8 +30,20 @@ Since the notes below were written:
 * **Missing Key Vault secret (H7): fixed in `modules/keyvault` v0.1.1.**
   Pods of keyvault apps were stuck in `FailedMount` / `SecretNotFound` for
   `db-connection-string`, which the renderer always mounts but nothing
-  created. The module now creates a placeholder. Existing `<app>-infra`
-  repos need their `?ref` bumped and `plan-apply` re-run.
+  created. The module now creates a placeholder. `orders-service-infra`
+  and `my-service-infra` were bumped to v0.1.1 and re-applied.
+* **Verified live (2026-10-28):** all three Applications (`orders-service`,
+  `catalog-service`, `my-service`) are **Synced / Healthy**, with pods
+  Running and ready (0 restarts) on the `<app>-src` images, and
+  `db-connection-string` mounted at `/mnt/secrets`. The value is still the
+  placeholder `placeholder-set-a-real-value`.
+* **Re-scaffold verified (2026-10-29):** a new `inventory-service` went from
+  `scaffold_service` to a healthy pod with no manual steps, after fixing
+  three more bugs it exposed: Key Vault name `--`, federated-credential
+  propagation race, and an expired `PLATFORM_INFRA_READ_TOKEN`. The platform
+  Key Vault is now seeded, and the Terraform-managed orchestrator has admin
+  consent. Details: `08-claude-code-handoff.md` §9 "Re-scaffold
+  verification".
 * The seed script still needs to be run with real values.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,

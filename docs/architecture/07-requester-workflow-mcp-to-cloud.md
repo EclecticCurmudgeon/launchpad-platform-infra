@@ -19,8 +19,10 @@ is inferred rather than read from code it is marked **(inferred)**.
 > (through the MCP Inspector). What has **not** been confirmed is the last
 > mile *after* the tool returns: ArgoCD syncing those two apps into healthy
 > pods. Writing this document also surfaced a **confirmed image-name
-> mismatch** (`<app>-src` pushed vs `<app>` pulled) that will block pods
-> even after sync is fixed — see section 6.2. See [section 12](#12-what-is-not-working-yet-open-issue) and
+> mismatch** (`<app>-src` pushed vs `<app>` pulled) — see section 6.2.
+> **Update 2026-10-28:** sync, the image name and a missing Key Vault
+> secret are all fixed and verified; the existing apps run healthy. See
+> `08-claude-code-handoff.md` §9. See [section 12](#12-what-is-not-working-yet-open-issue) and
 > [`06-build-status-and-handoff.md`](./06-build-status-and-handoff.md).
 
 ---
@@ -753,11 +755,9 @@ Other hypotheses to test, cheapest first (details and exact commands are in
 2. The seed script was run with placeholder or wrong values, so ArgoCD's
    gitops credential is still the placeholder → repo-server cannot read
    `launchpad-gitops` (`authentication required`).
-3. **Image repository name mismatch (confirmed by code reading, section
-   6.2):** workflow pushes `<app>-src`, chart pulls `<ACR>/<app>`. This
-   produces `ImagePullBackOff` *after* a successful sync, so it is not
-   what blocks sync itself, but it **will** keep pods from ever starting
-   even once sync is fixed. Fix it regardless.
+3. **Image repository name mismatch (fixed 2026-10-28):** workflow pushes
+   `<app>-src`, chart pulled `<ACR>/<app>`. The renderer now pulls
+   `<app>-src`.
 4. `CHART_VERSION` in the ApplicationSet doesn't match what was pushed.
 5. Chart references a ServiceAccount/SecretProviderClass shape the cluster
    rejects.

@@ -152,6 +152,23 @@ be typed in **once**, into the vault, rather than copy-pasted into a
    See that script's own comments for exactly which values it asks for
    and where each one comes from.
 
+## Gotchas found in practice (2026-10-29)
+
+* **Fine-grained PATs expire.** `PLATFORM_INFRA_READ_TOKEN` stopped working
+  mid-session (401 / "Invalid username or token" from `terraform init`'s
+  module clone). On regeneration, update it in **three** places: the
+  platform Key Vault (`platform-infra-read-token`), `.env` if
+  platform-api runs in direct mode, and the `PLATFORM_INFRA_READ_TOKEN`
+  Actions secret of **every existing** `<app>-infra` repo, because each
+  holds its own copy. Pick a long expiry for demo periods.
+* **A pre-existing ArgoCD repo Secret masks an unseeded vault.** The CSI
+  driver did not overwrite the old hand-made `launchpad-gitops-repo`
+  Secret, so git access kept working while the vault still held
+  placeholders. Seed the vault before ever deleting that Secret.
+* **Seeding needs Key Vault Secrets Officer**, which the operator doesn't
+  hold by default (only Secrets User). Grant it temporarily on the
+  platform vault, seed, then remove the assignment.
+
 ## Verifying it worked
 
 ```bash

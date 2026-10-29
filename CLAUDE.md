@@ -40,10 +40,21 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 * platform-api commands: `npm install`, `npm run typecheck`, `npm run dev`, `npm test`.
 * Terraform gotchas: one `required_providers` per module; every declared var must be passed in CI even with `-target`.
 
-## Current open issues (as of 2026-10-28)
+## Current open issues (as of 2026-10-29)
 
-1. ArgoCD sync: **fixed and applied** (scheme-less OCI `repoURL`; ApplicationSet now in `cluster/argocd.tf`). Handoff §9.
-2. Image name mismatch: fixed platform-side (chart pulls `<app>-src`); verify pods after the gitops push.
-3. `db-connection-string` missing in per-app vaults: fixed in `modules/keyvault` **v0.1.1**; existing `<app>-infra` repos need the ref bump + `plan-apply` re-run.
-4. Seed script not confirmed run with real values; `npm install` / lockfile for `@azure/keyvault-secrets` unconfirmed.
+Resolved and verified 2026-10-28/29: ArgoCD sync, image name, missing
+`db-connection-string`, Key Vault name `--`, federated-credential
+propagation race, unseeded platform Key Vault, `npm install`. A freshly
+scaffolded service deploys healthy end to end. See handoff §9.
+
+Also done 2026-10-29: platform-api runs in **Key Vault mode** (`.env` holds no
+secrets); the hand-made duplicate `launchpad-orchestrator` (`3b6cbf1a…`) was
+deleted (restorable from Entra's deleted items for 30 days); the stale
+`launchpad-acr-helm` secret was removed.
+
+1. Prune older `launchpad-agent-caller` client secrets (keep `be51e0c6…`, 2026-10-29).
+2. Exercise an MCP call (`get_service_status` or a scaffold) in Key Vault mode.
+3. Teardown/decommission tooling for demo services (`inventory-service` is a live test app).
+4. `PLATFORM_INFRA_READ_TOKEN` is a fine-grained PAT that expires and is copied into
+   every `<app>-infra` repo; replace with a GitHub App (backlog 11).
 5. Stale `.git/index.lock` files may exist (from a sandbox shell that could not delete): remove with `rm .git/index.lock` after confirming no git process is running.
