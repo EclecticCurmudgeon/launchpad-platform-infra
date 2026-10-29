@@ -35,17 +35,32 @@ set_secret() {
   echo "  -> stored as '$name' in $VAULT_NAME"
 }
 
+set_secret_from_file() {
+  local name="$1" prompt="$2"
+  local path
+  read -r -p "$prompt: " path
+  path="${path/#\~/$HOME}"
+  if [ -z "$path" ]; then
+    echo "  (skipped — left blank)"
+    return
+  fi
+  az keyvault secret set --vault-name "$VAULT_NAME" --name "$name" --file "$path" --output none
+  echo "  -> stored '$path' as '$name' in $VAULT_NAME"
+}
+
 echo "Seeding platform Key Vault: $VAULT_NAME"
 echo "Leave any prompt blank to skip it (e.g. if you're only rotating one value)."
 echo
 
-# A fine-grained GitHub PAT scoped to launchpad-platform-infra only, with
-# Contents: Read-only — see docs/auth.md's original setup steps for exactly
-# how to mint this one. launchpad-platform-api pushes it into every
-# generated <app>-infra repo automatically from here on; you should not
-# need to touch it again unless it expires or you regenerate it.
-set_secret "platform-infra-read-token" \
-  "PLATFORM_INFRA_READ_TOKEN (fine-grained GitHub PAT, Contents:Read-only on launchpad-platform-infra)"
+# The launchpad-module-reader GitHub App (Contents: Read on
+# launchpad-platform-infra only; see launchpad-platform-api's docs/auth.md).
+# launchpad-platform-api hands its id + private key to every generated
+# <app>-infra repo, whose plan-apply.yml mints a short-lived token from them.
+# Replaced the fine-grained PAT "platform-infra-read-token", which expired.
+set_secret "module-reader-app-id" \
+  "MODULE_READER_APP_ID (the app's numeric App ID)"
+set_secret_from_file "module-reader-private-key" \
+  "Path to the app's private key .pem (MODULE_READER_PRIVATE_KEY)"
 
 # The token launchpad-platform-api itself uses against the GitHub API to
 # create/manage the source, infra, and gitops repos it scaffolds.
