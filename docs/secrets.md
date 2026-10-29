@@ -51,11 +51,15 @@ Three identities touch it:
 | `orchestrator-azure-client-id` / `-client-secret` | `identity.tf` (`azuread_application` + `azuread_application_password`) | Platform Key Vault | `launchpad-platform-api` at startup (`hydrateSecretsFromKeyVault`) |
 | ArgoCD's `launchpad-gitops` git credential (`launchpad-gitops-repo` Secret, `argocd.argoproj.io/secret-type: repository`) | Secrets Store CSI Driver, syncing three Key Vault secrets (`argocd-gitops-repo-url`/`-username`/`-password`) via `secretObjects` in `argocd.tf` | Platform Key Vault → materialized into the `argocd` namespace | `argocd-repo-server` |
 | ACR pull access | `azurerm_role_assignment.aks_acr_pull` (main.tf) + anonymous pull for the Helm chart registry | N/A — no credential exists at all | kubelet / ArgoCD |
+| `agent-caller-client-id` / `-client-secret` | `identity.tf` (`azuread_application_password` on the existing, hand-made `launchpad-agent-caller` app, looked up by name) | Platform Key Vault | `scripts/get-caller-token.sh` → bearer token for an MCP client |
 
 No human ever generates or copies the orchestrator's client secret — Terraform
 creates the app registration and the secret together and writes the secret
 directly into Key Vault. Rotation is automatic every 180 days
-(`time_rotating.orchestrator_secret`).
+(`time_rotating.orchestrator_secret`). The caller's secret works the same way
+(`time_rotating.agent_caller_secret`): mint a token with
+`set -x TOKEN (./scripts/get-caller-token.sh)` (fish) or
+`export TOKEN="$(./scripts/get-caller-token.sh)"` (bash).
 
 ## Bootstrapping ArgoCD's credential before it can be seeded
 

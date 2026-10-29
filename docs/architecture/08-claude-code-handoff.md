@@ -227,7 +227,7 @@ Full detail: [`../secrets.md`](../secrets.md). Summary:
 | `platform-infra-read-token` (fine-grained PAT) | GitHub | KV | platform-api → pushes to each `<app>-infra` as Actions secret | seed once |
 | `argocd-gitops-repo-url` / `-username` / `-password` | URL from var; user/pass placeholders from Terraform, **real values from seed script** | KV (`lifecycle.ignore_changes = [value]` protects seeded values from Terraform drift) | ArgoCD repo-server via CSI → `launchpad-gitops-repo` | seed once |
 | `argocd-auth-token` (optional) | ArgoCD | KV | platform-api live status | optional |
-| Caller client secret | Entra | operator's scratch | agent / token fetch | per demo |
+| Caller client secret | Terraform (`identity.tf`) on the existing `launchpad-agent-caller` app | KV `agent-caller-client-id` / `-secret` | `scripts/get-caller-token.sh` | none |
 
 The CSI parameter set for the ArgoCD SPC: `usePodIdentity: "false"`,
 `useVMManagedIdentity: "true"`, `userAssignedIdentityID: <kubelet identity client id>`;

@@ -641,6 +641,17 @@ Expect `{"status":"ok"}`. If startup logs a Key Vault error, see §13.
 
 ## 8. Get a bearer token for the caller
 
+**Preferred (2026-10-29+):** Terraform keeps the caller's client secret in
+the platform Key Vault, so nobody needs to hold it. From
+`launchpad-platform-infra`:
+
+```fish
+set -x TOKEN (./scripts/get-caller-token.sh)
+```
+
+(bash: `export TOKEN="$(./scripts/get-caller-token.sh)"`). The manual
+version below still works if you hold a caller secret yourself.
+
 **bash / zsh**
 
 ```bash
