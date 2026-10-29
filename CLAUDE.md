@@ -55,7 +55,7 @@ Key Vault mode.
 
 1. Caller tokens: `scripts/get-caller-token.sh` (Terraform-managed secret in KV). The one
    remaining hand-made caller secret (`be51e0c6…`) can be deleted once nothing else uses it.
-2. `decommission_service` MCP tool added (2026-10-29); first real run against `inventory-service` pending.
+2. `decommission_service` MCP tool: **verified** 2026-10-29 by fully removing `inventory-service` (repos, RG, vault purged, credentials, GitOps folder), including an idempotent re-run after a transient Graph 409.
 3. `PLATFORM_INFRA_READ_TOKEN` is a fine-grained PAT that expires and is copied into
    every `<app>-infra` repo; replace with a GitHub App (backlog 11).
 4. Leftover `.git/objects/*/tmp_obj_*` files from the old sandbox are harmless; `git gc` expires them. (Stale lock files were removed 2026-10-29.)

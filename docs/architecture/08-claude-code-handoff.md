@@ -535,6 +535,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 32 | Entra | Hand-made and Terraform-made apps can share a display name | Check `appId`, not name; consent the Terraform one, retire the other |
 | 33 | Terraform | `cluster/keyvault.tf` uses the same `modules/keyvault` (local path) as app vaults, so app-only additions hit the platform vault too (409 `RoleAssignmentExists` on a duplicate Secrets Officer grant) | `create_app_secret_placeholder` (default true; platform sets false). Check every caller of a module before changing it |
 | 34 | azurerm | AKS `default_node_pool.upgrade_settings` shows a perpetual in-place diff (`max_surge = "10%" -> null`) | Harmless; ignore, or set `upgrade_settings` explicitly later |
+| 35 | Graph | Two quick writes to the same application object → `409 Directory_ConcurrencyViolation` ("wait briefly and retry") | `graphRequest` retries 409-concurrency/429/503 with backoff |
 
 ---
 
