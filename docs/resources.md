@@ -42,6 +42,23 @@ In `<app>-infra/environments/<env>.tfvars`: `servicebus_sku = "Standard"`
 `sql_auto_pause_delay_in_minutes = -1` (never pause). Then re-run
 [create-environment](./processes/create-environment.md) for that env.
 
+## SQL region (subscription restriction)
+
+This subscription can't create SQL servers in `eastus` (also `eastus2`,
+`northcentralus`): Azure fails the create with `ProvisioningDisabled` after
+about 8 minutes. So the SQL server goes to `sql_location` (default
+`centralus`) while everything else stays in the resource group's region;
+cross-region latency (~25 ms, inferred) is fine for a POC. Check a region
+before changing it (bash; `Available` = OK, `Visible` + a reason = blocked):
+
+```bash
+az rest --method get --url "https://management.azure.com/subscriptions/$(az account show --query id -o tsv)/providers/Microsoft.Sql/locations/<region>/capabilities?api-version=2021-11-01" --query "{status:status,reason:reason}"
+```
+
+Set `sql_location = null` in `environments/<env>.tfvars` to keep SQL in the
+resource group's region (once the restriction is lifted by a support request,
+type *Service and subscription limits*).
+
 ## Adding a resource type
 
 A module under `modules/`, a conditional block + outputs in the infra
