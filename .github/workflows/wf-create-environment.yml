@@ -24,6 +24,11 @@ on:
       image_tag: { type: string, required: false, default: "", description: "exact image tag (the <app>-src commit SHA)" }
       image_from: { type: string, required: false, default: "", description: "copy the image tag from this existing env instead" }
       location: { type: string, required: false, default: "eastus" }
+      platform_ref:
+        type: string
+        required: false
+        default: main
+        description: "launchpad-platform-infra ref to take tools/ from; callers pass the same ref they call this workflow at (@main, or a tag)"
     outputs:
       url:
         description: "The environment's URL"
@@ -86,13 +91,13 @@ jobs:
         with:
           path: infra
 
-      # The renderer, at exactly the commit of this reusable workflow, so the
-      # workflow and the tool it runs can never drift apart.
+      # The renderer, at the same ref the caller runs this workflow from, so
+      # the workflow and the tool it runs stay in step.
       - name: Checkout platform tools
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/launchpad-platform-infra
-          ref: ${{ github.job_workflow_sha }}
+          ref: ${{ inputs.platform_ref }}
           token: ${{ steps.module-token.outputs.token }}
           path: platform
           sparse-checkout: tools
@@ -148,14 +153,14 @@ jobs:
         run: |
           set -euo pipefail
           resources_json="$(jq -cn --arg r "${{ inputs.resources }}" '$r | split(",") | map(select(length > 0))')"
-          var_file=""
-          [ -f "environments/$ENV_NAME.tfvars" ] && var_file="-var-file=environments/$ENV_NAME.tfvars"
+          var_file=()
+          [ -f "environments/$ENV_NAME.tfvars" ] && var_file=(-var-file="environments/$ENV_NAME.tfvars")
           terraform init -input=false \
             -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
             -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
             -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
             -backend-config="key=$APP/$ENV_NAME.tfstate"
-          terraform apply -auto-approve -input=false $var_file \
+          terraform apply -auto-approve -input=false "${var_file[@]}" \
             -var "app_name=$APP" \
             -var "env=$ENV_NAME" \
             -var "location=${{ inputs.location }}" \
@@ -195,7 +200,7 @@ jobs:
             echo "No change for $APP-$ENV_NAME."
           else
             git commit -m "$APP-$ENV_NAME: create/update environment (image ${{ steps.image.outputs.tag }})"
-            for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+            for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
           fi
           echo "url=https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_OUTPUT"
           echo "### $APP-$ENV_NAME: https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_STEP_SUMMARY"

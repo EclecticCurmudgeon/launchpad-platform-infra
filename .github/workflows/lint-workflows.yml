@@ -30,6 +30,6 @@ jobs:
 
       # Pinned container image rather than a download script.
       - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.7
+        uses: docker://rhysd/actionlint:1.7.12
         with:
           args: -color

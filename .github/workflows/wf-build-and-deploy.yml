@@ -71,5 +71,5 @@ jobs:
           git add "$dst"
           if git diff --cached --quiet; then echo "ci already runs $TAG."; exit 0; fi
           git commit -m "$APP-ci: deploy $TAG"
-          for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+          for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
           echo "### Deployed $APP-ci: $TAG" >> "$GITHUB_STEP_SUMMARY"

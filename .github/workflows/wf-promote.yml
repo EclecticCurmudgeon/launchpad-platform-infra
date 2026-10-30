@@ -61,5 +61,5 @@ jobs:
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
           git add "$dst"
           git commit -m "$APP: promote $FROM -> $TO ($old -> $tag)"
-          for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+          for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
           echo "### Promoted $APP $FROM → $TO: $tag" >> "$GITHUB_STEP_SUMMARY"
