@@ -551,6 +551,9 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 39 | Kubernetes | `runAsNonRoot` + an image `USER` given by name → `CreateContainerConfigError` ("non-numeric user … cannot verify") | Numeric `USER 1000:1000` in the Dockerfile |
 | 40 | GitHub Apps | The settings page shows App ID (number) and Client ID (`Iv23…`); they're easy to swap. GitHub accepts either as the JWT issuer (verified), but `create-github-app-token`'s `app-id` documents the number | Use the numeric App ID; verify with `GET /app` signed by the key |
 | 41 | GitHub Apps | Creating an app doesn't install it; tokens then fail with no installation | Settings → Install App → pick the repo |
+| 42 | GitHub Actions | REST `workflow_dispatch` delivers every input as a string; a caller passing `'8080'` into a reusable workflow's `type: number` input fails before any job runs ("evaluate reusable workflow inputs … Unexpected value '8080'"); the reason is shown only on the run's web page | Reusable-workflow inputs that may come from the API are `type: string`, validated inside the workflow |
+| 43 | GitHub Actions | A called workflow can't use more permissions than its caller grants; callers have no `id-token` by default | Callers set `permissions: id-token: write` on the job that `uses:` the workflow |
+| 44 | actionlint | No support (through 1.7.12) for the `job.workflow_sha` context, and `github.job_workflow_sha` doesn't exist | Pass the platform ref as an explicit input (`platform_ref`) |
 
 ---
 

@@ -20,7 +20,10 @@ on:
       app: { type: string, required: true }
       env: { type: string, required: true }
       resources: { type: string, required: false, default: "", description: "comma-separated subset of storage,keyvault" }
-      port: { type: number, required: false, default: 8080 }
+      # A string, not a number: workflow_dispatch from the REST API (how
+      # platform-api starts this) delivers every input as a string, and a
+      # caller can't pass '8080' into a number input ("Unexpected value").
+      port: { type: string, required: false, default: "8080" }
       image_tag: { type: string, required: false, default: "", description: "exact image tag (the <app>-src commit SHA)" }
       image_from: { type: string, required: false, default: "", description: "copy the image tag from this existing env instead" }
       location: { type: string, required: false, default: "eastus" }
@@ -64,6 +67,7 @@ jobs:
           if [ -n "${{ inputs.image_tag }}" ] && [ -n "${{ inputs.image_from }}" ]; then
             echo "::error::give image_tag or image_from, not both"; exit 1
           fi
+          [[ "${{ inputs.port }}" =~ ^[0-9]{1,5}$ ]] || { echo "::error::port must be a number (got '${{ inputs.port }}')"; exit 1; }
           if [ -z "${{ inputs.image_tag }}" ] && [ -z "${{ inputs.image_from }}" ]; then
             echo "::error::give image_tag (e.g. the <app>-src commit) or image_from (an existing env)"; exit 1
           fi
@@ -176,8 +180,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd platform/tools/render-values && npm ci --no-audit --no-fund)
-          jq -n --arg app "$APP" --arg r "${{ inputs.resources }}" --argjson port ${{ inputs.port }} \
-            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: $port}' > "$RUNNER_TEMP/descriptor.json"
+          jq -n --arg app "$APP" --arg r "${{ inputs.resources }}" --arg port "${{ inputs.port }}" \
+            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber)}' > "$RUNNER_TEMP/descriptor.json"
           node platform/tools/render-values/cli.mjs \
             --app "$APP" --env "$ENV_NAME" \
             --descriptor "$RUNNER_TEMP/descriptor.json" \
