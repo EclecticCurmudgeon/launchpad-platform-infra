@@ -50,6 +50,11 @@ Since the notes below were written:
   Let's Encrypt wildcard cert via DNS-01, NSG allowlist from `ALLOWED_CIDRS`,
   Entra-only ArgoCD sign-in). See `docs/edge.md`; next is Phase 2 of
   `09-platform-v2-design.md`.
+* **v2 Phase 2, first item done, 2026-10-30:** the Kubernetes API is
+  Entra-only (local accounts disabled; Terraform and CI use `kubelogin`).
+  `kubectl` setup and break-glass: `docs/cluster.md` "Kubernetes API access".
+  Node resize dropped (D5, cost). Remaining Phase 2: platform-api in AKS
+  with workload identity, bootstrap/seed automation, log-hygiene checks.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved
