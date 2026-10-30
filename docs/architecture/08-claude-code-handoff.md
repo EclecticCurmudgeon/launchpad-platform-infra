@@ -557,6 +557,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 45 | Entra | A new federated credential can be accepted by one sign-in and rejected (`AADSTS700213`) by the next ~80 s after creation; a fixed wait isn't enough | `wf-create/destroy-environment` retry Terraform only on AADSTS700213 (30/60/90/120 s); the API still waits 60 s first |
 | 46 | GitHub Actions | During an Actions incident, runs sit "queued" for 10+ minutes | Check githubstatus.com before debugging; nothing to fix locally |
 | 47 | Azure SQL | This subscription can't create SQL servers in eastus, eastus2 or northcentralus (`ProvisioningDisabled: Provisioning is restricted in this region`, found 2026-10-30 after ~8 min of polling). Redis and Service Bus in eastus were fine | Template variable `sql_location` (default `centralus`); check a region with the capabilities API in `docs/resources.md` first. A support request (Service and subscription limits) could lift it. The failed create leaves the name reserved in eastus (invisible to `az`), so the SQL module's name suffix is keyed on location (v0.4.1) |
+| 48 | GitHub Actions | `ubuntu-latest` became Ubuntu 26.04, whose apt sources have no `sqlcmd` package (`E: Unable to locate package sqlcmd`, exit 100) | `wf-create-environment` downloads go-sqlcmd from its GitHub release, version and SHA-256 pinned in the step's `env:` (matches the release asset digest) |
 
 ---
 

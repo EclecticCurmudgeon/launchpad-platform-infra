@@ -196,6 +196,9 @@ jobs:
       # managed identity). Idempotent.
       - name: SQL database user for this environment
         id: sql
+        env:
+          SQLCMD_VERSION: v1.10.0
+          SQLCMD_SHA256: 92516d98c63d99b0994de5b61350c91f6915f9b76f139a59039fbcb225c2e987
         run: |
           set -euo pipefail
           o="$RUNNER_TEMP/tf-outputs.json"
@@ -210,7 +213,11 @@ jobs:
           rule="gha-${{ github.run_id }}"
           { echo "rule=$rule"; echo "server=$server"; echo "rg=$rg"; } >> "$GITHUB_OUTPUT"
           az sql server firewall-rule create -g "$rg" -s "$server" -n "$rule" --start-ip-address "$ip" --end-ip-address "$ip" -o none
-          sudo apt-get install -y -qq sqlcmd >/dev/null
+          # go-sqlcmd from its GitHub release, pinned and checksum-verified
+          # (the ubuntu-26.04 runner's apt has no sqlcmd package; ledger 48).
+          curl -fsSL -o /tmp/sqlcmd.tar.bz2 "https://github.com/microsoft/go-sqlcmd/releases/download/${SQLCMD_VERSION}/sqlcmd-linux-amd64.tar.bz2"
+          echo "${SQLCMD_SHA256}  /tmp/sqlcmd.tar.bz2" | sha256sum -c --quiet
+          sudo tar -xjf /tmp/sqlcmd.tar.bz2 -C /usr/local/bin sqlcmd
           sql="IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$user')
           BEGIN
             DECLARE @sid NVARCHAR(MAX) = CONVERT(VARCHAR(MAX), CONVERT(VARBINARY(16), CONVERT(UNIQUEIDENTIFIER, '$client_id')), 1);
