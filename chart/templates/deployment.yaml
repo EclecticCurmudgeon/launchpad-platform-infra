@@ -30,7 +30,7 @@ spec:
           ports:
             - containerPort: {{ .port }}
           resources:
-            {{- toYaml .resources | nindent 12 }}
+            {{- toYaml (.resources | default $.Values.defaultResources) | nindent 12 }}
           {{- if .env }}
           env:
             {{- toYaml .env | nindent 12 }}

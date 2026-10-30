@@ -101,6 +101,13 @@ instance metadata in `launchpad-gitops` into a `values.yaml` like this one.
 
 ## Publish as an OCI chart
 
+**Since 2026-10-30 this is automated:** bump `version` in `Chart.yaml` and push
+to `main`; the **Publish Chart** workflow publishes it
+([process page](./processes/publish-chart.md)). The manual steps below are
+kept for reference and break-glass use.
+
+### Manual publishing (reference)
+
 Requires `cluster/` to already be applied (for the ACR).
 
 ```bash

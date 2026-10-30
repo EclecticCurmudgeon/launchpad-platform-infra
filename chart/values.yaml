@@ -8,13 +8,7 @@ components:
       tag: "" # set per instance by the generic renderer
     port: 8080
     replicas: 1
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        cpu: 250m
-        memory: 256Mi
+    # resources: optional per component; defaultResources below otherwise.
     env: []
     # Name of a SecretProviderClass (see below) for this component to mount
     # Key Vault secrets from via the Secrets Store CSI Driver. Blank = no
@@ -43,3 +37,35 @@ secretProviderClass:
 # Escape hatch for the rare resource the generic templates don't cover.
 # Each entry is rendered as-is.
 extraManifests: []
+
+# Applied to any component without its own `resources` (chart 0.2.0). The
+# renderer replaces the whole `components` list, so defaults can't live
+# inside it. Small on purpose: the POC cluster is 2 x Standard_B2s (D5).
+defaultResources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 250m
+    memory: 256Mi
+
+# Public hostname for this environment (chart 0.2.0). The renderer sets
+# host to <app>-<env>.<base domain>; DNS (wildcard record), TLS (wildcard
+# certificate) and the IP allowlist come from the platform edge
+# (launchpad-platform-infra docs/edge.md), so nothing else is needed.
+ingress:
+  enabled: false
+  host: ""
+  className: traefik
+  # Which component receives the traffic; default: the first one.
+  component: ""
+
+# Default-deny ingress for this environment's pods, except from Traefik and
+# from pods of the same release. OFF by default: the POC cluster runs no
+# network policy engine (networkProfile.networkPolicy = none), so the object
+# would be accepted but not enforced. Environments are isolated by namespace
+# and by their own Azure resource group and identity. Turn on only after the
+# cluster enforces NetworkPolicy (Cilium or Calico).
+networkPolicy:
+  enabled: false
+  ingressNamespace: traefik

@@ -1,5 +1,11 @@
 # launchpad-platform-infra — Documentation
 
+## Start here
+
+* [**Prerequisites**](./prerequisites.md) — every one-time manual step, with exact instructions.
+* [**Processes**](./processes/README.md) — one page per process, each opening with an executive summary and workflow.
+
+
 This repo holds everything the Launchpad platform team owns that isn't
 runtime application code: the demo AKS cluster, the shared Terraform
 modules, and the shared Helm chart. It used to be three separate repos;

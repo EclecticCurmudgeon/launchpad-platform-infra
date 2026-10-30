@@ -32,6 +32,11 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 * **Document real-world gotchas** in the relevant repo's `docs/` and the ledger in the handoff doc. **Never write secrets** into docs.
 * **Verify scripted edits** with `git diff`. Label inferences vs verified facts.
 * **Don't expand scope silently.** Surface findings and ask before changing deployed behaviour.
+* **Every independent process has its own page in `docs/processes/`**, opening with a
+  one-sentence summary, an executive summary (elevator pitch) and a workflow diagram, then
+  run / automated-vs-manual / where things live / troubleshooting (template in
+  `docs/processes/README.md`). **Anything not automated gets a prerequisite** in
+  `docs/prerequisites.md` with exact steps, a verification check, and where the result is stored.
 
 ## Quick facts
 

@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------------------
+# publish-chart.yml
+#
+# Publishes the shared chart (chart/) to ACR as an OCI artifact
+# (oci://<acr>/helm/launchpad-app-chart) whenever chart/ changes on main.
+# The version is Chart.yaml's `version`; if that version is already in ACR
+# the run does nothing, so bump the version to release a change (OCI tags
+# are never overwritten). Replaces the manual `helm package` + `helm push`
+# in docs/chart.md.
+#
+# Identity: launchpad-cluster-apply (subscription Contributor, which
+# includes ACR push). Same variables as apply-cluster.yml.
+# ---------------------------------------------------------------------------
+
+name: Publish Chart
+
+on:
+  push:
+    branches: [main]
+    paths: ["chart/**"]
+  workflow_dispatch: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: azure/setup-helm@v4
+
+      - name: Lint
+        run: helm lint chart
+
+      - name: Publish if this version is new
+        run: |
+          set -euo pipefail
+          version="$(awk '/^version:/ {print $2}' chart/Chart.yaml)"
+          acr="$(az acr list -g launchpad-rg --query '[0].name' -o tsv)"
+          server="$(az acr show -n "$acr" --query loginServer -o tsv)"
+          if az acr repository show-tags -n "$acr" --repository helm/launchpad-app-chart -o tsv 2>/dev/null | grep -qx "$version"; then
+            echo "launchpad-app-chart $version is already in $acr; nothing to do (bump chart/Chart.yaml version to release)."
+            exit 0
+          fi
+          token="$(az acr login -n "$acr" --expose-token --query accessToken -o tsv)"
+          echo "::add-mask::$token"
+          printf '%s' "$token" | helm registry login "$server" --username 00000000-0000-0000-0000-000000000000 --password-stdin
+          helm package chart --destination dist
+          helm push "dist/launchpad-app-chart-${version}.tgz" "oci://${server}/helm"
+          echo "Published oci://${server}/helm/launchpad-app-chart:${version}"

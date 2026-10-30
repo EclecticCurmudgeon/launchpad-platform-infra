@@ -1,0 +1,213 @@
+# Prerequisites: the one-time manual steps
+
+> **In one sentence:** everything the platform can't do for itself, each done
+> once by a person, with exact steps, a check that it worked, and where the
+> result lives.
+
+## Executive summary
+
+Almost all of Launchpad is created by code (Terraform, workflows, the
+platform API). A short list of things can't be: accounts and rights you must
+already hold, credentials that only a website will issue (GitHub, Cloudflare,
+Anthropic), and one deliberate approval (Entra admin consent). This page is
+that list, in the order you'd do it on a fresh setup. Each item says **why**
+it's needed, the **steps**, how to **verify**, **where** the result is stored
+and **what** uses it, so nothing depends on memory.
+
+```mermaid
+flowchart LR
+  P0[P0 accounts & rights] --> P1[P1 workstation tools]
+  P1 --> B[[bootstrap-platform.sh<br/>automated]]
+  B --> P2[P2 Cloudflare token]
+  P2 --> A[[Apply Cluster<br/>automated]]
+  A --> P3[P3 Entra API + caller apps]
+  A --> P4[P4 admin consent]
+  P3 --> P5[P5 GitHub PAT]
+  P5 --> P6[P6 module-reader app]
+  P6 --> P7[P7 gitops-writer app]
+  P7 --> P8[P8 platform-api repo settings]
+  P8 --> P9[P9 Anthropic key, Phase 6]
+```
+
+| # | Item | Status (2026-10-30) |
+|---|---|---|
+| P0 | Accounts and rights | done |
+| P1 | Workstation tools | done |
+| P2 | Cloudflare API token | done |
+| P3 | Entra apps `launchpad-platform-api` + `launchpad-agent-caller` | done (hand-made; automation candidate) |
+| P4 | Graph admin consent for the orchestrator | done |
+| P5 | GitHub classic PAT (`github-token`) | done |
+| P6 | GitHub App `launchpad-module-reader` | done |
+| P7 | GitHub App `launchpad-gitops-writer` | done |
+| P8 | `launchpad-platform-api` repo Actions settings | done (by hand; automation candidate) |
+| P9 | Anthropic API key | not yet (Phase 6) |
+
+Values that are **not** secret (ids, names) are fine in chat, docs and
+commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
+only into a hidden prompt, a file redirect (`< file`), GitHub secrets or Key
+Vault, never into chat, docs or a command line.
+
+---
+
+## P0. Accounts and rights
+
+**Why.** Bootstrap creates identities and assigns roles; that needs rights
+nothing else can grant.
+
+**You need:**
+* An Azure subscription where you are **Owner**.
+* In the Entra tenant: rights to create app registrations, assign the
+  **Application Administrator** directory role, and grant admin consent
+  (Global Administrator or Privileged Role Administrator).
+* A GitHub account that owns the repos (`EclecticCurmudgeon`).
+* A Cloudflare account holding the DNS zone (`grot.io`).
+
+**Verify:** `az role assignment list --assignee (az ad signed-in-user show --query id -o tsv) --role Owner --scope /subscriptions/(az account show --query id -o tsv) --query "[0].roleDefinitionName" -o tsv` prints `Owner`.
+
+## P1. Workstation tools
+
+**Why.** You run the bootstrap, `kubectl` and a few `gh` commands locally.
+
+| Tool | Install / note |
+|---|---|
+| `az` | Azure CLI; then `az login` |
+| `gh` | GitHub CLI; then `gh auth login` |
+| `kubectl` + Microsoft `kubelogin` | `az aks install-cli --install-location ~/.local/bin/kubectl --kubelogin-install-location ~/.local/bin/kubelogin`; fish: `fish_add_path ~/.local/bin`. On Arch the repo package `kubelogin` is a **different** tool. |
+| `terraform`, `helm`, `jq`, `curl`, Node 22 | for local runs and scripts |
+
+**Verify:** `kubelogin --version` prints a `v0.2.x` git hash; `gh auth status` and `az account show` succeed.
+
+Then run [platform bootstrap](./processes/platform-bootstrap.md) (automated).
+
+## P2. Cloudflare API token
+
+**Why.** Terraform creates the `*.launchpad.grot.io` DNS record; cert-manager
+proves domain ownership to Let's Encrypt (DNS-01). Only Cloudflare can issue
+the token.
+
+**Steps:**
+1. https://dash.cloudflare.com/profile/api-tokens → **Create Token** →
+   template **Edit zone DNS** → **Use template**.
+2. Permissions: **Zone · DNS · Edit**, then **+ Add more**: **Zone · Zone · Read**.
+3. Zone Resources: **Include · Specific zone · `grot.io`**. Leave IP
+   filtering empty (GitHub runners have changing IPs). **Create Token**, copy it.
+4. `gh secret set CLOUDFLARE_API_TOKEN -R EclecticCurmudgeon/launchpad-platform-infra`
+   and paste at the hidden prompt.
+
+**Verify:** after *Apply Cluster*, `kubectl get certificate -n traefik` shows `wildcard` `READY True`.
+**Stored:** GitHub secret `CLOUDFLARE_API_TOKEN`; Terraform copies it to Key Vault `cloudflare-api-token` and Secret `cert-manager/cloudflare-api-token`.
+**Rotate:** create a new token, repeat step 4, run *Apply Cluster*, delete the old token.
+
+## P3. Entra apps for the API's own auth (hand-made)
+
+**Why.** Callers (agents, the portal) get an Entra token **for** the API
+(`launchpad-platform-api`, the resource) as a known client
+(`launchpad-agent-caller`). These two were created by hand before Terraform
+managed identities; the caller's **secret** is Terraform-managed since
+2026-10-29.
+
+**Steps** (only on a fresh tenant):
+```fish
+az ad app create --display-name launchpad-platform-api
+az ad app update --id (az ad app list --display-name launchpad-platform-api --query "[0].appId" -o tsv) --identifier-uris "api://(az account show --query tenantId -o tsv)/launchpad-platform-api"
+az ad sp create --id (az ad app list --display-name launchpad-platform-api --query "[0].appId" -o tsv)
+az ad app create --display-name launchpad-agent-caller
+az ad sp create --id (az ad app list --display-name launchpad-agent-caller --query "[0].appId" -o tsv)
+```
+Then run *Apply Cluster* (Terraform adds the caller's secret to Key Vault).
+
+**Verify:** `set -x TOKEN (./scripts/get-caller-token.sh)` succeeds (see [connect an MCP client](./processes/connect-mcp-client.md)).
+**Automation candidate:** both could become Terraform resources like the orchestrator.
+
+## P4. Graph admin consent for the orchestrator (deliberate gate)
+
+**Why.** `launchpad-orchestrator` (Terraform-managed) needs
+`Application.ReadWrite.OwnedBy` to create federated credentials when
+scaffolding. Granting a directory-wide permission is kept as a human
+decision on purpose.
+
+**Steps:**
+```fish
+az ad app permission admin-consent --id (az ad app list --display-name launchpad-orchestrator --query "[0].appId" -o tsv)
+```
+**Verify:** a scaffold's "federated credential created" log line, or the `decommission_service` dry run reporting credentials (see [decommission a service](./processes/decommission-service.md)).
+
+## P5. GitHub classic PAT (`github-token`)
+
+**Why.** The platform API creates and deletes repos, sets their variables and
+secrets, and dispatches workflows. A GitHub App can't reliably create repos
+in a **personal** account, so this stays a classic PAT.
+
+**Steps:**
+1. https://github.com/settings/tokens → **Generate new token (classic)**.
+2. Scopes: **repo**, **workflow**, **delete_repo**. Expiration: your choice
+   (no expiry avoids surprise outages; set a calendar reminder otherwise).
+3. Seed it: `gh secret set SEED_GITHUB_TOKEN -R EclecticCurmudgeon/launchpad-platform-infra`
+   (hidden prompt), then run **Seed Platform Secrets** (see [secret seeding](./processes/secret-seeding.md)).
+
+**Verify:** `get_service_status` works over MCP.
+**Stored:** Key Vault `github-token`; read by platform-api at startup. Restart the API pod after rotating (`kubectl rollout restart deploy/platform-api -n launchpad-platform`).
+
+## P6. GitHub App `launchpad-module-reader`
+
+**Why.** Each `<app>-infra` workflow must `git clone` the Terraform modules
+from the private `launchpad-platform-infra`; the per-run `GITHUB_TOKEN` can't
+reach another repo. The app mints a 1-hour token per run and its key doesn't
+expire (it replaced an expiring PAT).
+
+**Steps:**
+1. https://github.com/settings/apps/new. Name `launchpad-module-reader`;
+   Homepage `https://github.com/EclecticCurmudgeon/launchpad-platform-infra`;
+   Webhook **Active: off**; Repository permissions **Contents: Read-only**;
+   **Only on this account** → **Create GitHub App**.
+2. Note the **App ID** (the **number** at the top; not the `Iv23…` Client ID).
+3. **Private keys → Generate a private key** (downloads a `.pem`).
+4. **Install App → Install → Only select repositories → `launchpad-platform-infra`**.
+5. Seed: `gh secret set SEED_MODULE_READER_APP_ID -R EclecticCurmudgeon/launchpad-platform-infra --body <number>` and
+   `gh secret set SEED_MODULE_READER_PRIVATE_KEY -R EclecticCurmudgeon/launchpad-platform-infra < <file.pem>`,
+   then run **Seed Platform Secrets**. Delete the local `.pem`.
+
+**Verify:** a `plan-apply` run in any `<app>-infra` shows "Downloading git::…launchpad-platform-infra.git?ref=…" and init succeeds.
+**Stored:** Key Vault `module-reader-app-id` / `module-reader-private-key`; platform-api copies them into each new `<app>-infra` (variable `MODULE_READER_APP_ID`, secret `MODULE_READER_PRIVATE_KEY`).
+
+## P7. GitHub App `launchpad-gitops-writer`
+
+**Why.** Builds must **write** the new image tag into `launchpad-gitops` so
+ArgoCD deploys it (platform-api today; every app's `ci` from Phase 3).
+
+**Steps:** as P6, but: name `launchpad-gitops-writer`; Homepage
+`https://github.com/EclecticCurmudgeon/launchpad-gitops`; **Contents: Read and write**;
+install on **`launchpad-gitops`** only. Seed with `SEED_GITOPS_WRITER_APP_ID`
+/ `SEED_GITOPS_WRITER_PRIVATE_KEY`.
+
+**Two traps seen 2026-10-30:** the App ID is the **number** (`Iv23…` is the
+Client ID); creating an app does **not** install it, so do step 4.
+
+**Verify:** a **Build and deploy** run in `launchpad-platform-api` ends with a commit by `launchpad-gitops-writer[bot]` in `launchpad-gitops`.
+**Stored:** Key Vault `gitops-writer-app-id` / `gitops-writer-private-key`; P8 for the platform-api repo.
+
+## P8. `launchpad-platform-api` repo Actions settings (by hand, 2026-10-30)
+
+**Why.** That repo's **Build and deploy** needs to know which identity, ACR
+and gitops-writer app to use.
+
+**Steps:**
+```fish
+set A EclecticCurmudgeon/launchpad-platform-api
+gh variable set AZURE_CLIENT_ID -R $A --body (az ad app list --display-name launchpad-app-workflows --query "[0].appId" -o tsv)
+gh variable set AZURE_TENANT_ID -R $A --body (az account show --query tenantId -o tsv)
+gh variable set AZURE_SUBSCRIPTION_ID -R $A --body (az account show --query id -o tsv)
+gh variable set ACR_NAME -R $A --body (az acr list -g launchpad-rg --query "[0].name" -o tsv)
+gh variable set GITOPS_WRITER_APP_ID -R $A --body <P7 App ID number>
+gh secret set GITOPS_WRITER_PRIVATE_KEY -R $A < <P7 .pem>
+```
+**Verify:** `gh variable list -R $A` shows all five; a push to `main` passes all three jobs.
+**Automation candidate:** `bootstrap-platform.sh` can set these from known values (planned with Phase 3).
+
+## P9. Anthropic API key (Phase 6, not yet)
+
+**Why.** The portal's chat panel calls the Claude API.
+**Steps:** https://console.anthropic.com → **API Keys → Create Key**;
+`gh secret set SEED_ANTHROPIC_API_KEY -R EclecticCurmudgeon/launchpad-platform-infra`
+(hidden prompt), then run **Seed Platform Secrets**.
+**Stored:** Key Vault `anthropic-api-key`.
