@@ -11,7 +11,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 2. `launchpad-platform-infra/docs/architecture/07-requester-workflow-mcp-to-cloud.md` — MCP → API → tool calls → workflow.
 3. `launchpad-platform-infra/docs/poc-demo-guide.md` — how to run the demo from scratch.
 4. `launchpad-platform-infra/docs/architecture/06-build-status-and-handoff.md` — chronological status, kept current.
-5. `launchpad-platform-infra/docs/architecture/09-platform-v2-design.md` — **the accepted v2 design and build plan. Phase 1 (Edge) done 2026-10-30 (`docs/edge.md`); Phase 2 done 2026-10-30 (platform-api in AKS: `docs/platform-api-hosting.md`); next is Phase 3.**
+5. `launchpad-platform-infra/docs/architecture/09-platform-v2-design.md` — **the accepted v2 design and build plan. Phase 1 (Edge) done 2026-10-30 (`docs/edge.md`); Phase 2 done; Phase 3 (multi-environment) verified 2026-10-30 on `orders-service` (ci + qa), two small items open (`10-phase3-plan.md`).**
 
 ## The repos
 

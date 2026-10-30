@@ -62,6 +62,12 @@ Since the notes below were written:
   `scripts/bootstrap-platform.sh` (`--check` verified against the live
   environment), **Seed Platform Secrets** workflow, **Lint Workflows**
   (log hygiene + actionlint). Next: Phase 3 (multi-environment core).
+* **v2 Phase 3, 2026-10-30:** multi-environment apps work end to end on
+  `orders-service`: `ci` created by scaffold and redeployed on every push,
+  `qa` created by `create_environment` (isolated RG/identity/storage/vault,
+  same image), `promote ci → qa` verified; all long operations are async
+  jobs (`get_job`). The three v1 apps were decommissioned. Details and the
+  two open items: `10-phase3-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved

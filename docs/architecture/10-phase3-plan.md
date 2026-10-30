@@ -103,7 +103,19 @@ promote; workflows in `launchpad-platform-infra` (D2); long-lived named envs;
   deployment, jobs; scaffold/decommission/prerequisites updated.
 * Callers reference the reusable workflows at `@main` while Phase 3 is
   built; pin to a tag (D2) at the end of Phase 3.
-* **Remaining: 3.9** (push, apply, scaffold the sample, prove CD + qa + promote).
+* **3.9 verified live (2026-10-30)** with `orders-service` (storage + keyvault):
+  `scaffold_service` returned a job in 6 s; `ci` came up at
+  https://orders-service-ci.launchpad.grot.io (HTTP 200, own RG, identity,
+  storage, vault, secret mounted); a push redeployed `ci` with no other step;
+  `create_environment qa` copied ci's exact image into an isolated `qa`;
+  after a second push `ci` moved and `qa` did not; `promote ci → qa` moved
+  `qa`. Found and fixed on the way: REST dispatch sends inputs as strings, so
+  `port` is a string end to end (ledger 42); the .NET template commit had not
+  been pushed; the scaffold job itself therefore failed once, and its last
+  step was re-run by hand (a fresh scaffold end to end is not yet re-tested).
+* **Still open in Phase 3:** a fresh scaffold of a second app end to end
+  (proves the fixed job without manual help), and pinning the callers to a
+  release tag (D2).
 
 ## Risks
 
