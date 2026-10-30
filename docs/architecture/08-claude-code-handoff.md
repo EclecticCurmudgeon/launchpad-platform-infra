@@ -546,6 +546,8 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 34 | azurerm | AKS `default_node_pool.upgrade_settings` shows a perpetual in-place diff (`max_surge = "10%" -> null`) | Harmless; ignore, or set `upgrade_settings` explicitly later |
 | 35 | Graph | Two quick writes to the same application object → `409 Directory_ConcurrencyViolation` ("wait briefly and retry") | `graphRequest` retries 409-concurrency/429/503 with backoff |
 | 36 | azurerm 3.x | AKS `azure_active_directory_role_based_access_control.managed` is deprecated but still **defaults to false** (legacy mode) → "you must specify client_app_id and server_app_id…" | Set `managed = true` explicitly until azurerm 4.x |
+| 37 | AKS | Turning on Entra sign-in removes the client certificate from the regular `kube_config`; only `kube_admin_config` keeps one (until local accounts are disabled). Switching auth in one apply cuts off Terraform's own connection | Three applies: admin cert → kubelogin with local accounts on → disable local accounts (docs/cluster.md) |
+| 38 | Arch Linux | The repo package `kubelogin` is int128's OIDC plugin, not Microsoft's | `az aks install-cli --kubelogin-install-location …` or AUR `azure-kubelogin` |
 
 ---
 

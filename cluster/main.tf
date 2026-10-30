@@ -87,6 +87,13 @@ resource "azurerm_kubernetes_cluster" "this" {
     azure_rbac_enabled = true
     tenant_id          = data.azurerm_client_config.current.tenant_id
   }
+
+  # No client-certificate (local) accounts: every caller of the Kubernetes
+  # API must sign in with Entra. Break-glass if Entra access is ever lost:
+  # an Owner runs `az aks update -g launchpad-rg -n launchpad-aks
+  # --enable-local-accounts` (an Azure-level call, no cluster access needed);
+  # see docs/cluster.md "Kubernetes API access".
+  local_account_disabled = true
 }
 
 # Let the cluster's own (kubelet) identity pull images from the demo ACR

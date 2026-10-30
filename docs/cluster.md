@@ -63,12 +63,52 @@ provider auth error, the cluster from stage 1 likely isn't fully ready yet
 — wait a minute and re-run `terraform apply` (it's idempotent; nothing from
 stage 1 gets recreated).
 
+## Kubernetes API access (Entra only)
+
+Since 2026-10-30 the cluster accepts **only Entra ID** sign-in for its API
+(D1 in [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md)
+§11): Entra integration with Azure RBAC on, **local accounts disabled**, so
+the old client certificates (`az aks get-credentials --admin`) no longer work.
+The API server is still publicly reachable; authentication is the gate.
+
+| Who | How | Role |
+|---|---|---|
+| You (`kubectl`) | `az login`, then the kubeconfig below; Microsoft's `kubelogin` turns your `az` session into a token | Azure Kubernetes Service RBAC Cluster Admin (`main.tf`) |
+| CI (`apply-cluster.yml`, `update-allowlist.yml`) | `azure/login` (OIDC) + `azure/use-kubelogin`; Terraform's providers run `kubelogin get-token --login azurecli` (`providers.tf`) | same |
+| In-cluster (ArgoCD, apps) | their own ServiceAccounts | unchanged |
+
+One-time `kubectl` setup (fish or bash):
+
+```fish
+az aks get-credentials -g launchpad-rg -n launchpad-aks --overwrite-existing
+kubelogin convert-kubeconfig -l azurecli
+kubectl get nodes
+```
+
+Install Microsoft's `kubelogin` with
+`az aks install-cli --install-location ~/.local/bin/kubectl --kubelogin-install-location ~/.local/bin/kubelogin`.
+On Arch, the repo package named `kubelogin` is a **different** tool (int128's
+OIDC plugin); Microsoft's is `azure-kubelogin` in the AUR.
+
+**Break-glass** (Entra access lost, e.g. role assignment deleted): as an
+Owner of the subscription,
+`az aks update -g launchpad-rg -n launchpad-aks --enable-local-accounts`,
+then `az aks get-credentials --admin …` works again. Fix the cause, then let
+the next *Apply Cluster Infrastructure* run disable local accounts again.
+Entra integration itself can't be turned off (an Azure restriction).
+
+How it was switched over safely, in three applies: **A** enabled Entra +
+granted roles while Terraform used the admin certificate; you and CI each
+proved Entra access; **B1** moved Terraform and the workflows to `kubelogin`
+with local accounts still on; **B2** disabled local accounts.
+
 ## Verify
 
 ```bash
 az aks get-credentials \
   --resource-group $(terraform output -raw resource_group_name) \
   --name $(terraform output -raw aks_cluster_name)
+kubelogin convert-kubeconfig -l azurecli
 
 kubectl get nodes
 # expect 2 nodes, STATUS Ready
@@ -83,14 +123,9 @@ kubectl get pods -n kube-system -l app=secrets-store-csi-driver
 
 ### Reach the ArgoCD UI
 
-```bash
-kubectl port-forward svc/argocd-server -n argocd 8080:443
-# open https://localhost:8080 (self-signed cert warning is expected)
-
-kubectl -n argocd get secret argocd-initial-admin-secret \
-  -o jsonpath="{.data.password}" | base64 -d
-# username: admin, password: output above
-```
+Open **https://argocd.launchpad.grot.io** and use **Log in via Entra ID**
+(see [`edge.md`](./edge.md)). Password login is disabled; the break-glass
+procedure is in `edge.md`.
 
 
 ## CI-driven apply
