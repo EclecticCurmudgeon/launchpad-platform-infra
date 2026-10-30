@@ -4,6 +4,7 @@
 
 * [**Prerequisites**](./prerequisites.md) — every one-time manual step, with exact instructions.
 * [**Processes**](./processes/README.md) — one page per process, each opening with an executive summary and workflow.
+* [**Resource types**](./resources.md) — what an app environment can get (storage, Key Vault, SQL, Service Bus, Redis) and how the app connects.
 
 
 This repo holds everything the Launchpad platform team owns that isn't

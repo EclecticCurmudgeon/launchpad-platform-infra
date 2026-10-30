@@ -1,0 +1,89 @@
+# ---------------------------------------------------------------------------
+# plan-cluster.yml
+#
+# Shows what Apply Cluster Infrastructure WOULD change, without changing
+# anything: same identity, backend, variables and providers, but `terraform
+# plan` instead of the two applies. Use it before risky changes (provider
+# upgrades, AKS settings) and read the plan in the run's summary.
+# Process page: docs/processes/cluster-apply.md.
+# ---------------------------------------------------------------------------
+
+name: Plan Cluster Infrastructure
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: cluster-terraform
+  cancel-in-progress: false
+
+jobs:
+  plan-cluster:
+    name: Terraform plan (cluster/)
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers (see header comment)
+    defaults:
+      run:
+        working-directory: cluster
+    env:
+      # Lets the azurerm Terraform provider authenticate via OIDC token
+      # exchange directly, independent of (and more robust than relying
+      # on) the Azure CLI session azure/login also sets up below.
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_USE_OIDC: true
+      # Every Terraform variable without a default, as environment variables
+      # so both stages get them (Terraform needs all declared variables even
+      # under -target) and the secret never appears on a command line.
+      TF_VAR_platform_keyvault_reader_object_id: ${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}
+      TF_VAR_gitops_repo_url: ${{ vars.GITOPS_REPO_URL }}
+      TF_VAR_allowed_cidrs: ${{ vars.ALLOWED_CIDRS }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_app_tf_state_resource_group: ${{ vars.APP_TF_STATE_RG }}
+      TF_VAR_app_tf_state_storage_account: ${{ vars.APP_TF_STATE_SA }}
+      TF_VAR_app_tf_state_container: ${{ vars.APP_TF_STATE_CONTAINER }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Install kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: v0.2.22
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform init (remote state)
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TF_BACKEND_CONTAINER }}" \
+            -backend-config="key=cluster.tfstate" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Terraform plan (no changes are made)
+        run: |
+          set -o pipefail
+          terraform plan -input=false -no-color -lock-timeout=5m | tee "$RUNNER_TEMP/plan.txt"
+          {
+            echo "## Terraform plan (cluster/)"
+            echo '```'
+            grep -E '^  # |^Plan:|^No changes|will be (created|updated|destroyed|replaced)|must be replaced' "$RUNNER_TEMP/plan.txt" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

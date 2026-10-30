@@ -25,6 +25,15 @@ flowchart LR
 
 ## Run it
 
+For a risky change (provider upgrade, AKS settings), **plan first**: it
+shows what would change and changes nothing; the summary is on the run page.
+
+```fish
+gh workflow run plan-cluster.yml -R EclecticCurmudgeon/launchpad-platform-infra
+```
+
+Then apply:
+
 ```fish
 gh workflow run apply-cluster.yml -R EclecticCurmudgeon/launchpad-platform-infra -f confirm=apply
 gh run watch -R EclecticCurmudgeon/launchpad-platform-infra (gh run list -R EclecticCurmudgeon/launchpad-platform-infra -w apply-cluster.yml -L 1 --json databaseId -q '.[0].databaseId')

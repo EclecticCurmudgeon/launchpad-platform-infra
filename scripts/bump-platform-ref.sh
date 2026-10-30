@@ -2,10 +2,15 @@
 # ---------------------------------------------------------------------------
 # bump-platform-ref.sh
 #
-# Points generated app repos (<app>-src, <app>-infra) at a platform release:
-# the reusable workflows (`uses: …/wf-*.yml@<tag>`, `platform_ref: <tag>`)
-# and the Terraform modules (`//modules/…?ref=<tag>`). Process page:
-# docs/processes/release-platform.md.
+# Moves generated app repos onto a platform release.
+#   <app>-infra: re-synced from launchpad-app-infra-template (its *.tf and
+#     .github/workflows/; the repo is entirely template-owned except
+#     environments/, which is never touched), so it also gets new resource
+#     types and provider upgrades.
+#   <app>-src: only .github/workflows/build-push.yml is re-synced from
+#     launchpad-dotnet-app-template; the app's own code is never touched.
+# Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=).
+# Process page: docs/processes/release-platform.md.
 #
 #   ./scripts/bump-platform-ref.sh v0.3.0            # prepare commits, show diffs
 #   ./scripts/bump-platform-ref.sh v0.3.0 --push     # ...and push them
@@ -35,6 +40,16 @@ WORK="${WORK:-$(mktemp -d)}"
 gh api "repos/$OWNER/launchpad-platform-infra/git/ref/tags/$TAG" >/dev/null 2>&1 \
   || { echo "Tag $TAG doesn't exist on $OWNER/launchpad-platform-infra; create and push it first." >&2; exit 1; }
 
+# The templates at their current main, which must already pin <tag>.
+for t in launchpad-app-infra-template launchpad-dotnet-app-template; do
+  rm -rf "$WORK/.template-$t"
+  gh repo clone "$OWNER/$t" "$WORK/.template-$t" -- -q
+  grep -rqs -- "@$TAG" "$WORK/.template-$t/.github/workflows" \
+    || { echo "$t doesn't pin $TAG yet; update and push the template first." >&2; exit 1; }
+done
+INFRA_T="$WORK/.template-launchpad-app-infra-template"
+SRC_T="$WORK/.template-launchpad-dotnet-app-template"
+
 if [ -n "$ONLY" ]; then
   repos="$ONLY"
 else
@@ -48,20 +63,26 @@ for repo in $repos; do
   dir="$WORK/$repo"
   rm -rf "$dir"
   gh repo clone "$OWNER/$repo" "$dir" -- -q
-  files="$(cd "$dir" && { ls .github/workflows/*.yml main.tf 2>/dev/null || true; })"
-  for f in $files; do
-    sed -i -E \
-      -e "s#(launchpad-platform-infra/\.github/workflows/wf-[a-z-]+\.yml)@[A-Za-z0-9._/-]+#\1@$TAG#" \
-      -e "s#(platform_ref:)[[:space:]]+[A-Za-z0-9._/-]+#\1 $TAG#" \
-      -e "s#(launchpad-platform-infra\.git//modules/[a-z]+\?ref=)[A-Za-z0-9._-]+#\1$TAG#" \
-      "$dir/$f"
-  done
-  if git -C "$dir" diff --quiet; then
+  case "$repo" in
+    *-infra)
+      # Template-owned files: replace them; per-app environments/ stays.
+      rm -f "$dir"/*.tf
+      cp "$INFRA_T"/*.tf "$dir"/
+      rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
+      cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
+      cp "$INFRA_T/.gitignore" "$dir/.gitignore"
+      ;;
+    *-src)
+      mkdir -p "$dir/.github/workflows"
+      cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/build-push.yml"
+      ;;
+  esac
+  if [ -z "$(git -C "$dir" status --porcelain)" ]; then
     echo "= $repo already on $TAG"
     continue
   fi
   git -C "$dir" add -A
-  git -C "$dir" commit -q -m "Use platform $TAG (workflows and modules)"
+  git -C "$dir" commit -q -m "Use platform $TAG (re-synced from the templates)"
   echo "~ $repo -> $TAG"
   git -C "$dir" show --stat --format= HEAD | sed 's/^/    /'
   changed=$((changed + 1))

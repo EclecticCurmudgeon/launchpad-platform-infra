@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildChartValues, buildInstanceMetadata, flattenTerraformOutputs, instanceName } from "./render.mjs";
+import { buildChartValues, buildInstanceMetadata, flattenTerraformOutputs, instanceName, resourceEnv } from "./render.mjs";
 
 const tf = flattenTerraformOutputs({
   namespace: { value: "orders-service-ci" },
@@ -48,4 +48,27 @@ test("instance metadata records app, env, resources and namespace", () => {
     resources: ["keyvault"],
     namespace: "orders-service-ci",
   });
+});
+
+test("each resource type adds its endpoint settings, and nothing else", () => {
+  const all = flattenTerraformOutputs({
+    sql_server_fqdn: { value: "x-sql-abc.database.windows.net" },
+    sql_database_name: { value: "app" },
+    servicebus_namespace_fqdn: { value: "x-sb-abc.servicebus.windows.net" },
+    servicebus_queue_name: { value: "default" },
+    redis_hostname: { value: "x-redis-abc.eastus.redis.azure.net" },
+    redis_port: { value: 10000 },
+    keyvault_uri: { value: null },
+    storage_primary_blob_endpoint: { value: null },
+  });
+  assert.deepEqual(resourceEnv(all), [
+    { name: "SQL_SERVER", value: "x-sql-abc.database.windows.net" },
+    { name: "SQL_DATABASE", value: "app" },
+    { name: "SERVICEBUS_NAMESPACE", value: "x-sb-abc.servicebus.windows.net" },
+    { name: "SERVICEBUS_QUEUE", value: "default" },
+    { name: "REDIS_HOST", value: "x-redis-abc.eastus.redis.azure.net" },
+    { name: "REDIS_PORT", value: "10000" },
+  ]);
+  assert.deepEqual(resourceEnv(flattenTerraformOutputs({})), []);
+  assert.deepEqual(buildChartValues({ ...base, tf: all }).components[0].env.map((e) => e.name).slice(0, 2), ["SQL_SERVER", "SQL_DATABASE"]);
 });

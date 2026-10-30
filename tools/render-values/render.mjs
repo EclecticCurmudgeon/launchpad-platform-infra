@@ -15,6 +15,26 @@ export function flattenTerraformOutputs(raw) {
 }
 
 /**
+ * Connection settings the app reads from its environment, one group per
+ * resource type the environment has. Endpoints only, never secrets: every
+ * resource is reached passwordless as the environment's managed identity
+ * (AZURE_CLIENT_ID etc. are injected by the AKS workload identity webhook).
+ */
+export function resourceEnv(tf) {
+  const env = [];
+  const add = (name, value) => value != null && value !== "" && env.push({ name, value: String(value) });
+  add("STORAGE_BLOB_ENDPOINT", tf.storage_primary_blob_endpoint);
+  add("KEYVAULT_URI", tf.keyvault_uri);
+  add("SQL_SERVER", tf.sql_server_fqdn);
+  add("SQL_DATABASE", tf.sql_database_name);
+  add("SERVICEBUS_NAMESPACE", tf.servicebus_namespace_fqdn);
+  add("SERVICEBUS_QUEUE", tf.servicebus_queue_name);
+  add("REDIS_HOST", tf.redis_hostname);
+  add("REDIS_PORT", tf.redis_port);
+  return env;
+}
+
+/**
  * @param {object} p
  * @param {{app: string, resources: string[], port?: number}} p.descriptor
  * @param {string} p.env
@@ -36,6 +56,7 @@ export function buildChartValues({ descriptor, env, tf, acrLoginServer, imageTag
         image: { repository: `${acrLoginServer}/${sourceRepoName(descriptor.app)}`, tag: imageTag },
         port: descriptor.port ?? 8080,
         replicas: 1,
+        env: resourceEnv(tf),
         ...(spcName ? { secretProviderClassName: spcName, secretMountPath: "/mnt/secrets" } : {}),
       },
     ],

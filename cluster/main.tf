@@ -80,10 +80,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   # allowlisted), so authentication is the gate. NOTE: Azure doesn't allow
   # turning Entra integration off again once it's on.
   azure_active_directory_role_based_access_control {
-    # Deprecated in azurerm 3.x but still defaults to false there, which
-    # selects the legacy mode needing client/server app registrations. Must
-    # be explicit until the azurerm 4.x upgrade (Phase 4) removes it.
-    managed            = true
+    # (azurerm 4.x: always the managed mode; 3.x needed `managed = true`.)
     azure_rbac_enabled = true
     tenant_id          = data.azurerm_client_config.current.tenant_id
   }

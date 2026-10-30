@@ -11,7 +11,11 @@ Terraform modules from `launchpad-platform-infra`. They are **pinned to a
 release tag** (e.g. `v0.3.0`), so a push to the platform's `main` doesn't
 change any app until a release is made. Releasing means: tag the platform,
 move the two templates to the tag (new apps get it), and run
-`bump-platform-ref.sh` to move existing apps (one small commit per repo).
+`bump-platform-ref.sh` to move existing apps (one commit per repo). For
+`<app>-infra` the script re-syncs every template-owned file (`*.tf`,
+workflows), so existing apps also get new resource types and provider
+upgrades; `environments/` is never touched. For `<app>-src` only
+`build-push.yml` is re-synced; app code is never touched.
 One tag pins workflows and modules together (decision D2).
 
 ## Workflow

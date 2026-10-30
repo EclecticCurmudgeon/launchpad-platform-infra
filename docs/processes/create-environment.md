@@ -64,3 +64,5 @@ renderer `tools/render-values/`; design §6 of
 | Stuck "waiting for <app>-src:<sha>" | the build failed or hasn't run: check `<app>-src` Actions |
 | Pod `CreateContainerConfigError` / CSI mount errors | identity/vault wiring: `launchpad-app-infra-template/docs/identity.md` |
 | Site times out | your IP changed ([allowlist](./ingress-allowlist.md)) |
+| "could not create the database user" | the SQL step connects as the server's Entra admin through a temporary firewall rule; check the step log (paused DB: retried) |
+| `/health/dependencies` shows a resource failing | the check's `error` names the problem (permission vs network vs not yet resumed) |
