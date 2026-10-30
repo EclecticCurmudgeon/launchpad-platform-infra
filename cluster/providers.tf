@@ -57,19 +57,32 @@ provider "azurerm" {
 # apply-cluster.yml GitHub Actions workflow already does this as two
 # explicit steps.
 
+# D1 transition, step A (docs/architecture/09-platform-v2-design.md §11):
+# with Entra sign-in enabled, the regular kube_config no longer carries a
+# client certificate, but kube_admin_config does for as long as local
+# accounts stay enabled. So prefer the admin credentials, falling back to the
+# regular ones on a cluster without Entra sign-in. Step B replaces this with
+# kubelogin (Entra) and disables local accounts.
+locals {
+  aks_credentials = try(
+    azurerm_kubernetes_cluster.this.kube_admin_config[0],
+    azurerm_kubernetes_cluster.this.kube_config[0],
+  )
+}
+
 provider "kubernetes" {
-  host                   = azurerm_kubernetes_cluster.this.kube_config.0.host
-  client_certificate     = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.client_certificate)
-  client_key             = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.client_key)
-  cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.cluster_ca_certificate)
+  host                   = local.aks_credentials.host
+  client_certificate     = base64decode(local.aks_credentials.client_certificate)
+  client_key             = base64decode(local.aks_credentials.client_key)
+  cluster_ca_certificate = base64decode(local.aks_credentials.cluster_ca_certificate)
 }
 
 provider "helm" {
   kubernetes {
-    host                   = azurerm_kubernetes_cluster.this.kube_config.0.host
-    client_certificate     = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.client_certificate)
-    client_key             = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.client_key)
-    cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.cluster_ca_certificate)
+    host                   = local.aks_credentials.host
+    client_certificate     = base64decode(local.aks_credentials.client_certificate)
+    client_key             = base64decode(local.aks_credentials.client_key)
+    cluster_ca_certificate = base64decode(local.aks_credentials.cluster_ca_certificate)
   }
 }
 

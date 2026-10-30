@@ -177,7 +177,10 @@ jobs:
       # object or missing CRD (from-scratch cluster) is a no-op.
       - name: Remove hand-applied ApplicationSet (one-time migration)
         run: |
-          az aks get-credentials \
+          # --admin: with Entra sign-in on, the regular credentials need
+          # kubelogin; the admin certificate works while local accounts are
+          # enabled (D1 step A). Step B switches this to kubelogin.
+          az aks get-credentials --admin \
             --resource-group "$(terraform output -raw resource_group_name)" \
             --name "$(terraform output -raw aks_cluster_name)" \
             --overwrite-existing

@@ -71,8 +71,18 @@ resource "azurerm_kubernetes_cluster" "this" {
   # sharing the cluster's one kubelet identity for Key Vault access. This is
   # what makes the per-app `principal_id` RBAC grants in modules/keyvault
   # and modules/storage actually mean something.
-  oidc_issuer_enabled      = true
+  oidc_issuer_enabled       = true
   workload_identity_enabled = true
+
+  # Entra ID sign-in for the Kubernetes API, with Azure RBAC deciding what
+  # each identity may do (D1 in docs/architecture/09-platform-v2-design.md).
+  # The API server stays publicly reachable (GitHub runner IPs can't be
+  # allowlisted), so authentication is the gate. NOTE: Azure doesn't allow
+  # turning Entra integration off again once it's on.
+  azure_active_directory_role_based_access_control {
+    azure_rbac_enabled = true
+    tenant_id          = data.azurerm_client_config.current.tenant_id
+  }
 }
 
 # Let the cluster's own (kubelet) identity pull images from the demo ACR
@@ -82,4 +92,18 @@ resource "azurerm_role_assignment" "aks_acr_pull" {
   role_definition_name             = "AcrPull"
   principal_id                     = azurerm_kubernetes_cluster.this.kubelet_identity[0].object_id
   skip_service_principal_aad_check = true
+}
+
+# Who may use the Kubernetes API once Entra sign-in is on: the identity that
+# runs this Terraform (launchpad-cluster-apply, in CI) and the operator.
+resource "azurerm_role_assignment" "aks_rbac_admin_ci" {
+  scope                = azurerm_kubernetes_cluster.this.id
+  role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+resource "azurerm_role_assignment" "aks_rbac_admin_operator" {
+  scope                = azurerm_kubernetes_cluster.this.id
+  role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
+  principal_id         = var.platform_keyvault_reader_object_id
 }

@@ -33,7 +33,7 @@ believe but will confirm before building on it.
 | Reusable workflows | **[decided]** In `launchpad-platform-infra/.github/workflows/` (D2). |
 | Existing apps | **[decided]** Decommission and re-scaffold (D3). |
 | Service Bus tier | **[decided]** Basic per env by default; Standard via tfvars (D4). |
-| Node pool | **[decided]** Sized from measurements in Phase 2; 3 × `Standard_B2ms` as the starting point (D5). |
+| Node pool | **[decided]** No resize, to save cost; resize only if pods fail to schedule (D5). |
 
 ## 1. Requirements check
 
@@ -556,10 +556,10 @@ CSI.
 
 ## 9. Capacity and cost
 
-**Cluster [proposed]:** move the node pool to **3 × `Standard_B2ms`**
-(2 vCPU, 8 GB), or 2 × `Standard_B4ms`; I'll size from real requests and
-limits during Phase 2. Rough platform overhead: ArgoCD ~1 GB, Traefik +
-cert-manager + oauth2-proxy ~0.5 GB, API + portal ~0.5 GB.
+**Cluster [decided, D5]:** stay on 2 × `Standard_B2s` (2 vCPU, 4 GB each) to
+save cost; resize only on scheduling failures. After Phase 1: ~42% memory
+used. Rough overhead still to come: oauth2-proxy ~0.1 GB, API + portal
+~0.5 GB, plus each app env. Keep requests small in the chart defaults.
 
 **Rough monthly cost per app environment** (eastus, list prices, idle-ish
 dev workload) [verify each against the pricing page before building]:
@@ -609,8 +609,9 @@ pushed before the next starts.
   `decommission_service` (§6.7).
 * **D4. Service Bus: Basic per env by default**; Standard via tfvars when an
   app needs topics.
-* **D5. Node pool sized from measurements in Phase 2**, starting from
-  3 × `Standard_B2ms`.
+* **D5. No node pool resize** (cost). Stay on 2 × `Standard_B2s` and resize
+  only when pods fail to schedule (`kubectl get pods -A | grep Pending`,
+  `FailedScheduling` events). Revised 2026-10-30.
 * **D6. Resource changes roll out with the code:** `ci` on push, other envs
   on promote (§6.8).
 * **D7. Removals are confirmed per resource, per env** (§6.8).
