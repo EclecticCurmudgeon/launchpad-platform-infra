@@ -28,6 +28,13 @@
 #   GITOPS_REPO_URL                     — HTTPS clone URL of launchpad-gitops
 #                                         (e.g. https://github.com/<owner>/launchpad-gitops.git)
 #                                         -- not secret, just its location
+#   ALLOWED_CIDRS                       — JSON list of CIDRs allowed to reach the
+#                                         ingress, e.g. ["203.0.113.7/32"];
+#                                         scripts/allow-my-ip.sh maintains it
+#
+# Required GitHub Actions Secret (Secrets tab):
+#   CLOUDFLARE_API_TOKEN                — Cloudflare token, Zone:Read + Zone:DNS:Edit
+#                                         on grot.io (edge.tf); GitHub masks it in logs
 #
 # One-time prerequisites (docs/cluster.md#ci-driven-apply has the exact
 # commands for all of this):
@@ -86,6 +93,10 @@ on:
         description: 'Type "apply" to confirm you want to run terraform apply against Azure'
         required: true
 
+concurrency:
+  group: cluster-terraform # shared with update-allowlist.yml
+  cancel-in-progress: false
+
 jobs:
   apply-cluster:
     name: Terraform apply (cluster/)
@@ -105,6 +116,13 @@ jobs:
       ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
       ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
       ARM_USE_OIDC: true
+      # Every Terraform variable without a default, as environment variables
+      # so both stages get them (Terraform needs all declared variables even
+      # under -target) and the secret never appears on a command line.
+      TF_VAR_platform_keyvault_reader_object_id: ${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}
+      TF_VAR_gitops_repo_url: ${{ vars.GITOPS_REPO_URL }}
+      TF_VAR_allowed_cidrs: ${{ vars.ALLOWED_CIDRS }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
     steps:
       - name: Check confirmation input
@@ -145,9 +163,7 @@ jobs:
       # make a single `apply` sequence itself correctly.
       - name: Terraform apply — stage 1 (cluster + registry)
         run: |
-          terraform apply -auto-approve \
-            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}" \
-            -var "gitops_repo_url=${{ vars.GITOPS_REPO_URL }}" \
+          terraform apply -auto-approve -input=false \
             -target=azurerm_resource_group.this \
             -target=azurerm_container_registry.this \
             -target=azurerm_kubernetes_cluster.this \
@@ -184,9 +200,7 @@ jobs:
 
       - name: Terraform apply — stage 2 (namespace, Key Vault, identities, ArgoCD)
         run: |
-          terraform apply -auto-approve \
-            -var "platform_keyvault_reader_object_id=${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}" \
-            -var "gitops_repo_url=${{ vars.GITOPS_REPO_URL }}"
+          terraform apply -auto-approve -input=false
 
       - name: Print outputs
         run: |
@@ -195,6 +209,7 @@ jobs:
           echo "aks_cluster_name:    $(terraform output -raw aks_cluster_name)"
           echo "acr_login_server:    $(terraform output -raw acr_login_server)"
           echo "oidc_issuer_url:     $(terraform output -raw oidc_issuer_url)"
+          echo "ingress_ip:          $(terraform output -raw ingress_ip)"
           echo "============================================"
           echo "kube_config_raw is sensitive and intentionally not printed here."
           echo "Fetch cluster credentials with:"

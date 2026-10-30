@@ -51,8 +51,8 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
         # -- the kubelet identity itself). See AKS's own docs: "Access
         # with a user-assigned managed identity" under CSI Secrets Store.
         userAssignedIdentityID = azurerm_kubernetes_cluster.this.kubelet_identity[0].client_id
-        keyvaultName              = module.platform_keyvault.name
-        tenantId                  = data.azurerm_client_config.current.tenant_id
+        keyvaultName           = module.platform_keyvault.name
+        tenantId               = data.azurerm_client_config.current.tenant_id
         # Real bug, caught from a live FailedMount event ("yaml: unmarshal
         # errors..."): this provider's `objects` field is parsed TWICE --
         # the outer YAML's `array` must be a list of STRINGS, each of
@@ -210,6 +210,22 @@ locals {
   }
 }
 
+# ArgoCD reads "$argocd-oidc:clientSecret" (configs.cm below) from this
+# Secret; the label is what lets ArgoCD resolve it. Written by Terraform from
+# the azuread password, so the secret is never a Helm value.
+resource "kubernetes_secret" "argocd_oidc" {
+  metadata {
+    name      = "argocd-oidc"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+    labels = {
+      "app.kubernetes.io/part-of" = "argocd"
+    }
+  }
+  data = {
+    clientSecret = azuread_application_password.argocd.value
+  }
+}
+
 resource "helm_release" "argocd" {
   name       = "argocd"
   repository = "https://argoproj.github.io/argo-helm"
@@ -223,7 +239,44 @@ resource "helm_release" "argocd" {
     yamlencode({
       server = {
         service = {
-          type = "ClusterIP" # reach the UI with `kubectl port-forward` for the demo
+          type = "ClusterIP"
+        }
+        # https://argocd.<base_domain> through Traefik (edge.tf), which
+        # terminates TLS with the wildcard certificate and enforces the IP
+        # allowlist. ArgoCD itself serves plain HTTP behind it
+        # (server.insecure below).
+        ingress = {
+          enabled          = true
+          ingressClassName = "traefik"
+          hostname         = "argocd.${var.base_domain}"
+          annotations = {
+            "traefik.ingress.kubernetes.io/router.entrypoints" = "websecure"
+            "traefik.ingress.kubernetes.io/router.tls"         = "true"
+          }
+        }
+      }
+      configs = {
+        params = {
+          "server.insecure" = true
+        }
+        cm = {
+          url             = "https://argocd.${var.base_domain}"
+          "admin.enabled" = var.argocd_admin_enabled
+          # Entra ID sign-in (identity.tf). Only assigned users can sign in.
+          "oidc.config" = yamlencode({
+            name            = "Entra ID"
+            issuer          = "https://login.microsoftonline.com/${data.azurerm_client_config.current.tenant_id}/v2.0"
+            clientID        = azuread_application.argocd.client_id
+            clientSecret    = "$argocd-oidc:clientSecret"
+            requestedScopes = ["openid", "profile", "email"]
+          })
+        }
+        rbac = {
+          # Two gates: Entra only lets assigned users sign in, and even then
+          # only the operator's object id (the token's oid claim) is admin.
+          "policy.default" = "role:readonly"
+          "scopes"         = "[groups, oid]"
+          "policy.csv"     = "g, ${var.platform_keyvault_reader_object_id}, role:admin"
         }
       }
       # Mounts the SecretProviderClass above so repo-server has the
@@ -258,5 +311,5 @@ resource "helm_release" "argocd" {
     })
   ]
 
-  depends_on = [kubernetes_namespace.argocd, kubernetes_manifest.argocd_gitops_repo_spc]
+  depends_on = [kubernetes_namespace.argocd, kubernetes_manifest.argocd_gitops_repo_spc, kubernetes_secret.argocd_oidc]
 }

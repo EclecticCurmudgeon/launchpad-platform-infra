@@ -50,10 +50,60 @@ variable "platform_keyvault_reader_object_id" {
     identity's object id instead -- there is no safe default, so this is
     intentionally required rather than optional.
   EOT
-  type = string
+  type        = string
 }
 
 variable "gitops_repo_url" {
   description = "HTTPS clone URL of the launchpad-gitops repo (e.g. https://github.com/<owner>/launchpad-gitops.git) -- not secret, just the repo location. Stored in Key Vault as argocd-gitops-repo-url; see docs/secrets.md."
   type        = string
+}
+
+# --- Edge: ingress, DNS, TLS (edge.tf) ---
+
+variable "base_domain" {
+  description = "DNS name under which every platform and app hostname lives (argocd.<base_domain>, <app>-<env>.<base_domain>). A wildcard record for it is created in Cloudflare."
+  type        = string
+  default     = "launchpad.grot.io"
+}
+
+variable "cloudflare_zone_name" {
+  description = "The Cloudflare zone base_domain belongs to."
+  type        = string
+  default     = "grot.io"
+}
+
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token with Zone:Read and Zone:DNS:Edit on cloudflare_zone_name. Passed as TF_VAR_cloudflare_api_token from the CLOUDFLARE_API_TOKEN GitHub Actions secret; never put it in a tfvars file."
+  type        = string
+  sensitive   = true
+}
+
+variable "allowed_cidrs" {
+  description = "Source CIDRs allowed to reach the ingress (Traefik's load balancer). Passed as TF_VAR_allowed_cidrs from the ALLOWED_CIDRS GitHub Actions variable, e.g. [\"203.0.113.7/32\"]; scripts/allow-my-ip.sh keeps it current."
+  type        = list(string)
+
+  # An empty loadBalancerSourceRanges means "allow everyone", so an empty
+  # list must be an error, not a silent opening.
+  validation {
+    condition     = length(var.allowed_cidrs) > 0 && alltrue([for c in var.allowed_cidrs : can(cidrhost(c, 0))])
+    error_message = "allowed_cidrs must be a non-empty list of valid CIDRs (e.g. [\"203.0.113.7/32\"])."
+  }
+}
+
+variable "traefik_chart_version" {
+  description = "Version of the traefik/traefik Helm chart."
+  type        = string
+  default     = "42.1.3"
+}
+
+variable "cert_manager_chart_version" {
+  description = "Version of the jetstack/cert-manager Helm chart."
+  type        = string
+  default     = "v1.21.3"
+}
+
+variable "argocd_admin_enabled" {
+  description = "Whether ArgoCD's built-in 'admin' login stays enabled. Keep true until Entra SSO is confirmed working, then set false (fallback: kubectl port-forward + re-enable)."
+  type        = bool
+  default     = true
 }

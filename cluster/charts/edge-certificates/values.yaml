@@ -1,0 +1,7 @@
+# Set by cluster/edge.tf; defaults are only for `helm template` testing.
+baseDomain: launchpad.example.com
+tokenSecretName: cloudflare-api-token
+acmeServer: https://acme-v02.api.letsencrypt.org/directory
+certificate:
+  namespace: traefik
+  secretName: wildcard-tls

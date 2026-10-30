@@ -26,6 +26,11 @@ terraform {
       source  = "hashicorp/time"
       version = "~> 0.12"
     }
+    # DNS for *.launchpad.grot.io (edge.tf). grot.io lives on Cloudflare.
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 5.28"
+    }
   }
 
   # Remote state. Local state (the old default) only works when the same
@@ -66,4 +71,11 @@ provider "helm" {
     client_key             = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.client_key)
     cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config.0.cluster_ca_certificate)
   }
+}
+
+# Token comes from the CLOUDFLARE_API_TOKEN GitHub Actions secret via
+# TF_VAR_cloudflare_api_token (apply-cluster.yml). Needs Zone:Read and
+# Zone:DNS:Edit on grot.io only. Also handed to cert-manager (edge.tf).
+provider "cloudflare" {
+  api_token = var.cloudflare_api_token
 }

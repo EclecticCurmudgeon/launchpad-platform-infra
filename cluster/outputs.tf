@@ -38,3 +38,8 @@ output "orchestrator_client_id" {
   description = "Needed once to run `az ad app permission admin-consent --id <this>` after the first apply — see docs/secrets.md."
   value       = azuread_application.orchestrator.client_id
 }
+
+output "ingress_ip" {
+  description = "Traefik's static public IP; *.launchpad.grot.io points here."
+  value       = azurerm_public_ip.ingress.ip_address
+}

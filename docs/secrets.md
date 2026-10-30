@@ -52,6 +52,8 @@ Three identities touch it:
 | ArgoCD's `launchpad-gitops` git credential (`launchpad-gitops-repo` Secret, `argocd.argoproj.io/secret-type: repository`) | Secrets Store CSI Driver, syncing three Key Vault secrets (`argocd-gitops-repo-url`/`-username`/`-password`) via `secretObjects` in `argocd.tf` | Platform Key Vault → materialized into the `argocd` namespace | `argocd-repo-server` |
 | ACR pull access | `azurerm_role_assignment.aks_acr_pull` (main.tf) + anonymous pull for the Helm chart registry | N/A — no credential exists at all | kubelet / ArgoCD |
 | `agent-caller-client-id` / `-client-secret` | `identity.tf` (`azuread_application_password` on the existing, hand-made `launchpad-agent-caller` app, looked up by name) | Platform Key Vault | `scripts/get-caller-token.sh` → bearer token for an MCP client |
+| `argocd-oidc-client-secret` | `identity.tf` (`azuread_application.argocd` + rotating password) | Platform Key Vault (inventory) and the `argocd-oidc` Secret in `argocd` | ArgoCD Entra sign-in (`oidc.config` → `$argocd-oidc:clientSecret`) |
+| `cloudflare-api-token` | **you, once**, in the Cloudflare dashboard → GitHub secret `CLOUDFLARE_API_TOKEN` | Platform Key Vault (inventory, written by `edge.tf`) and the `cloudflare-api-token` Secret in `cert-manager` | Terraform's Cloudflare provider (DNS record); cert-manager (DNS-01) |
 
 No human ever generates or copies the orchestrator's client secret — Terraform
 creates the app registration and the secret together and writes the secret

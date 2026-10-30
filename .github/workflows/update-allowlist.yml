@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# update-allowlist.yml
+#
+# Re-applies only the Traefik release so its load balancer's allowed source
+# ranges match the ALLOWED_CIDRS variable. Run after your IP changes:
+# scripts/allow-my-ip.sh sets the variable and dispatches this workflow.
+#
+# Deliberately narrow: -target=helm_release.traefik, so it can't touch the
+# cluster, identities or anything else. Uses the same identity, backend and
+# variables as apply-cluster.yml (see its header for the one-time setup).
+# ---------------------------------------------------------------------------
+
+name: Update Ingress Allowlist
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: cluster-terraform # never overlap with apply-cluster.yml's state
+  cancel-in-progress: false
+
+jobs:
+  update-allowlist:
+    name: Terraform apply (Traefik allowlist only)
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    defaults:
+      run:
+        working-directory: cluster
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_USE_OIDC: true
+      TF_VAR_platform_keyvault_reader_object_id: ${{ vars.PLATFORM_KEYVAULT_READER_OBJECT_ID }}
+      TF_VAR_gitops_repo_url: ${{ vars.GITOPS_REPO_URL }}
+      TF_VAR_allowed_cidrs: ${{ vars.ALLOWED_CIDRS }}
+      TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform init (remote state)
+        run: |
+          terraform init \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TF_BACKEND_CONTAINER }}" \
+            -backend-config="key=cluster.tfstate" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Show the allowlist being applied
+        run: echo "ALLOWED_CIDRS = ${{ vars.ALLOWED_CIDRS }}"
+
+      - name: Terraform apply (Traefik only)
+        run: terraform apply -auto-approve -input=false -target=helm_release.traefik

@@ -194,3 +194,66 @@ resource "azurerm_key_vault_secret" "agent_caller_client_secret" {
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
+
+# ---------------------------------------------------------------------------
+# ArgoCD Entra sign-in (argocd.<base_domain>)
+#
+# Sign-in is restricted at the Entra level: app_role_assignment_required means
+# only assigned users can get a token for ArgoCD at all, and only the operator
+# (platform_keyvault_reader_object_id: you) is assigned. ArgoCD then gives
+# every signed-in user admin (argocd.tf), which is safe because of that gate.
+# Adding a person later = one more azuread_app_role_assignment.
+# ---------------------------------------------------------------------------
+
+resource "azuread_application" "argocd" {
+  display_name = "${var.prefix}-argocd"
+
+  web {
+    redirect_uris = ["https://argocd.${var.base_domain}/auth/callback"]
+  }
+
+  required_resource_access {
+    resource_app_id = data.azuread_service_principal.msgraph.client_id
+
+    # Delegated sign-in permissions only; users consent to these themselves.
+    dynamic "resource_access" {
+      for_each = ["openid", "profile", "email", "User.Read"]
+      content {
+        id   = data.azuread_service_principal.msgraph.oauth2_permission_scope_ids[resource_access.value]
+        type = "Scope"
+      }
+    }
+  }
+}
+
+resource "azuread_service_principal" "argocd" {
+  client_id                    = azuread_application.argocd.client_id
+  app_role_assignment_required = true
+}
+
+resource "azuread_app_role_assignment" "argocd_operator" {
+  app_role_id         = "00000000-0000-0000-0000-000000000000" # default access
+  principal_object_id = var.platform_keyvault_reader_object_id
+  resource_object_id  = azuread_service_principal.argocd.object_id
+}
+
+resource "time_rotating" "argocd_oidc_secret" {
+  rotation_days = 180
+}
+
+resource "azuread_application_password" "argocd" {
+  application_id = azuread_application.argocd.id
+  display_name   = "terraform-managed"
+
+  rotate_when_changed = {
+    rotation = time_rotating.argocd_oidc_secret.id
+  }
+}
+
+resource "azurerm_key_vault_secret" "argocd_oidc_client_secret" {
+  name         = "argocd-oidc-client-secret"
+  value        = azuread_application_password.argocd.value
+  key_vault_id = module.platform_keyvault.id
+
+  depends_on = [time_sleep.wait_for_ci_kv_rbac]
+}

@@ -1,0 +1,5 @@
+apiVersion: v2
+name: edge-certificates
+description: Let's Encrypt ClusterIssuer (Cloudflare DNS-01) and the platform's wildcard certificate. Installed by cluster/edge.tf after cert-manager.
+type: application
+version: 0.1.0
