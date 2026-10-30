@@ -280,6 +280,7 @@ Inside `launchpad-platform-infra/docs/`:
 | `architecture/06-build-status-and-handoff.md` | Chronological build status & known issues (kept updated) |
 | `architecture/07-requester-workflow-mcp-to-cloud.md` | **MCP → API → tool calls → workflow in depth, with diagrams** |
 | `architecture/08-claude-code-handoff.md` | This file |
+| `architecture/09-platform-v2-design.md` | **Accepted v2 design (2026-10-29):** hosted platform, Traefik + Cloudflare ingress, multi-environment apps, update-an-app, SQL/Service Bus/Redis, portal + chat; phased build plan |
 | `poc-demo-guide.md` | **Run the demo from scratch, from anywhere** |
 | `runbook.md` | Older terse order of operations (superseded by the demo guide where they differ) |
 | `cluster.md`, `modules.md`, `chart.md`, `secrets.md` | Component references |
@@ -492,6 +493,14 @@ Interpretation: `authentication required` / `repository not found` → H2.
 13. Replace per-repo federated credentials (20-credential cap) — see `07-…md` §13.
 14. Descriptor schema for named secrets; more resource types; region input.
 15. Environment protection / approval gate on `apply-cluster.yml`.
+
+**P1 (added 2026-10-29) — app lifecycle**
+
+16. **Update an app:** add or remove supported resources on an existing app
+    (e.g. add SQL later) without re-scaffolding. Designed in
+    [`09-platform-v2-design.md`](./09-platform-v2-design.md) §6.8
+    (descriptor travels with the code; expand → deploy → contract; explicit
+    removal confirmation).
 
 ---
 

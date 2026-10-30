@@ -11,6 +11,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 2. `launchpad-platform-infra/docs/architecture/07-requester-workflow-mcp-to-cloud.md` — MCP → API → tool calls → workflow.
 3. `launchpad-platform-infra/docs/poc-demo-guide.md` — how to run the demo from scratch.
 4. `launchpad-platform-infra/docs/architecture/06-build-status-and-handoff.md` — chronological status, kept current.
+5. `launchpad-platform-infra/docs/architecture/09-platform-v2-design.md` — **the accepted v2 design and build plan (next work starts at its Phase 1).**
 
 ## The repos
 
