@@ -44,10 +44,16 @@ because an empty `loadBalancerSourceRanges` would mean "allow everyone".
   can sign in at all. To add someone: another `azuread_app_role_assignment`.
 * ArgoCD RBAC: default `role:readonly`; the operator's object id (the token's
   `oid` claim) is `role:admin`.
-* The built-in `admin` login stays enabled (`argocd_admin_enabled = true`)
-  until Entra sign-in is confirmed; then set it to `false`. Fallback if SSO
-  ever breaks: `kubectl port-forward svc/argocd-server -n argocd 8080:80` and
-  re-enable admin.
+* The built-in `admin` login is **disabled** (`argocd_admin_enabled = false`)
+  since Entra sign-in was confirmed on 2026-10-30. Break-glass if SSO ever
+  breaks: set it to `true`, run *Apply Cluster Infrastructure*, then
+  `kubectl port-forward svc/argocd-server -n argocd 8080:80`.
+
+Verified 2026-10-30: wildcard certificate issued by Let's Encrypt (valid to
+2027-01-27, auto-renewed); `http://` → `301` to `https://`; the AKS NSG has a
+single Allow rule for the allowlisted /32 on 80/443 (Azure's default
+`DenyAllInBound` drops everything else); Entra sign-in to ArgoCD works with
+admin rights.
 
 ## Gotchas
 

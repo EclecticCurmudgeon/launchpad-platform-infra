@@ -103,7 +103,7 @@ variable "cert_manager_chart_version" {
 }
 
 variable "argocd_admin_enabled" {
-  description = "Whether ArgoCD's built-in 'admin' login stays enabled. Keep true until Entra SSO is confirmed working, then set false (fallback: kubectl port-forward + re-enable)."
+  description = "Whether ArgoCD's built-in 'admin' login is enabled. False since Entra sign-in was confirmed (2026-10-30). Break-glass if SSO ever fails: set true, apply, then `kubectl port-forward svc/argocd-server -n argocd 8080:80`."
   type        = bool
-  default     = true
+  default     = false
 }

@@ -45,6 +45,11 @@ Since the notes below were written:
   consent. Details: `08-claude-code-handoff.md` §9 "Re-scaffold
   verification".
 * The seed script still needs to be run with real values.
+* **v2 Phase 1 (Edge) done, 2026-10-30:** `https://argocd.launchpad.grot.io`
+  (Traefik on static IP `launchpad-ingress-pip`, Cloudflare wildcard DNS,
+  Let's Encrypt wildcard cert via DNS-01, NSG allowlist from `ALLOWED_CIDRS`,
+  Entra-only ArgoCD sign-in). See `docs/edge.md`; next is Phase 2 of
+  `09-platform-v2-design.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved
