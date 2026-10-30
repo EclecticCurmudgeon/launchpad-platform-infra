@@ -66,8 +66,9 @@ Since the notes below were written:
   `orders-service`: `ci` created by scaffold and redeployed on every push,
   `qa` created by `create_environment` (isolated RG/identity/storage/vault,
   same image), `promote ci → qa` verified; all long operations are async
-  jobs (`get_job`). The three v1 apps were decommissioned. Details and the
-  two open items: `10-phase3-plan.md`.
+  jobs (`get_job`). The three v1 apps were decommissioned. **Phase 3 done
+  and released as platform v0.3.0** (apps pinned to it; a fresh scaffold
+  works unaided). Next: Phase 4 (resource modules). Details: `10-phase3-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved

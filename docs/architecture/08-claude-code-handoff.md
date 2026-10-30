@@ -554,6 +554,8 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 42 | GitHub Actions | REST `workflow_dispatch` delivers every input as a string; a caller passing `'8080'` into a reusable workflow's `type: number` input fails before any job runs ("evaluate reusable workflow inputs … Unexpected value '8080'"); the reason is shown only on the run's web page | Reusable-workflow inputs that may come from the API are `type: string`, validated inside the workflow |
 | 43 | GitHub Actions | A called workflow can't use more permissions than its caller grants; callers have no `id-token` by default | Callers set `permissions: id-token: write` on the job that `uses:` the workflow |
 | 44 | actionlint | No support (through 1.7.12) for the `job.workflow_sha` context, and `github.job_workflow_sha` doesn't exist | Pass the platform ref as an explicit input (`platform_ref`) |
+| 45 | Entra | A new federated credential can be accepted by one sign-in and rejected (`AADSTS700213`) by the next ~80 s after creation; a fixed wait isn't enough | `wf-create/destroy-environment` retry Terraform only on AADSTS700213 (30/60/90/120 s); the API still waits 60 s first |
+| 46 | GitHub Actions | During an Actions incident, runs sit "queued" for 10+ minutes | Check githubstatus.com before debugging; nothing to fix locally |
 
 ---
 

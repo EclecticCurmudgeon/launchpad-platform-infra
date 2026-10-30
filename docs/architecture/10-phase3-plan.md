@@ -1,6 +1,6 @@
 # 10 — Phase 3 plan: multi-environment core
 
-**Status:** accepted 2026-10-30 (J1, J2 below); building. Implements §6 and §7 of
+**Status:** ✅ done 2026-10-30, released as platform **v0.3.0**. Implements §6 and §7 of
 [`09-platform-v2-design.md`](./09-platform-v2-design.md).
 
 ## Executive summary
@@ -113,9 +113,17 @@ promote; workflows in `launchpad-platform-infra` (D2); long-lived named envs;
   `port` is a string end to end (ledger 42); the .NET template commit had not
   been pushed; the scaffold job itself therefore failed once, and its last
   step was re-run by hand (a fresh scaffold end to end is not yet re-tested).
-* **Still open in Phase 3:** a fresh scaffold of a second app end to end
-  (proves the fixed job without manual help), and pinning the callers to a
-  release tag (D2).
+* **Fresh scaffold, unaided (2026-10-30):** a throwaway `probe-app` went from
+  `scaffold_service` to a healthy `ci` (HTTP 200) in ~3.5 minutes with no
+  manual step. Its `create-environment` hit `AADSTS700213` once (a new
+  federated credential still unknown to some Entra replicas ~80 s after
+  creation, even though `azure/login` had just succeeded with it); the new
+  sign-in retry recovered after 30 s. `decommission_service` then destroyed
+  its `ci` environment and repos as a job.
+* **Released as v0.3.0:** tag on `4876527`; both templates and
+  `orders-service`'s repos pinned (workflows, `platform_ref`, modules) via
+  `scripts/bump-platform-ref.sh`; a pinned `promote` ran
+  `wf-promote.yml@v0.3.0`. Release process: `docs/processes/release-platform.md`.
 
 ## Risks
 
