@@ -53,6 +53,7 @@ Three identities touch it:
 | ACR pull access | `azurerm_role_assignment.aks_acr_pull` (main.tf) + anonymous pull for the Helm chart registry | N/A — no credential exists at all | kubelet / ArgoCD |
 | `agent-caller-client-id` / `-client-secret` | `identity.tf` (`azuread_application_password` on the existing, hand-made `launchpad-agent-caller` app, looked up by name) | Platform Key Vault | `scripts/get-caller-token.sh` → bearer token for an MCP client |
 | `argocd-oidc-client-secret` | `identity.tf` (`azuread_application.argocd` + rotating password) | Platform Key Vault (inventory) and the `argocd-oidc` Secret in `argocd` | ArgoCD Entra sign-in (`oidc.config` → `$argocd-oidc:clientSecret`) |
+| `gitops-writer-app-id` / `-private-key` | **you, once**: GitHub App `launchpad-gitops-writer` (Contents: Read & write on `launchpad-gitops` only) | Platform Key Vault (seed), and `GITOPS_WRITER_*` variable/secret on repos whose CI deploys | `launchpad-platform-api`'s `build-deploy.yml` (commits image tags); Phase 3 CD |
 | `cloudflare-api-token` | **you, once**, in the Cloudflare dashboard → GitHub secret `CLOUDFLARE_API_TOKEN` | Platform Key Vault (inventory, written by `edge.tf`) and the `cloudflare-api-token` Secret in `cert-manager` | Terraform's Cloudflare provider (DNS record); cert-manager (DNS-01) |
 
 No human ever generates or copies the orchestrator's client secret — Terraform
@@ -159,6 +160,19 @@ be typed in **once**, into the vault, rather than copy-pasted into a
    ```
    See that script's own comments for exactly which values it asks for
    and where each one comes from.
+
+## Seeding: two equivalent paths
+
+Both write the same secret names; pick either per value.
+
+* **Workflow:** set `SEED_<NAME>` as a GitHub Actions secret on
+  `launchpad-platform-infra` (e.g. `gh secret set SEED_GITOPS_WRITER_PRIVATE_KEY -R … < key.pem`),
+  then run **Seed Platform Secrets** (`seed-platform-secrets.yml`). Unset
+  `SEED_*` secrets are skipped. Values go to `az` over stdin and GitHub masks
+  them, so nothing appears in the log.
+* **Script:** `scripts/seed-platform-secrets.sh <vault>` prompts with hidden
+  input (or a file path for PEM keys). Needs Key Vault Secrets Officer on the
+  vault, which the operator doesn't hold by default; grant it temporarily.
 
 ## Gotchas found in practice (2026-10-29)
 

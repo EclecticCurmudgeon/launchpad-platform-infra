@@ -107,3 +107,24 @@ variable "argocd_admin_enabled" {
   type        = bool
   default     = false
 }
+
+# --- platform-api in AKS (platform-api.tf) ---
+# Where generated <app>-infra repos keep their Terraform state. Not managed by
+# this Terraform (a one-time prerequisite, docs/runbook.md); passed from the
+# APP_TF_STATE_* GitHub Actions variables.
+
+variable "app_tf_state_resource_group" {
+  description = "Resource group of the storage account holding generated apps' Terraform state."
+  type        = string
+}
+
+variable "app_tf_state_storage_account" {
+  description = "Storage account holding generated apps' Terraform state."
+  type        = string
+}
+
+variable "app_tf_state_container" {
+  description = "Blob container for generated apps' Terraform state."
+  type        = string
+  default     = "tfstate"
+}

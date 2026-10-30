@@ -38,6 +38,9 @@ jobs:
       TF_VAR_gitops_repo_url: ${{ vars.GITOPS_REPO_URL }}
       TF_VAR_allowed_cidrs: ${{ vars.ALLOWED_CIDRS }}
       TF_VAR_cloudflare_api_token: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      TF_VAR_app_tf_state_resource_group: ${{ vars.APP_TF_STATE_RG }}
+      TF_VAR_app_tf_state_storage_account: ${{ vars.APP_TF_STATE_SA }}
+      TF_VAR_app_tf_state_container: ${{ vars.APP_TF_STATE_CONTAINER }}
 
     steps:
       - name: Checkout repository

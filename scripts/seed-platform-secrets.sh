@@ -62,6 +62,17 @@ set_secret "module-reader-app-id" \
 set_secret_from_file "module-reader-private-key" \
   "Path to the app's private key .pem (MODULE_READER_PRIVATE_KEY)"
 
+# The launchpad-gitops-writer GitHub App (Contents: Read & write on
+# launchpad-gitops only): builds commit new image tags to gitops with it.
+set_secret "gitops-writer-app-id" \
+  "GITOPS_WRITER_APP_ID (the app's numeric App ID)"
+set_secret_from_file "gitops-writer-private-key" \
+  "Path to the gitops-writer app's private key .pem"
+
+# Claude API key for the portal's chat panel (Phase 6).
+set_secret "anthropic-api-key" \
+  "ANTHROPIC_API_KEY (from console.anthropic.com; blank to skip)"
+
 # The token launchpad-platform-api itself uses against the GitHub API to
 # create/manage the source, infra, and gitops repos it scaffolds.
 set_secret "github-token" \

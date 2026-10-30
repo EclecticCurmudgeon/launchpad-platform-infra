@@ -1,0 +1,142 @@
+# ---------------------------------------------------------------------------
+# launchpad-platform-api, hosted in AKS (Phase 2, docs/architecture/09-platform-v2-design.md §7)
+#
+# Ownership split:
+#   * Terraform (this file): namespace, ServiceAccount + its workload identity,
+#     the ConfigMap of non-secret settings, and the ArgoCD Application.
+#     Everything here is either an identity or a value Terraform already knows.
+#   * launchpad-gitops/platform/platform-api/: the Deployment, Service and
+#     Ingress, with the image tag the platform-api repo's build-deploy.yml
+#     commits on every push to main.
+#
+# Identity: the pod runs as the Terraform-managed launchpad-orchestrator app
+# (identity.tf) through a federated credential, so in AKS there is no
+# client secret at all: Graph and Key Vault both get tokens via workload
+# identity. Secrets (GitHub token, module-reader key) come from Key Vault.
+# ---------------------------------------------------------------------------
+
+locals {
+  platform_namespace      = "launchpad-platform"
+  platform_api_sa         = "platform-api"
+  platform_api_host       = "api.${var.base_domain}"
+  platform_api_repo       = "launchpad-platform-api"
+  github_owner            = "EclecticCurmudgeon"
+  github_owner_id         = 32931010   # numeric ids: this account presents ID-based OIDC subjects
+  platform_api_repo_id    = 1368493652 # (docs/cluster.md "Gotcha: GitHub may present an ID-based subject")
+  platform_api_image_repo = "launchpad-platform-api"
+}
+
+resource "kubernetes_namespace" "platform" {
+  metadata {
+    name = local.platform_namespace
+  }
+
+  depends_on = [azurerm_kubernetes_cluster.this]
+}
+
+resource "kubernetes_service_account" "platform_api" {
+  metadata {
+    name      = local.platform_api_sa
+    namespace = kubernetes_namespace.platform.metadata[0].name
+    annotations = {
+      "azure.workload.identity/client-id" = azuread_application.orchestrator.client_id
+    }
+  }
+}
+
+# Lets that ServiceAccount's tokens be exchanged for the orchestrator app's
+# Entra tokens (workload identity).
+resource "azuread_application_federated_identity_credential" "orchestrator_platform_api" {
+  application_id = azuread_application.orchestrator.id
+  display_name   = "aks-${local.platform_namespace}-${local.platform_api_sa}"
+  audiences      = ["api://AzureADTokenExchange"]
+  issuer         = azurerm_kubernetes_cluster.this.oidc_issuer_url
+  subject        = "system:serviceaccount:${local.platform_namespace}:${local.platform_api_sa}"
+}
+
+# The orchestrator reads its runtime secrets (github-token,
+# module-reader-*) from the platform vault.
+resource "azurerm_role_assignment" "orchestrator_platform_kv_reader" {
+  scope                = module.platform_keyvault.id
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = azuread_service_principal.orchestrator.object_id
+}
+
+# Every non-secret setting platform-api needs, from values Terraform already
+# has. Secret settings (GITHUB_TOKEN, MODULE_READER_*) are deliberately absent:
+# platform-api reads them from Key Vault at startup (AZURE_KEY_VAULT_URI).
+resource "kubernetes_config_map" "platform_api" {
+  metadata {
+    name      = "platform-api-config"
+    namespace = kubernetes_namespace.platform.metadata[0].name
+  }
+
+  data = {
+    PORT                         = "3000"
+    AZURE_KEY_VAULT_URI          = module.platform_keyvault.uri
+    GITHUB_OWNER                 = local.github_owner
+    SOURCE_TEMPLATE_REPO         = "launchpad-dotnet-app-template"
+    INFRA_TEMPLATE_REPO          = "launchpad-app-infra-template"
+    GITOPS_REPO                  = "launchpad-gitops"
+    ACR_NAME                     = azurerm_container_registry.this.name
+    ACR_LOGIN_SERVER             = azurerm_container_registry.this.login_server
+    AZURE_TENANT_ID              = data.azurerm_client_config.current.tenant_id
+    AZURE_SUBSCRIPTION_ID        = data.azurerm_client_config.current.subscription_id
+    AKS_OIDC_ISSUER_URL          = azurerm_kubernetes_cluster.this.oidc_issuer_url
+    CHART_VERSION                = var.app_chart_version
+    APP_AZURE_CLIENT_ID          = data.azuread_application.app_workflows.client_id
+    APP_WORKFLOWS_OBJECT_ID      = data.azuread_application.app_workflows.object_id
+    ORCHESTRATOR_AZURE_CLIENT_ID = azuread_application.orchestrator.client_id
+    TF_STATE_RG                  = var.app_tf_state_resource_group
+    TF_STATE_SA                  = var.app_tf_state_storage_account
+    TF_STATE_CONTAINER           = var.app_tf_state_container
+    PLATFORM_API_AUDIENCE        = "api://${data.azurerm_client_config.current.tenant_id}/launchpad-platform-api"
+    PLATFORM_API_ALLOWED_CLIENTS = data.azuread_application.agent_caller.client_id
+  }
+}
+
+# The platform-api repo's build-deploy.yml logs in to Azure as
+# launchpad-app-workflows (which already has AcrPush) to build the image.
+resource "azuread_application_federated_identity_credential" "app_workflows_platform_api_repo" {
+  application_id = data.azuread_application.app_workflows.id
+  display_name   = "gh-${local.github_owner}-${local.platform_api_repo}"
+  audiences      = ["api://AzureADTokenExchange"]
+  issuer         = "https://token.actions.githubusercontent.com"
+  subject        = "repo:${local.github_owner}@${local.github_owner_id}/${local.platform_api_repo}@${local.platform_api_repo_id}:ref:refs/heads/main"
+}
+
+# The ArgoCD Application that deploys launchpad-gitops/platform/platform-api/.
+# Shipped like the ApplicationSet (argocd.tf): as an extraObjects entry on
+# the ArgoCD Helm release, so its CRD exists before it's applied.
+locals {
+  platform_api_application = {
+    apiVersion = "argoproj.io/v1alpha1"
+    kind       = "Application"
+    metadata = {
+      name      = "platform-api"
+      namespace = "argocd"
+      labels    = { "app.kubernetes.io/managed-by" = "Helm" }
+      # Prune the app's resources if this Application is ever removed.
+      finalizers = ["resources-finalizer.argocd.argoproj.io"]
+    }
+    spec = {
+      project = "default"
+      source = {
+        repoURL        = var.gitops_repo_url
+        targetRevision = "main"
+        path           = "platform/platform-api"
+      }
+      destination = {
+        server    = "https://kubernetes.default.svc"
+        namespace = local.platform_namespace
+      }
+      syncPolicy = {
+        automated = { prune = true, selfHeal = true }
+      }
+    }
+  }
+}
+
+output "platform_api_url" {
+  value = "https://${local.platform_api_host}"
+}

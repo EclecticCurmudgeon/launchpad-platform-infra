@@ -1,0 +1,35 @@
+# ---------------------------------------------------------------------------
+# lint-workflows.yml
+#
+# On every push or PR touching workflows or scripts: the log-hygiene rules in
+# scripts/check-log-hygiene.sh (no set -x, no printed secrets, masked
+# Key Vault reads) and actionlint (syntax, expressions, shellcheck of run:
+# blocks). Design: docs/architecture/09-platform-v2-design.md §5.4.
+# ---------------------------------------------------------------------------
+
+name: Lint Workflows
+
+on:
+  push:
+    paths: [".github/workflows/**", "scripts/**"]
+  pull_request:
+    paths: [".github/workflows/**", "scripts/**"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log-hygiene rules
+        run: ./scripts/check-log-hygiene.sh
+
+      # Pinned container image rather than a download script.
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.7
+        with:
+          args: -color

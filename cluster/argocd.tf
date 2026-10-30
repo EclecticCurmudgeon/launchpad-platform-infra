@@ -307,7 +307,7 @@ resource "helm_release" "argocd" {
           }
         ]
       }
-      extraObjects = [local.launchpad_apps_applicationset]
+      extraObjects = [local.launchpad_apps_applicationset, local.platform_api_application]
     })
   ]
 
