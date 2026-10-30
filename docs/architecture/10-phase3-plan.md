@@ -81,9 +81,29 @@ promote; workflows in `launchpad-platform-infra` (D2); long-lived named envs;
 
 ## Progress
 
-* **3.1 chart 0.2.0** written: Ingress per env, optional NetworkPolicy,
+* **3.1 chart 0.2.0** published (automated): Ingress per env, optional NetworkPolicy,
   `defaultResources` (found: the old per-component defaults never applied
   because the renderer replaces the whole list); **Publish Chart** workflow.
+* **3.2** `tools/render-values` CLI (4 tests; output verified through chart 0.2.0).
+* **3.3** reusable `wf-create-environment`, `wf-destroy-environment`,
+  `wf-promote`, `wf-build-and-deploy`; repo Actions access set to `user`
+  via the API (automated in bootstrap, so no prerequisite needed).
+  Callers must grant `id-token: write` (a called workflow can't exceed its
+  caller's permissions).
+* **3.4** infra template v2: `env`; names `<app>-<env>-*`; Key Vault and
+  storage names verified against Azure rules for edge cases; callers for
+  create/destroy/promote; `environments/*.tfvars` un-ignored.
+* **3.5** source template: `build-push.yml` calls `wf-build-and-deploy`.
+* **3.6** ApplicationSet `manifests/*/*` → `<app>-<env>`; chart 0.2.0 default.
+* **3.7** platform-api v2: in-memory jobs; scaffold → repos + `create-environment ci`;
+  `create_environment`, `promote`, `destroy_environment`, `get_job`; per-env
+  status; decommission destroys each env; renderer removed (10 tests).
+* **3.8** bootstrap sets platform-api repo variables (P8 mostly automated).
+* **3.10** process pages: create/promote/destroy environment, continuous
+  deployment, jobs; scaffold/decommission/prerequisites updated.
+* Callers reference the reusable workflows at `@main` while Phase 3 is
+  built; pin to a tag (D2) at the end of Phase 3.
+* **Remaining: 3.9** (push, apply, scaffold the sample, prove CD + qa + promote).
 
 ## Risks
 

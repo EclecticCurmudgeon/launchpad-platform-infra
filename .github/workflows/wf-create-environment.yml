@@ -1,0 +1,201 @@
+# ---------------------------------------------------------------------------
+# wf-create-environment.yml (reusable; called from each <app>-infra repo)
+#
+# Creates or updates one environment of an app: its Azure resources (own
+# resource group, identity, storage/vault; Terraform state <app>/<env>.tfstate),
+# then its deployment (manifests/<app>/<env>/ in launchpad-gitops, which
+# ArgoCD deploys at https://<app>-<env>.<base_domain>). Idempotent: running it
+# again reconciles. Process page: docs/processes/create-environment.md.
+#
+# Runs as the CALLING repo (<app>-infra): its OIDC identity
+# (launchpad-app-workflows), its variables and, via `secrets: inherit`, its
+# MODULE_READER_PRIVATE_KEY and GITOPS_WRITER_PRIVATE_KEY.
+# ---------------------------------------------------------------------------
+
+name: wf-create-environment
+
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+      env: { type: string, required: true }
+      resources: { type: string, required: false, default: "", description: "comma-separated subset of storage,keyvault" }
+      port: { type: number, required: false, default: 8080 }
+      image_tag: { type: string, required: false, default: "", description: "exact image tag (the <app>-src commit SHA)" }
+      image_from: { type: string, required: false, default: "", description: "copy the image tag from this existing env instead" }
+      location: { type: string, required: false, default: "eastus" }
+    outputs:
+      url:
+        description: "The environment's URL"
+        value: ${{ jobs.create.outputs.url }}
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  BASE_DOMAIN: launchpad.grot.io
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: env-${{ inputs.app }}-${{ inputs.env }}
+      cancel-in-progress: false
+    outputs:
+      url: ${{ steps.commit.outputs.url }}
+    env:
+      APP: ${{ inputs.app }}
+      ENV_NAME: ${{ inputs.env }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: true
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ "$ENV_NAME" =~ ^[a-z][a-z0-9]{1,7}$ ]] || { echo "::error::env must match ^[a-z][a-z0-9]{1,7}$ (got '$ENV_NAME')"; exit 1; }
+          [[ "$APP" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "::error::invalid app name '$APP'"; exit 1; }
+          if [ -n "${{ inputs.image_tag }}" ] && [ -n "${{ inputs.image_from }}" ]; then
+            echo "::error::give image_tag or image_from, not both"; exit 1
+          fi
+          if [ -z "${{ inputs.image_tag }}" ] && [ -z "${{ inputs.image_from }}" ]; then
+            echo "::error::give image_tag (e.g. the <app>-src commit) or image_from (an existing env)"; exit 1
+          fi
+
+      - name: Mint module-read token
+        id: module-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.MODULE_READER_APP_ID }}
+          private-key: ${{ secrets.MODULE_READER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-platform-infra
+
+      - name: Mint gitops write token
+        id: gitops-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-gitops
+
+      - name: Checkout this app's infra repo
+        uses: actions/checkout@v4
+        with:
+          path: infra
+
+      # The renderer, at exactly the commit of this reusable workflow, so the
+      # workflow and the tool it runs can never drift apart.
+      - name: Checkout platform tools
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-platform-infra
+          ref: ${{ github.job_workflow_sha }}
+          token: ${{ steps.module-token.outputs.token }}
+          path: platform
+          sparse-checkout: tools
+
+      - name: Checkout launchpad-gitops
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-gitops
+          token: ${{ steps.gitops-token.outputs.token }}
+          path: gitops
+
+      - name: Resolve image tag
+        id: image
+        run: |
+          set -euo pipefail
+          tag="${{ inputs.image_tag }}"
+          if [ -n "${{ inputs.image_from }}" ]; then
+            src="gitops/manifests/$APP/${{ inputs.image_from }}/values.yaml"
+            [ -f "$src" ] || { echo "::error::environment '${{ inputs.image_from }}' doesn't exist ($src)"; exit 1; }
+            tag="$(yq '.components[0].image.tag' "$src")"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Image tag: $tag"
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # A new app's first image may still be building when ci is created.
+      - name: Wait for the image in ACR
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 60); do
+            if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$APP-src" -o tsv 2>/dev/null | grep -qx "${{ steps.image.outputs.tag }}"; then
+              echo "Found $APP-src:${{ steps.image.outputs.tag }}"; exit 0
+            fi
+            echo "waiting for $APP-src:${{ steps.image.outputs.tag }} ($i/60)"; sleep 15
+          done
+          echo "::error::image $APP-src:${{ steps.image.outputs.tag }} never appeared in ACR"; exit 1
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Configure git for private module access
+        run: git config --global url."https://x-access-token:${{ steps.module-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
+
+      - name: Terraform apply (this environment only)
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          resources_json="$(jq -cn --arg r "${{ inputs.resources }}" '$r | split(",") | map(select(length > 0))')"
+          var_file=""
+          [ -f "environments/$ENV_NAME.tfvars" ] && var_file="-var-file=environments/$ENV_NAME.tfvars"
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
+            -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$APP/$ENV_NAME.tfstate"
+          terraform apply -auto-approve -input=false $var_file \
+            -var "app_name=$APP" \
+            -var "env=$ENV_NAME" \
+            -var "location=${{ inputs.location }}" \
+            -var "enabled_resources=$resources_json" \
+            -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}"
+          terraform output -json > "$RUNNER_TEMP/tf-outputs.json"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Render deployment values
+        run: |
+          set -euo pipefail
+          (cd platform/tools/render-values && npm ci --no-audit --no-fund)
+          jq -n --arg app "$APP" --arg r "${{ inputs.resources }}" --argjson port ${{ inputs.port }} \
+            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: $port}' > "$RUNNER_TEMP/descriptor.json"
+          node platform/tools/render-values/cli.mjs \
+            --app "$APP" --env "$ENV_NAME" \
+            --descriptor "$RUNNER_TEMP/descriptor.json" \
+            --tf-outputs "$RUNNER_TEMP/tf-outputs.json" \
+            --acr-login-server "${{ vars.ACR_NAME }}.azurecr.io" \
+            --image-tag "${{ steps.image.outputs.tag }}" \
+            --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
+            --base-domain "$BASE_DOMAIN" \
+            --out-dir "gitops/manifests/$APP/$ENV_NAME"
+
+      - name: Commit to launchpad-gitops
+        id: commit
+        working-directory: gitops
+        run: |
+          set -euo pipefail
+          git config user.name "launchpad-gitops-writer[bot]"
+          git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+          git add "manifests/$APP/$ENV_NAME"
+          if git diff --cached --quiet; then
+            echo "No change for $APP-$ENV_NAME."
+          else
+            git commit -m "$APP-$ENV_NAME: create/update environment (image ${{ steps.image.outputs.tag }})"
+            for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+          fi
+          echo "url=https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_OUTPUT"
+          echo "### $APP-$ENV_NAME: https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_STEP_SUMMARY"

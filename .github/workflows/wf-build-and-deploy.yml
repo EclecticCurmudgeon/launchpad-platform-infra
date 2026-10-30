@@ -1,0 +1,75 @@
+# ---------------------------------------------------------------------------
+# wf-build-and-deploy.yml (reusable; called from each <app>-src repo on push)
+#
+# Build once: builds the image <app>-src:<commit> in ACR, then deploys it to
+# the app's `ci` environment by bumping manifests/<app>/ci/values.yaml (if
+# ci exists yet; on a brand-new app, create-environment ci picks the image up
+# instead). Other environments only change by promotion.
+# Process page: docs/processes/continuous-deployment.md.
+# ---------------------------------------------------------------------------
+
+name: wf-build-and-deploy
+
+on:
+  workflow_call: {}
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Build and push via ACR Tasks
+        run: az acr build --registry "${{ vars.ACR_NAME }}" --image "${{ github.event.repository.name }}:${{ github.sha }}" --image "${{ github.event.repository.name }}:latest" .
+      - name: Summary
+        run: echo "Built ${{ vars.ACR_NAME }}.azurecr.io/${{ github.event.repository.name }}:${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy-ci:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: env-${{ vars.APP_NAME }}-ci
+      cancel-in-progress: false
+    steps:
+      - name: Mint gitops write token
+        id: gitops-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-gitops
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-gitops
+          token: ${{ steps.gitops-token.outputs.token }}
+          path: gitops
+
+      - name: Bump ci to this build
+        working-directory: gitops
+        env:
+          APP: ${{ vars.APP_NAME }}
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          dst="manifests/$APP/ci/values.yaml"
+          if [ ! -f "$dst" ]; then
+            echo "No ci environment yet; create-environment ci will deploy this image."; exit 0
+          fi
+          yq -i ".components[0].image.tag = \"$TAG\"" "$dst"
+          git config user.name "launchpad-gitops-writer[bot]"
+          git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+          git add "$dst"
+          if git diff --cached --quiet; then echo "ci already runs $TAG."; exit 0; fi
+          git commit -m "$APP-ci: deploy $TAG"
+          for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+          echo "### Deployed $APP-ci: $TAG" >> "$GITHUB_STEP_SUMMARY"

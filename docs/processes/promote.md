@@ -1,0 +1,44 @@
+# Promote a build
+
+> **In one sentence:** move an environment onto the exact build another
+> environment runs, e.g. take what passed in `ci` into `qa`.
+
+## Executive summary
+
+Builds happen once, in `<app>-src`, and land in `ci` automatically.
+Promoting copies that exact image (the commit SHA) from one environment to
+another, so what you tested is what you release. Only the deployment record
+in `launchpad-gitops` changes; ArgoCD rolls the target environment forward
+within a few minutes. Both environments must already exist.
+
+## Workflow
+
+```mermaid
+flowchart LR
+  A[promote app ci → qa] --> B[wf-promote reads manifests/app/ci image tag]
+  B --> C[writes it into manifests/app/qa/values.yaml]
+  C --> D[ArgoCD rolls app-qa]
+```
+
+## Run it
+
+MCP: `promote {"appName":"orders-service","from":"ci","to":"qa"}`, then
+`get_job`. Or `<app>-infra` → Actions → **Promote**.
+
+## Automated vs manual
+
+Fully automated. In Phase 3 a promotion moves the **image** only;
+resource-type changes travelling with a build arrive in Phase 4b
+(design §6.8).
+
+## Where things live
+
+`.github/workflows/wf-promote.yml`; caller
+`launchpad-app-infra-template/.github/workflows/promote.yml`.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "<app>-qa doesn't exist" | [create it](./create-environment.md) first |
+| "already runs <sha>" | nothing to do |

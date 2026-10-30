@@ -19,9 +19,13 @@ and troubleshooting. One-time manual steps are collected in
 | [Deploy platform-api](./platform-api-deploy.md) | push to `launchpad-platform-api` main | yes |
 | [Workflow lint](./workflow-lint.md) | push touching workflows/scripts | yes |
 | [Publish the shared chart](./publish-chart.md) | push touching `chart/` on main | yes |
+| [Create an environment](./create-environment.md) | MCP call or Actions | yes |
+| [Promote a build](./promote.md) | MCP call or Actions | yes |
+| [Destroy an environment](./destroy-environment.md) | MCP call or Actions | yes (typed confirm) |
+| [Continuous deployment to ci](./continuous-deployment.md) | push to `<app>-src` main | yes |
+| [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 
-Phase 3 adds: create an environment, promote, destroy an environment,
-continuous deployment to `ci`, and async jobs (each with its own page).
+
 
 ## Template for a new process page
 

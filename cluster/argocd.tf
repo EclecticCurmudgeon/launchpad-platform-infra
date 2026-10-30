@@ -161,14 +161,16 @@ locals {
             repoURL  = var.gitops_repo_url
             revision = "main"
             directories = [
-              { path = "manifests/*" }
+              # One folder per app environment: manifests/<app>/<env>/
+              { path = "manifests/*/*" }
             ]
           }
         }
       ]
       template = {
         metadata = {
-          name = "{{`{{.path.basename}}`}}"
+          # <app>-<env>: path segments are [manifests, <app>, <env>].
+          name = "{{`{{index .path.segments 1}}-{{index .path.segments 2}}`}}"
         }
         spec = {
           project = "default"
@@ -181,7 +183,7 @@ locals {
               targetRevision = var.app_chart_version
               helm = {
                 valueFiles = [
-                  "$values/manifests/{{`{{.path.basename}}`}}/values.yaml"
+                  "$values/{{`{{.path.path}}`}}/values.yaml"
                 ]
               }
             },
@@ -195,7 +197,7 @@ locals {
           ]
           destination = {
             server    = "https://kubernetes.default.svc"
-            namespace = "{{`{{.path.basename}}`}}"
+            namespace = "{{`{{index .path.segments 1}}-{{index .path.segments 2}}`}}"
           }
           syncPolicy = {
             automated = {

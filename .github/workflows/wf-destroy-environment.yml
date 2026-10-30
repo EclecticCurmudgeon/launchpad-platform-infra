@@ -1,0 +1,111 @@
+# ---------------------------------------------------------------------------
+# wf-destroy-environment.yml (reusable; called from each <app>-infra repo)
+#
+# Removes one environment: first its deployment (deletes
+# manifests/<app>/<env>/ so ArgoCD prunes it), then its Azure resources
+# (terraform destroy of state <app>/<env>.tfstate). Safe to re-run.
+# Process page: docs/processes/destroy-environment.md.
+# ---------------------------------------------------------------------------
+
+name: wf-destroy-environment
+
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+      env: { type: string, required: true }
+      confirm: { type: string, required: true, description: "must equal <app>-<env>" }
+      location: { type: string, required: false, default: "eastus" }
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  destroy:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: env-${{ inputs.app }}-${{ inputs.env }}
+      cancel-in-progress: false
+    env:
+      APP: ${{ inputs.app }}
+      ENV_NAME: ${{ inputs.env }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: true
+    steps:
+      - name: Check confirmation
+        run: |
+          [ "${{ inputs.confirm }}" = "$APP-$ENV_NAME" ] || { echo "::error::confirm must be exactly '$APP-$ENV_NAME'"; exit 1; }
+
+      - name: Mint module-read token
+        id: module-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.MODULE_READER_APP_ID }}
+          private-key: ${{ secrets.MODULE_READER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-platform-infra
+
+      - name: Mint gitops write token
+        id: gitops-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-gitops
+
+      - uses: actions/checkout@v4
+        with:
+          path: infra
+
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-gitops
+          token: ${{ steps.gitops-token.outputs.token }}
+          path: gitops
+
+      # Deployment first, so nothing running still needs the identity or vault.
+      - name: Remove the deployment from launchpad-gitops
+        working-directory: gitops
+        run: |
+          set -euo pipefail
+          if [ ! -d "manifests/$APP/$ENV_NAME" ]; then echo "No deployment folder; skipping."; exit 0; fi
+          git config user.name "launchpad-gitops-writer[bot]"
+          git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+          git rm -rq "manifests/$APP/$ENV_NAME"
+          git commit -m "$APP-$ENV_NAME: destroy environment"
+          for i in 1 2 3 4 5; do git push && break; git pull --rebase; done
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Configure git for private module access
+        run: git config --global url."https://x-access-token:${{ steps.module-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
+
+      # Destroy plans from state, so enabled_resources can be empty.
+      - name: Terraform destroy (this environment only)
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
+            -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$APP/$ENV_NAME.tfstate"
+          terraform destroy -auto-approve -input=false \
+            -var "app_name=$APP" \
+            -var "env=$ENV_NAME" \
+            -var "location=${{ inputs.location }}" \
+            -var 'enabled_resources=[]' \
+            -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}"

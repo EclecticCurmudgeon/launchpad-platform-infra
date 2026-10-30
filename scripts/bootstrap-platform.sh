@@ -24,8 +24,10 @@
 #   3. launchpad-app-workflows: app + SP; Contributor + User Access
 #      Administrator (subscription), Storage Blob Data Contributor (app state);
 #      AcrPush on the ACR once it exists
-#   4. GitHub Actions variables/secrets on launchpad-platform-infra
-#   5. (--apply) dispatch Apply Cluster Infrastructure and wait
+#   4. GitHub Actions variables/secrets on launchpad-platform-infra, and its
+#      Actions access setting (reusable workflows callable from your repos)
+#   5. GitHub Actions variables on launchpad-platform-api (its build-deploy)
+#   6. (--apply) dispatch Apply Cluster Infrastructure and wait
 # Left manual on purpose, printed at the end: Graph admin consent for the
 # orchestrator (a deliberate approval gate) and seeding external secrets.
 # ---------------------------------------------------------------------------
@@ -177,6 +179,12 @@ if [ -z "$(ghvar ALLOWED_CIDRS)" ]; then
 else
   ok "variable ALLOWED_CIDRS (keep current; ./scripts/allow-my-ip.sh to change)"
 fi
+# The reusable workflows (wf-*.yml) are called from the generated <app>-src /
+# <app>-infra repos; a private repo only allows that from the same owner's
+# repos when this is "user".
+ensure "Actions access: reusable workflows callable from $OWNER's repos" \
+  "[ \"\$(gh api repos/$INFRA_REPO/actions/permissions/access -q .access_level)\" = user ]" \
+  "gh api -X PUT repos/$INFRA_REPO/actions/permissions/access -f access_level=user"
 if gh secret list -R "$INFRA_REPO" --json name -q '.[].name' | grep -qx CLOUDFLARE_API_TOKEN; then
   ok "secret CLOUDFLARE_API_TOKEN"
 elif [ "$MODE" = "check" ]; then
@@ -187,13 +195,39 @@ else
   made "secret CLOUDFLARE_API_TOKEN"
 fi
 
+section "5. GitHub configuration on $OWNER/launchpad-platform-api (its Build and deploy)"
+API_REPO="$OWNER/launchpad-platform-api"
+api_var() {
+  local cur; cur="$(gh variable get "$1" -R "$API_REPO" 2>/dev/null || true)"
+  if [ "$cur" = "$2" ]; then ok "variable $1"; return; fi
+  if [ "$MODE" = "check" ]; then todo "variable $1 (is '${cur}', want '$2')"; return; fi
+  gh variable set "$1" -R "$API_REPO" --body "$2"; made "variable $1"
+}
+[ -n "$AW_APP" ] && api_var AZURE_CLIENT_ID "$AW_APP"
+api_var AZURE_TENANT_ID "$TENANT_ID"
+api_var AZURE_SUBSCRIPTION_ID "$SUB_ID"
+acr_name="$(az acr list -g "${PREFIX}-rg" --query '[0].name' -o tsv 2>/dev/null || true)"
+[ -n "$acr_name" ] && api_var ACR_NAME "$acr_name"
+# The gitops-writer app id comes from Key Vault (seeded, prerequisite P7).
+gw_id="$(az keyvault secret show --vault-name "$(az keyvault list -g "${PREFIX}-rg" --query "[?starts_with(name, '${PREFIX}-platform-kv')].name | [0]" -o tsv)" -n gitops-writer-app-id --query value -o tsv 2>/dev/null || true)"
+if [[ "$gw_id" =~ ^[0-9]+$ ]]; then
+  api_var GITOPS_WRITER_APP_ID "$gw_id"
+else
+  echo "  later    GITOPS_WRITER_APP_ID (seed gitops-writer-app-id first, prerequisite P7; got '${gw_id}')"
+fi
+if gh secret list -R "$API_REPO" --json name -q '.[].name' | grep -qx GITOPS_WRITER_PRIVATE_KEY; then
+  ok "secret GITOPS_WRITER_PRIVATE_KEY"
+else
+  todo "secret GITOPS_WRITER_PRIVATE_KEY (prerequisite P8: gh secret set ... < the app's .pem)"
+fi
+
 if [ "$MODE" = "check" ]; then
   section "Check complete: $missing item(s) missing."
   [ "$missing" -eq 0 ]; exit $?
 fi
 
 if [ "$MODE" = "apply" ]; then
-  section "5. Apply Cluster Infrastructure"
+  section "6. Apply Cluster Infrastructure"
   gh workflow run apply-cluster.yml -R "$INFRA_REPO" -f confirm=apply
   sleep 8
   run_id="$(gh run list -R "$INFRA_REPO" -w apply-cluster.yml -L 1 --json databaseId -q '.[0].databaseId')"

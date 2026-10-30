@@ -8,10 +8,10 @@
 `decommission_service` is the reverse of scaffolding. Called with just the
 app name it's a **dry run**: it lists what exists and what would be removed.
 Called again with `dryRun: false` and `confirm` set to the app name, it
-removes the GitOps folder (ArgoCD deletes the deployment), destroys the
-Azure resources through the app's own Terraform, deletes its federated
-credentials and finally its two repos. Every step skips what's already gone,
-so a failed run is fixed by running it again.
+starts a [job](./jobs.md) that [destroys every environment](./destroy-environment.md)
+(deployment, then Azure resources), deletes the app's federated credentials
+and finally its two repos. Every step skips what's already gone, so a failed
+run is fixed by running it again.
 
 ## Workflow
 
@@ -19,10 +19,9 @@ so a failed run is fixed by running it again.
 flowchart LR
   A[dry run: discover] --> B{confirm = appName?}
   B -->|no| R[report only]
-  B -->|yes| C[1. delete manifests/app/]
-  C --> D[2. terraform destroy via plan-apply.yml destroy=true]
-  D --> E[3. delete 2 federated credentials]
-  E --> F[4. delete app-infra, then app-src]
+  B -->|yes| C[1. destroy-environment for each env]
+  C --> E[2. delete 2 federated credentials]
+  E --> F[3. delete app-infra, then app-src]
 ```
 
 ## Run it
@@ -32,9 +31,8 @@ Over MCP: `decommission_service {"appName":"x"}`, then
 
 ## Automated vs manual
 
-Automated. Deliberately left behind: ACR images, the emptied state blob, the
-empty namespace. Infra repos created before 2026-10-29 need the current
-`plan-apply.yml` (the tool says so).
+Automated. Deliberately left behind: ACR images, the emptied state blobs,
+the empty namespaces.
 
 ## Where things live
 
@@ -45,5 +43,5 @@ empty namespace. Infra repos created before 2026-10-29 need the current
 
 | Symptom | Fix |
 |---|---|
-| Blocked: "wasn't made by scaffold_service" | the repo lacks the expected `descriptor.yaml` / `plan-apply.yml`; delete by hand if intended |
+| Blocked: "wasn't made by scaffold_service" | the repo lacks the expected `descriptor.yaml` / environment workflows; delete by hand if intended |
 | Graph `409 Directory_ConcurrencyViolation` | transient; retried automatically, else re-run |

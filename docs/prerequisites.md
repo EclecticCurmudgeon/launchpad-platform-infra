@@ -39,7 +39,7 @@ flowchart LR
 | P5 | GitHub classic PAT (`github-token`) | done |
 | P6 | GitHub App `launchpad-module-reader` | done |
 | P7 | GitHub App `launchpad-gitops-writer` | done |
-| P8 | `launchpad-platform-api` repo Actions settings | done (by hand; automation candidate) |
+| P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | not yet (Phase 6) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
@@ -202,7 +202,10 @@ gh variable set GITOPS_WRITER_APP_ID -R $A --body <P7 App ID number>
 gh secret set GITOPS_WRITER_PRIVATE_KEY -R $A < <P7 .pem>
 ```
 **Verify:** `gh variable list -R $A` shows all five; a push to `main` passes all three jobs.
-**Automation candidate:** `bootstrap-platform.sh` can set these from known values (planned with Phase 3).
+**Now automated (2026-10-30):** `bootstrap-platform.sh` sets the five
+variables (the App ID is read from Key Vault). Only the
+`GITOPS_WRITER_PRIVATE_KEY` secret stays manual, because the `.pem` only ever
+exists on your machine.
 
 ## P9. Anthropic API key (Phase 6, not yet)
 
