@@ -24,6 +24,7 @@ and troubleshooting. One-time manual steps are collected in
 | [Destroy an environment](./destroy-environment.md) | MCP call or Actions | yes (typed confirm) |
 | [Continuous deployment to ci](./continuous-deployment.md) | push to `<app>-src` main | yes |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
+| [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
 
 
 

@@ -157,6 +157,20 @@ jobs:
         run: |
           set -euo pipefail
           resources_json="$(jq -cn --arg r "${{ inputs.resources }}" '$r | split(",") | map(select(length > 0))')"
+          # A brand-new federated credential can still be unknown to some
+          # Entra replicas for a minute or more after creation (seen live:
+          # azure/login succeeded, Terraform's token request 20 s later got
+          # AADSTS700213). That failure happens at sign-in, before any change,
+          # so retrying is safe. Any other failure is not retried.
+          tf() {
+            for attempt in 1 2 3 4 5; do
+              if terraform "$@" 2>&1 | tee "$RUNNER_TEMP/tf.log"; [ "${PIPESTATUS[0]}" -eq 0 ]; then return 0; fi
+              grep -q AADSTS700213 "$RUNNER_TEMP/tf.log" || return 1
+              echo "::warning::Entra hasn't propagated this repo's federated credential yet; retrying in $((attempt * 30)) s"
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
           var_file=()
           [ -f "environments/$ENV_NAME.tfvars" ] && var_file=(-var-file="environments/$ENV_NAME.tfvars")
           terraform init -input=false \
@@ -164,7 +178,7 @@ jobs:
             -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
             -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
             -backend-config="key=$APP/$ENV_NAME.tfstate"
-          terraform apply -auto-approve -input=false "${var_file[@]}" \
+          tf apply -auto-approve -input=false "${var_file[@]}" \
             -var "app_name=$APP" \
             -var "env=$ENV_NAME" \
             -var "location=${{ inputs.location }}" \
