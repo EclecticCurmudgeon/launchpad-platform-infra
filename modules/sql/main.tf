@@ -18,6 +18,12 @@ resource "random_string" "suffix" {
   length  = 6
   special = false
   upper   = false
+  # A new region means a new server (location forces replacement), and the
+  # old name can stay reserved in the old region after a failed create
+  # (ledger 47), so a new region also gets a new name.
+  keepers = {
+    location = var.location
+  }
 }
 
 resource "azurerm_mssql_server" "this" {
