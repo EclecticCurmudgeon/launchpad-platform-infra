@@ -57,32 +57,43 @@ provider "azurerm" {
 # apply-cluster.yml GitHub Actions workflow already does this as two
 # explicit steps.
 
-# D1 transition, step A (docs/architecture/09-platform-v2-design.md §11):
-# with Entra sign-in enabled, the regular kube_config no longer carries a
-# client certificate, but kube_admin_config does for as long as local
-# accounts stay enabled. So prefer the admin credentials, falling back to the
-# regular ones on a cluster without Entra sign-in. Step B replaces this with
-# kubelogin (Entra) and disables local accounts.
+# Kubernetes API access is Entra-only (D1, docs/architecture/09-platform-v2-design.md
+# §11): kubelogin turns the current `az` session into an Entra token for the
+# AKS server application. In CI that session is launchpad-cluster-apply's
+# (azure/login with OIDC); locally it's yours. Both hold "Azure Kubernetes
+# Service RBAC Cluster Admin" (main.tf). kubelogin must be on PATH: the
+# workflows install it with azure/use-kubelogin.
 locals {
-  aks_credentials = try(
-    azurerm_kubernetes_cluster.this.kube_admin_config[0],
-    azurerm_kubernetes_cluster.this.kube_config[0],
-  )
+  # The well-known application id of the AKS-managed Entra server app.
+  aks_entra_server_id = "6dae42f8-4368-4678-94ff-3960e28e3630"
+  kubelogin_exec = {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "kubelogin"
+    args        = ["get-token", "--login", "azurecli", "--server-id", local.aks_entra_server_id]
+  }
 }
 
 provider "kubernetes" {
-  host                   = local.aks_credentials.host
-  client_certificate     = base64decode(local.aks_credentials.client_certificate)
-  client_key             = base64decode(local.aks_credentials.client_key)
-  cluster_ca_certificate = base64decode(local.aks_credentials.cluster_ca_certificate)
+  host                   = azurerm_kubernetes_cluster.this.kube_config[0].host
+  cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config[0].cluster_ca_certificate)
+
+  exec {
+    api_version = local.kubelogin_exec.api_version
+    command     = local.kubelogin_exec.command
+    args        = local.kubelogin_exec.args
+  }
 }
 
 provider "helm" {
   kubernetes {
-    host                   = local.aks_credentials.host
-    client_certificate     = base64decode(local.aks_credentials.client_certificate)
-    client_key             = base64decode(local.aks_credentials.client_key)
-    cluster_ca_certificate = base64decode(local.aks_credentials.cluster_ca_certificate)
+    host                   = azurerm_kubernetes_cluster.this.kube_config[0].host
+    cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config[0].cluster_ca_certificate)
+
+    exec {
+      api_version = local.kubelogin_exec.api_version
+      command     = local.kubelogin_exec.command
+      args        = local.kubelogin_exec.args
+    }
   }
 }
 

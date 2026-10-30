@@ -141,6 +141,11 @@ jobs:
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Install kubelogin
+        uses: azure/use-kubelogin@v1
+        with:
+          kubelogin-version: v0.2.22
+
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
@@ -177,13 +182,13 @@ jobs:
       # object or missing CRD (from-scratch cluster) is a no-op.
       - name: Remove hand-applied ApplicationSet (one-time migration)
         run: |
-          # --admin: with Entra sign-in on, the regular credentials need
-          # kubelogin; the admin certificate works while local accounts are
-          # enabled (D1 step A). Step B switches this to kubelogin.
-          az aks get-credentials --admin \
+          # Entra sign-in (D1): fetch the regular kubeconfig, then make it get
+          # tokens from this job's az session (launchpad-cluster-apply).
+          az aks get-credentials \
             --resource-group "$(terraform output -raw resource_group_name)" \
             --name "$(terraform output -raw aks_cluster_name)" \
             --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
           if ! kubectl get crd applicationsets.argoproj.io >/dev/null 2>&1; then
             echo "ApplicationSet CRD not installed yet; nothing to migrate."
             exit 0
@@ -217,3 +222,4 @@ jobs:
           echo "kube_config_raw is sensitive and intentionally not printed here."
           echo "Fetch cluster credentials with:"
           echo "  az aks get-credentials --resource-group $(terraform output -raw resource_group_name) --name $(terraform output -raw aks_cluster_name)"
+          echo "  kubelogin convert-kubeconfig -l azurecli   # Entra sign-in; needs Microsoft's kubelogin"
