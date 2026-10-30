@@ -53,8 +53,15 @@ Since the notes below were written:
 * **v2 Phase 2, first item done, 2026-10-30:** the Kubernetes API is
   Entra-only (local accounts disabled; Terraform and CI use `kubelogin`).
   `kubectl` setup and break-glass: `docs/cluster.md` "Kubernetes API access".
-  Node resize dropped (D5, cost). Remaining Phase 2: platform-api in AKS
-  with workload identity, bootstrap/seed automation, log-hygiene checks.
+  Node resize dropped (D5, cost).
+* **v2 Phase 2 done, 2026-10-30:** platform-api runs in AKS at
+  `https://api.launchpad.grot.io` (MCP at `/mcp`) with **no client secret**:
+  workload identity as `launchpad-orchestrator` for Graph and Key Vault.
+  Push to `launchpad-platform-api` main → build in ACR → gitops tag commit by
+  the `launchpad-gitops-writer` app → ArgoCD rollout. Also:
+  `scripts/bootstrap-platform.sh` (`--check` verified against the live
+  environment), **Seed Platform Secrets** workflow, **Lint Workflows**
+  (log hygiene + actionlint). Next: Phase 3 (multi-environment core).
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved

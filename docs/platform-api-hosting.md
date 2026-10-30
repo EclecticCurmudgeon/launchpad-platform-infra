@@ -46,6 +46,7 @@ The edge allowlist applies (`./scripts/allow-my-ip.sh` if your IP changed).
 
 | Symptom | Check |
 |---|---|
+| Pod `CreateContainerConfigError`: "image has non-numeric user … cannot verify user is non-root" | The image's `USER` must be numeric (`USER 1000:1000`) because the pod sets `runAsNonRoot` (fixed 2026-10-30) |
 | ArgoCD app `platform-api` Degraded, `ImagePullBackOff` on `pending-first-build` | No build has run yet: push to `launchpad-platform-api` main or run **Build and deploy** manually |
 | Pod crashes with "Invalid/missing environment configuration" | `kubectl get cm platform-api-config -n launchpad-platform -o yaml`; Key Vault secrets present? |
 | Graph calls fail `AADSTS70021` / no matching federated identity | `kubectl get sa platform-api -n launchpad-platform -o yaml` (client-id annotation), and the pod label `azure.workload.identity/use: "true"` |

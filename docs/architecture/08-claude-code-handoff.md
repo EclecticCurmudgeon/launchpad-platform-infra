@@ -548,6 +548,9 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 36 | azurerm 3.x | AKS `azure_active_directory_role_based_access_control.managed` is deprecated but still **defaults to false** (legacy mode) → "you must specify client_app_id and server_app_id…" | Set `managed = true` explicitly until azurerm 4.x |
 | 37 | AKS | Turning on Entra sign-in removes the client certificate from the regular `kube_config`; only `kube_admin_config` keeps one (until local accounts are disabled). Switching auth in one apply cuts off Terraform's own connection | Three applies: admin cert → kubelogin with local accounts on → disable local accounts (docs/cluster.md) |
 | 38 | Arch Linux | The repo package `kubelogin` is int128's OIDC plugin, not Microsoft's | `az aks install-cli --kubelogin-install-location …` or AUR `azure-kubelogin` |
+| 39 | Kubernetes | `runAsNonRoot` + an image `USER` given by name → `CreateContainerConfigError` ("non-numeric user … cannot verify") | Numeric `USER 1000:1000` in the Dockerfile |
+| 40 | GitHub Apps | The settings page shows App ID (number) and Client ID (`Iv23…`); they're easy to swap. GitHub accepts either as the JWT issuer (verified), but `create-github-app-token`'s `app-id` documents the number | Use the numeric App ID; verify with `GET /app` signed by the key |
+| 41 | GitHub Apps | Creating an app doesn't install it; tokens then fail with no installation | Settings → Install App → pick the repo |
 
 ---
 
