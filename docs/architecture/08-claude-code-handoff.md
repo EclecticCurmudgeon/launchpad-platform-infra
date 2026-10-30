@@ -545,6 +545,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 33 | Terraform | `cluster/keyvault.tf` uses the same `modules/keyvault` (local path) as app vaults, so app-only additions hit the platform vault too (409 `RoleAssignmentExists` on a duplicate Secrets Officer grant) | `create_app_secret_placeholder` (default true; platform sets false). Check every caller of a module before changing it |
 | 34 | azurerm | AKS `default_node_pool.upgrade_settings` shows a perpetual in-place diff (`max_surge = "10%" -> null`) | Harmless; ignore, or set `upgrade_settings` explicitly later |
 | 35 | Graph | Two quick writes to the same application object → `409 Directory_ConcurrencyViolation` ("wait briefly and retry") | `graphRequest` retries 409-concurrency/429/503 with backoff |
+| 36 | azurerm 3.x | AKS `azure_active_directory_role_based_access_control.managed` is deprecated but still **defaults to false** (legacy mode) → "you must specify client_app_id and server_app_id…" | Set `managed = true` explicitly until azurerm 4.x |
 
 ---
 
