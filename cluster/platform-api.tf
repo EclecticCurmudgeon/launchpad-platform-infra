@@ -96,6 +96,12 @@ resource "kubernetes_config_map" "platform_api" {
     # these users only (the operator), with scope Platform.Operate (portal.tf).
     PORTAL_CLIENT_ID           = azuread_application.portal.client_id
     PLATFORM_API_ALLOWED_USERS = var.platform_keyvault_reader_object_id
+    # Chat panel (Phase 6, chat.tf). The Anthropic key comes from Key Vault
+    # (anthropic-api-key, prerequisite P9); without it chat is off.
+    CHAT_MODEL       = var.chat_model
+    CHAT_EFFORT      = var.chat_effort
+    CHAT_STORAGE_URL = azurerm_storage_account.chat.primary_blob_endpoint
+    CHAT_CONTAINER   = azurerm_storage_container.chat.name
     # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
     NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
   }

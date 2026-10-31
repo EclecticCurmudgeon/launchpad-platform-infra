@@ -34,6 +34,24 @@ variable "argocd_chart_version" {
   default     = "7.6.12"
 }
 
+variable "chat_model" {
+  description = "Claude model for the portal chat panel (owner decision C1: Sonnet for cost)."
+  type        = string
+  default     = "claude-sonnet-5"
+}
+
+variable "chat_effort" {
+  description = "Claude effort level for chat turns: low, medium, high, xhigh or max."
+  type        = string
+  default     = "medium"
+}
+
+variable "chat_retention_days" {
+  description = "Saved chat conversations untouched for this many days are deleted (chat.tf)."
+  type        = number
+  default     = 30
+}
+
 variable "oauth2_proxy_chart_version" {
   description = "Version of the oauth2-proxy Helm chart (portal sign-in, portal.tf)."
   type        = string

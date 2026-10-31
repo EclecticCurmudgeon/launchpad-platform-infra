@@ -1,7 +1,12 @@
 # 14 — Phase 6 plan: chat panel (draft, then you confirm)
 
-**Status:** proposed 2026-10-31; decisions C1–C4 need the owner's answer
-before building. Design: [`09-platform-v2-design.md` §8.2](./09-platform-v2-design.md).
+**Status:** decisions accepted 2026-10-31: **C1 alternative
+(`claude-sonnet-5`, cost)**, **C2 alternative (every tool call, lookups
+included, needs a click)**, **C3 alternative (conversations saved per user,
+30-day retention)**, C4 as recommended (streaming). Effort `medium` (chat;
+cost). Refusal fallbacks dropped: that default is for Opus/Fable; refusals
+are shown in the panel. **Built and validated locally; rollout pending.**
+Process page: [`../processes/chat.md`](../processes/chat.md). Design: [`09-platform-v2-design.md` §8.2](./09-platform-v2-design.md).
 Needs prerequisite **P9** (Anthropic API key).
 
 ## Executive summary
@@ -46,12 +51,13 @@ sequenceDiagram
 |---|---|---|
 | 6.1 | P9: Anthropic API key seeded to Key Vault `anthropic-api-key` (prerequisite already written); platform-api reads it like its other secrets; chat is off (panel hidden) without it | prerequisites, platform-api config |
 | 6.2 | `POST /portal/chat`: user callers only (same token check as `/mcp`); `@anthropic-ai/sdk` streaming request; tool definitions generated from the registered MCP tools' schemas (one source of truth); fixed system prompt (what Launchpad is, draft-don't-act, ask when unsure, never invent app/env names: look them up); server-side **refusal fallbacks** on (`fallbacks: "default"`) and `stop_reason` handled; prompt caching on tools + system prompt | platform-api `src/chat/` |
-| 6.3 | Read-only tools run server-side inside the turn (C2), capped at a few rounds; write tools stop the turn and are returned as drafts | platform-api |
+| 6.3 | ~~Read-only tools run server-side~~ (C2 alternative): every tool call ends the turn as a draft; Run or Skip each, then the results go back to Claude | platform-api |
+| 6.7 | Conversation storage (C3 alternative): storage account `launchpadchat<suffix>`, container `chat`, Entra-only (shared keys off), Blob Data Contributor for platform-api's identity on the container only, lifecycle rule deletes blobs idle 30 days | cluster/chat.tf, platform-api `src/chat/store.ts` |
 | 6.4 | Chat panel (React): streamed text, draft cards that open the existing `SchemaForm` prefilled, Run → existing MCP call → result appended as `tool_result`; conversation kept append-only (required for thinking blocks) | platform-api `portal/` |
 | 6.5 | Limits: max tokens per turn, max read-only rounds, conversation length cap with a "start over" button; usage (tokens) logged per turn, never message text | platform-api |
 | 6.6 | Docs: process page `chat.md`; P9 status; data-sent-to-Anthropic note | platform-infra |
 
-## Decisions (need your answer)
+## Decisions (accepted 2026-10-31; see Status for the choices)
 
 * **C1. Model.** *Recommended:* **`claude-opus-5`** (most capable current
   Opus; $5 / $25 per million input/output tokens) with adaptive thinking.
@@ -94,7 +100,11 @@ API's memory.
 * [verify] Tool definitions generated from the MCP tools' zod schemas are
   accepted as Claude tool `input_schema`s (JSON Schema shape, `strict`
   where possible).
-* [verify] Server-side refusal fallbacks (`fallbacks: "default"`, beta
-  `server-side-fallback-2026-07-01`) via the TypeScript SDK.
+* Locally verified: cluster Terraform validates; API typecheck + 25 tests
+  (5 new for the turn logic); the 10 MCP tools convert to Claude tool
+  definitions (~9 KB, cached); portal build; with chat off the API starts,
+  `/portal/api/chat/status` needs a token and the chat routes don't exist.
+* [verify] `azurerm_storage_container` via `storage_account_id` creates the
+  container through ARM with shared keys off.
 * [verify] The browser-held conversation replays thinking blocks
   unchanged (append-only; no edits to earlier turns).

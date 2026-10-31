@@ -41,7 +41,7 @@ flowchart LR
 | P6 | GitHub App `launchpad-module-reader` | done |
 | P7 | GitHub App `launchpad-gitops-writer` | done |
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
-| P9 | Anthropic API key | not yet (Phase 6) |
+| P9 | Anthropic API key | not yet (Phase 6, needed for chat) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
@@ -209,13 +209,28 @@ variables (the App ID is read from Key Vault). Only the
 `GITOPS_WRITER_PRIVATE_KEY` secret stays manual, because the `.pem` only ever
 exists on your machine.
 
-## P9. Anthropic API key (Phase 6, not yet)
+## P9. Anthropic API key (Phase 6)
 
-**Why.** The portal's chat panel calls the Claude API.
-**Steps:** https://console.anthropic.com → **API Keys → Create Key**;
-`gh secret set SEED_ANTHROPIC_API_KEY -R EclecticCurmudgeon/launchpad-platform-infra`
-(hidden prompt), then run **Seed Platform Secrets**.
-**Stored:** Key Vault `anthropic-api-key`.
+**Why.** The portal's chat panel calls the Claude API; only Anthropic's
+console can issue the key. Without it the chat tab is simply hidden.
+
+**Steps:**
+1. https://console.anthropic.com → **API Keys → Create Key** (name it
+   `launchpad-portal-chat`). Optional but sensible: set a monthly spend
+   limit under **Limits**.
+2. Seed it (fish; paste at the hidden prompt, not on the command line):
+   ```fish
+   gh secret set SEED_ANTHROPIC_API_KEY -R EclecticCurmudgeon/launchpad-platform-infra
+   gh workflow run seed-platform-secrets.yml -R EclecticCurmudgeon/launchpad-platform-infra
+   ```
+3. Restart platform-api so it reads the key:
+   `kubectl rollout restart deploy/platform-api -n launchpad-platform`.
+
+**Verify:** the portal shows a **Chat** tab; API log line `chat panel off`
+no longer appears after the restart.
+**Stored:** Key Vault `anthropic-api-key`; read by platform-api at startup
+(`ANTHROPIC_API_KEY`). **Rotate:** create a new key, repeat steps 2-3,
+delete the old key in the console.
 
 ## P10. GitHub App `launchpad-env-dispatcher` (Phase 4b)
 

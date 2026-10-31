@@ -26,6 +26,7 @@ and troubleshooting. One-time manual steps are collected in
 | [Update an app (resource types)](./update-an-app.md) | `update_service` or a descriptor commit | yes; removals need confirmation (P10) |
 | [Portal](./portal.md) | browser, Entra sign-in | yes |
 | [Deploy a version to ci](./deploy.md) | portal, MCP or Actions | yes |
+| [Chat (draft, then you run)](./chat.md) | portal Chat tab | yes, after P9; every operation needs your click |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 | [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
 
