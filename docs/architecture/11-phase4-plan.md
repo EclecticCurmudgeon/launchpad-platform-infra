@@ -1,8 +1,9 @@
 # 11 — Phase 4 plan: resource modules (SQL, Service Bus, Redis)
 
 **Status:** **done and verified live 2026-10-30**, released as **v0.4.2**
-(v0.4.0 + two fixes found by the live test). Remaining: move `orders-service`
-to v0.4.2 (rollout step 5).
+(v0.4.0 + two fixes found by the live test). `orders-service` moved to
+v0.4.2 the same day (rollout step 5): ci and qa each applied with
+`0 added, 1 changed (storage account, in place), 0 destroyed`; both healthy.
 Implements Phase 4 of [`09-platform-v2-design.md`](./09-platform-v2-design.md) §6.5.
 
 ## Executive summary

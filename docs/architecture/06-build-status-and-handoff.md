@@ -76,7 +76,8 @@ Since the notes below were written:
   (`/health/dependencies` all ok), then decommissioned. Released as
   **v0.4.2**. Live test found: SQL region restriction (SQL in `centralus`),
   no `sqlcmd` on ubuntu-26.04, SqlClient needs ICU (ledger 47–49).
-  Next: move `orders-service` to v0.4.2; then Phase 4b (update an app).
+  `orders-service` (ci, qa) moved to v0.4.2: in-place only, both healthy.
+  Next: Phase 4b (update an app).
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
