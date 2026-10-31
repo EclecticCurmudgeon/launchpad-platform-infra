@@ -1,6 +1,8 @@
 # 11 — Phase 4 plan: resource modules (SQL, Service Bus, Redis)
 
-**Status:** built and validated locally (2026-10-30); rollout pending.
+**Status:** **done and verified live 2026-10-30**, released as **v0.4.2**
+(v0.4.0 + two fixes found by the live test). Remaining: move `orders-service`
+to v0.4.2 (rollout step 5).
 Implements Phase 4 of [`09-platform-v2-design.md`](./09-platform-v2-design.md) §6.5.
 
 ## Executive summary
@@ -31,12 +33,12 @@ flowchart LR
 | # | Item | Where | Status |
 |---|---|---|---|
 | 4.1 | azurerm 3.x → **4.81**: provider pins; AKS `managed` removed; Key Vault `rbac_authorization_enabled`; federated credential `user_assigned_identity_id` | cluster, modules, infra template | validated |
-| 4.2 | Modules **`sql`**, **`servicebus`**, **`redis`** | `modules/` | validated (schema + fixed values) |
+| 4.2 | Modules **`sql`**, **`servicebus`**, **`redis`** | `modules/` | **verified live** (SQL in `sql_location`, v0.4.1) |
 | 4.3 | Infra template: 3 new conditional modules, outputs, sizing variables, allowed types | `launchpad-app-infra-template` | validated |
-| 4.4 | **SQL database user** step (`CREATE USER … WITH SID, TYPE = E`) with a temporary runner firewall rule | `wf-create-environment.yml` | lint clean |
+| 4.4 | **SQL database user** step (`CREATE USER … WITH SID, TYPE = E`) with a temporary runner firewall rule | `wf-create-environment.yml` | **verified live** (go-sqlcmd pinned, v0.4.2) |
 | 4.5 | Renderer: endpoint env vars per resource type | `tools/render-values` | 5 tests |
 | 4.6 | platform-api: `KNOWN_RESOURCES` += sql, servicebus, redis (tool dropdowns) | `launchpad-platform-api` | 10 tests |
-| 4.7 | .NET template: SDK clients + `/health/dependencies` | `launchpad-dotnet-app-template` | **not compiled locally** (no .NET SDK); first compile is the ACR build |
+| 4.7 | .NET template: SDK clients + `/health/dependencies` | `launchpad-dotnet-app-template` | **verified live** (compiles in ACR; `InvariantGlobalization` off for SqlClient) |
 | 4.8 | **Plan Cluster Infrastructure** workflow (plan-only) | platform-infra | lint clean |
 | 4.9 | `bump-platform-ref.sh` re-syncs template-owned files (needed: old infra repos pin azurerm 3.x) | platform-infra | syntax checked |
 | 4.10 | Docs: [`../resources.md`](../resources.md), process pages | platform-infra | written |
@@ -60,6 +62,12 @@ flowchart LR
   policy for the env identity; RESP3** in the client (per the vendor sample).
 * **P4-5. Service Bus: Basic, local (SAS) auth off**, Data Sender + Receiver
   for the env identity, one queue `default` (D4).
+* **P4-6. SQL server region: `sql_location`, default `centralus`.** This
+  subscription can't create SQL servers in eastus/eastus2/northcentralus
+  (`ProvisioningDisabled`); everything else stays in eastus. The module's
+  name suffix is keyed on region, because a failed create leaves the name
+  reserved (ledger 47). Lift with a support request, then
+  `sql_location = null` per environment.
 
 ## Rollout (needs you)
 
@@ -68,15 +76,28 @@ flowchart LR
 2. If the plan is clean: **Apply Cluster Infrastructure**.
 3. Tag **v0.4.0**; push both templates (already pinned to v0.4.0) and
    platform-api (new resource types).
+Steps 1–4 done 2026-10-30 (plan: 0 add, 1 in-place AKS change, 0 destroy).
+
 4. Prove it: scaffold a throwaway app with `sql, servicebus, redis`, check
    `/health/dependencies`, decommission it.
 5. `bump-platform-ref.sh v0.4.0` for `orders-service` (re-syncs its infra
    repo to the azurerm 4.x template), then re-run its environments.
 
-## Verify items
+## Verify items (resolved 2026-10-30)
 
-* [verify in 4] `sqlcmd` (go-sqlcmd) installs from the runner's Microsoft
-  apt repo; `--authentication-method ActiveDirectoryDefault` uses the job's
-  `az login`.
-* [verify in 4] The .NET code compiles (first time in the ACR build).
-* [verify in 4] Managed Redis B0 provisioning time (can be 10+ minutes).
+* `sqlcmd`: **not** in the ubuntu-26.04 runner's apt (ledger 48); now
+  go-sqlcmd v1.10.0 from its GitHub release, SHA-256 pinned.
+  `--authentication-method ActiveDirectoryDefault` does use the job's
+  `az login` (verified: user created).
+* The .NET code compiles in the ACR build (verified), but SqlClient needs
+  `InvariantGlobalization` off (ledger 49).
+* Managed Redis B0 provisioned within the same ~9-minute Terraform run as
+  the (failed) SQL server.
+
+## Live proof (2026-10-30)
+
+Throwaway app `probe-res` (`sql, servicebus, redis`), `ci` environment.
+`https://probe-res-ci.launchpad.grot.io/health/dependencies` → HTTP 200:
+sql ok ("connected as `1ee88a1e…`", the client ID of
+`probe-res-ci-identity`, so the environment's own identity), servicebus
+ok ("queue reachable"), redis ok ("ping 2 ms"). Then decommissioned.

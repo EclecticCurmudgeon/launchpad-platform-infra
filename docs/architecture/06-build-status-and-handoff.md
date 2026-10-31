@@ -69,6 +69,15 @@ Since the notes below were written:
   jobs (`get_job`). The three v1 apps were decommissioned. **Phase 3 done
   and released as platform v0.3.0** (apps pinned to it; a fresh scaffold
   works unaided). Next: Phase 4 (resource modules). Details: `10-phase3-plan.md`.
+* **v2 Phase 4, 2026-10-30:** azurerm 4.81 everywhere; new resource types
+  `sql` (serverless, Entra-only, DB user per env), `servicebus` (Basic, no
+  SAS) and `redis` (Managed Redis B0, Entra), all passwordless as the
+  environment's identity. Proven live on a throwaway app
+  (`/health/dependencies` all ok), then decommissioned. Released as
+  **v0.4.2**. Live test found: SQL region restriction (SQL in `centralus`),
+  no `sqlcmd` on ubuntu-26.04, SqlClient needs ICU (ledger 47–49).
+  Next: move `orders-service` to v0.4.2; then Phase 4b (update an app).
+  Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
   `../poc-demo-guide.md`, and `CLAUDE.md` files in every repo. Work moved
