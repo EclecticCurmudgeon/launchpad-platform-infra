@@ -93,7 +93,9 @@ Since the notes below were written:
   user's own token, scope `Platform.Operate`). New tools `deploy` (any commit
   of main to ci, build skipped if the image exists) and `list_apps`;
   `promote` creates a missing target env. Released as **v0.6.0**. MCP side
-  verified live; browser test pending. Details: `13-phase5-plan.md`.
+  verified live, including the owner signing in and destroying a test env
+  from the browser (actions logged with the user's name). Details:
+  `13-phase5-plan.md`. Next: Phase 6 (chat panel; prerequisite P9).
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,

@@ -3,8 +3,8 @@
 **Status:** decisions accepted 2026-10-31: P5-1, P5-2, P5-3, P5-5 as
 recommended; **P5-4 alternative: React + Vite** (built in platform-api's
 Dockerfile, served at `/portal`). **Rolled out 2026-10-31 as v0.6.0** (API fix
-`fd068c0`, ledger 52); MCP side verified live; **browser sign-in test by
-the owner pending**. Process pages: [`portal.md`](../processes/portal.md),
+`fd068c0`, ledger 52); verified live, including the
+owner's browser test (after the oauth2-proxy fix, ledger 53). Process pages: [`portal.md`](../processes/portal.md),
 [`deploy.md`](../processes/deploy.md). Design: [`09-platform-v2-design.md` §8.1](./09-platform-v2-design.md).
 Chat (§8.2) is Phase 6.
 
@@ -114,4 +114,5 @@ flowchart LR
 | `deploy` orders-service (latest) | ci back on `7e58b88` |
 | `deploy` unknown commit | refused ("has no commit") |
 | `promote ci → staging` (no staging yet) | created `orders-service-staging` with ci's image; Synced/Healthy, `/healthz` 200 |
-| Browser: sign in, Apps/Run/Jobs, Destroy staging | **owner, pending** |
+| Browser (owner): sign in | first attempt HTTP 500 (oauth2-proxy groups lookup, ledger 53); after `skip_claims_from_profile_url`, sign-in works, no consent prompt |
+| Browser (owner): Destroy `staging` from the Apps page | job ran; 12 resources destroyed, RG and Application gone; API log: `portal action destroy_environment` with the user's name |
