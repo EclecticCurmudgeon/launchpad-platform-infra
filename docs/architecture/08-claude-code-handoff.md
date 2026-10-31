@@ -558,6 +558,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 46 | GitHub Actions | During an Actions incident, runs sit "queued" for 10+ minutes | Check githubstatus.com before debugging; nothing to fix locally |
 | 47 | Azure SQL | This subscription can't create SQL servers in eastus, eastus2 or northcentralus (`ProvisioningDisabled: Provisioning is restricted in this region`, found 2026-10-30 after ~8 min of polling). Redis and Service Bus in eastus were fine | Template variable `sql_location` (default `centralus`); check a region with the capabilities API in `docs/resources.md` first. A support request (Service and subscription limits) could lift it. The failed create leaves the name reserved in eastus (invisible to `az`), so the SQL module's name suffix is keyed on location (v0.4.1) |
 | 48 | GitHub Actions | `ubuntu-latest` became Ubuntu 26.04, whose apt sources have no `sqlcmd` package (`E: Unable to locate package sqlcmd`, exit 100) | `wf-create-environment` downloads go-sqlcmd from its GitHub release, version and SHA-256 pinned in the step's `env:` (matches the release asset digest) |
+| 49 | .NET | With `<InvariantGlobalization>true</InvariantGlobalization>`, Microsoft.Data.SqlClient fails every connection: `NotSupportedException: Globalization Invariant Mode is not supported.` | The .NET template sets it to `false`; the `aspnet:8.0` image includes ICU |
 
 ---
 
