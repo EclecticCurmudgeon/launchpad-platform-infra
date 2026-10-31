@@ -132,6 +132,12 @@ resource "helm_release" "oauth2_proxy" {
           # Entra ID tokens carry no email_verified; the user is the UPN.
           oidc_email_claim = "preferred_username"
           insecure_oidc_allow_unverified_email = true
+          # Don't fetch missing claims (groups) from Entra's profile URL with
+          # the access token: it's for launchpad-platform-api, not Graph, so
+          # the call fails ("Invalid audience") and so does sign-in (ledger
+          # 53). Groups aren't used; access is app assignment + the API's
+          # user check.
+          skip_claims_from_profile_url = true
           upstreams = ["http://platform-api.${kubernetes_namespace.platform.metadata[0].name}.svc.cluster.local:80"]
           pass_access_token = true
           skip_provider_button = true
