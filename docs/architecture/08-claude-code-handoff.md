@@ -502,6 +502,17 @@ Interpretation: `authentication required` / `repository not found` → H2.
     (descriptor travels with the code; expand → deploy → contract; explicit
     removal confirmation).
 
+**Phase 5 (added 2026-10-31 by the owner) — release controls**
+
+17. **Deploy a version to ci on demand:** an MCP tool (and portal button)
+    that builds and deploys a chosen `<app>-src` commit or branch (default:
+    latest `main`) to `ci`, without needing a push; skips the build when that
+    image is already in ACR. Today `ci` only changes on a push.
+18. **Promote creates the target if missing:** `promote ci → staging` when
+    `staging` doesn't exist creates it with that image (create-environment
+    with `image_from`) instead of failing "has no environment". Same
+    resource rules as Phase 4b.
+
 ---
 
 ## 11. Consolidated gotcha ledger
