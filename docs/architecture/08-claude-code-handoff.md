@@ -572,6 +572,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 49 | .NET | With `<InvariantGlobalization>true</InvariantGlobalization>`, Microsoft.Data.SqlClient fails every connection: `NotSupportedException: Globalization Invariant Mode is not supported.` | The .NET template sets it to `false`; the `aspnet:8.0` image includes ICU |
 | 50 | platform-api | `decommission_service` with `dryRun: false` but no `confirm` does **not** delete: it answers like a dry run ("would run"), which is easy to misread as started | Pass `confirm` equal to `appName`; check `get_job` or the destroy run actually exists |
 | 51 | GitHub Apps | `gh workflow run -R <repo>` with an app token that has only **Actions: write** fails: "Resource not accessible by integration (repository.defaultBranchRef)", because gh first reads the default branch (needs Contents) | Dispatch via REST: `gh api -X POST repos/<o>/<r>/actions/workflows/<file>/dispatches -f ref=main -f "inputs[k]=v"` |
+| 52 | TypeScript | A nested package (platform-api `portal/`) typechecks locally using the **parent** repo's `node_modules/@types` (TypeScript walks up), then fails in the Docker build, which has no parent ("Cannot find name 'process'") | Declare every type package in the nested package itself; test-build it from an isolated copy |
 
 ---
 
