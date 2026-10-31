@@ -26,7 +26,8 @@ flowchart LR
   P5 --> P6[P6 module-reader app]
   P6 --> P7[P7 gitops-writer app]
   P7 --> P8[P8 platform-api repo settings]
-  P8 --> P9[P9 Anthropic key, Phase 6]
+  P8 --> P10[P10 env-dispatcher app]
+  P10 --> P9[P9 Anthropic key, Phase 6]
 ```
 
 | # | Item | Status (2026-10-30) |
@@ -41,6 +42,7 @@ flowchart LR
 | P7 | GitHub App `launchpad-gitops-writer` | done |
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | not yet (Phase 6) |
+| P10 | GitHub App `launchpad-env-dispatcher` | not yet (Phase 4b) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
@@ -214,3 +216,40 @@ exists on your machine.
 `gh secret set SEED_ANTHROPIC_API_KEY -R EclecticCurmudgeon/launchpad-platform-infra`
 (hidden prompt), then run **Seed Platform Secrets**.
 **Stored:** Key Vault `anthropic-api-key`.
+
+## P10. GitHub App `launchpad-env-dispatcher` (Phase 4b)
+
+**Why.** When a push changes an app's `descriptor.yaml`, the `<app>-src`
+build must start `create-environment` in `<app>-infra` (so `ci` gets new
+resources before the new code). A repo's own token can't start another
+repo's workflow; this app can, and only in the repos it's installed on (app
+infra repos, never `launchpad-platform-infra`). See
+[update an app](./processes/update-an-app.md).
+
+**Steps:**
+1. https://github.com/settings/apps/new. Name `launchpad-env-dispatcher`;
+   Homepage `https://github.com/EclecticCurmudgeon/launchpad-platform-infra`;
+   Webhook **Active: off**; Repository permissions **Actions: Read and
+   write** (nothing else); **Only on this account** → **Create GitHub App**.
+2. Note the **App ID** (the number, not the `Iv23…` Client ID).
+3. **Private keys → Generate a private key** (downloads a `.pem`).
+4. **Install App → Install → Only select repositories →
+   `orders-service-infra`** (GitHub needs at least one; platform-api adds
+   every other `<app>-infra` itself, with the `github-token` PAT).
+5. Seed (fish):
+   ```fish
+   gh secret set SEED_ENV_DISPATCHER_APP_ID -R EclecticCurmudgeon/launchpad-platform-infra --body <App ID number>
+   gh secret set SEED_ENV_DISPATCHER_PRIVATE_KEY -R EclecticCurmudgeon/launchpad-platform-infra < ~/Downloads/<file>.pem
+   gh workflow run seed-platform-secrets.yml -R EclecticCurmudgeon/launchpad-platform-infra
+   ```
+   Then delete the local `.pem`.
+6. Restart platform-api so it reads the new values:
+   `kubectl rollout restart deploy/platform-api -n launchpad-platform`.
+
+**Verify:** `update_service` on any app logs "env-dispatcher access ensured"
+in its job; that app's `<app>-src` has variable `ENV_DISPATCHER_APP_ID`
+(`gh variable list -R EclecticCurmudgeon/<app>-src`).
+**Stored:** Key Vault `env-dispatcher-app-id` / `env-dispatcher-private-key`;
+platform-api copies them into each `<app>-src` (variable
+`ENV_DISPATCHER_APP_ID`, secret `ENV_DISPATCHER_PRIVATE_KEY`) at scaffold or
+first `update_service`.

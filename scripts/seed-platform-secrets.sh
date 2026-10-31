@@ -69,6 +69,14 @@ set_secret "gitops-writer-app-id" \
 set_secret_from_file "gitops-writer-private-key" \
   "Path to the gitops-writer app's private key .pem"
 
+# The launchpad-env-dispatcher GitHub App (Actions: Read & write on app infra
+# repos only): a build whose descriptor changes ci's resources dispatches
+# create-environment in <app>-infra with it (prerequisite P10).
+set_secret "env-dispatcher-app-id" \
+  "ENV_DISPATCHER_APP_ID (the app's numeric App ID)"
+set_secret_from_file "env-dispatcher-private-key" \
+  "Path to the env-dispatcher app's private key .pem"
+
 # Claude API key for the portal's chat panel (Phase 6).
 set_secret "anthropic-api-key" \
   "ANTHROPIC_API_KEY (from console.anthropic.com; blank to skip)"

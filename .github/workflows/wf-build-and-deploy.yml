@@ -5,7 +5,11 @@
 # the app's `ci` environment by bumping manifests/<app>/ci/values.yaml (if
 # ci exists yet; on a brand-new app, create-environment ci picks the image up
 # instead). Other environments only change by promotion.
-# Process page: docs/processes/continuous-deployment.md.
+# If this commit's descriptor.yaml changes ci's resource types, the deploy is
+# handed to <app>-infra's create-environment ci instead (additions created
+# before the image is deployed; removals wait for confirmation), dispatched
+# with a launchpad-env-dispatcher token.
+# Process pages: docs/processes/continuous-deployment.md, update-an-app.md.
 # ---------------------------------------------------------------------------
 
 name: wf-build-and-deploy
@@ -54,7 +58,68 @@ jobs:
           token: ${{ steps.gitops-token.outputs.token }}
           path: gitops
 
+      - uses: actions/checkout@v4
+        with:
+          path: src
+          sparse-checkout: descriptor.yaml
+          sparse-checkout-cone-mode: false
+
+      # Same resource types as ci has (minus any pending removal) -> just
+      # bump the tag. Otherwise ci's infrastructure has to change first.
+      - name: Compare descriptor with ci
+        id: cmp
+        env:
+          APP: ${{ vars.APP_NAME }}
+        run: |
+          set -euo pipefail
+          inst="gitops/manifests/$APP/ci/instance.yaml"
+          want="$(yq -o=json -I=0 '(.resources // []) | sort' src/descriptor.yaml)"
+          {
+            echo "resources=$(jq -r 'join(",")' <<<"$want")"
+            echo "port=$(yq '.port // 8080' src/descriptor.yaml)"
+          } >> "$GITHUB_OUTPUT"
+          if [ ! -f "$inst" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          have="$(yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "$inst")"
+          if [ "$want" = "$have" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "descriptor resources $want differ from ci's $have"
+          fi
+
+      - name: Mint env-dispatch token
+        id: dispatch-token
+        if: steps.cmp.outputs.changed == 'true' && vars.ENV_DISPATCHER_APP_ID != ''
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ vars.ENV_DISPATCHER_APP_ID }}
+          private-key: ${{ secrets.ENV_DISPATCHER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ vars.APP_NAME }}-infra
+
+      - name: Update ci's resources, then deploy (create-environment ci)
+        if: steps.cmp.outputs.changed == 'true'
+        env:
+          APP: ${{ vars.APP_NAME }}
+          GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          RESOURCES: ${{ steps.cmp.outputs.resources }}
+          PORT: ${{ steps.cmp.outputs.port }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::descriptor.yaml changes ci's resources, but this repo has no ENV_DISPATCHER_APP_ID; ci was NOT updated. Run create_environment (env ci) or update_service, or set up the dispatcher (docs/prerequisites.md P10)."
+            exit 1
+          fi
+          gh workflow run create-environment.yml -R "${{ github.repository_owner }}/$APP-infra" \
+            -f env=ci -f resources="$RESOURCES" -f port="$PORT" -f image_tag="${{ github.sha }}"
+          {
+            echo "### $APP-ci: resources changing to [$RESOURCES]"
+            echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image ${{ github.sha }}."
+            echo "Removed types stay until confirmed (update_service confirmRemove)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Bump ci to this build
+        if: steps.cmp.outputs.changed != 'true'
         working-directory: gitops
         env:
           APP: ${{ vars.APP_NAME }}

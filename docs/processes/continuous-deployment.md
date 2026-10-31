@@ -13,6 +13,10 @@ image is what you later [promote](./promote.md) to other environments. On a
 brand-new app the first build runs before `ci` exists; `ci` is then created
 with that image.
 
+If the push changes `descriptor.yaml`'s resource types, the build hands the
+deploy to `create-environment ci` instead, so new resources exist before the
+code that uses them ([update an app](./update-an-app.md)).
+
 ## Workflow
 
 ```mermaid

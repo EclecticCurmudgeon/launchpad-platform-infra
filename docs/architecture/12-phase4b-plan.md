@@ -1,7 +1,10 @@
 # 12 — Phase 4b plan: update an app
 
-**Status:** proposed 2026-10-31; decisions U1–U3 need the owner's answer
-before building. Design: [`09-platform-v2-design.md` §6.8](./09-platform-v2-design.md).
+**Status:** decisions accepted 2026-10-31 (U1–U3 as recommended; no
+backups in the POC; destroying an env removes its whole resource group).
+**Built and validated locally 2026-10-31; rollout pending** (needs P10 and
+a cluster apply). Design: [`09-platform-v2-design.md` §6.8](./09-platform-v2-design.md).
+Process page: [`../processes/update-an-app.md`](../processes/update-an-app.md).
 
 ## Executive summary
 
@@ -49,11 +52,12 @@ flowchart TD
 | 4b.3 | `promote` (API job): read the descriptor at the image's SHA; same resources → today's tag copy; different → `create-environment <to>` with *applied ∪ descriptor* and `image_from` | platform-api |
 | 4b.4 | `update_service(app, resources?, env?, confirmRemove?)`: changes the descriptor (commit to `<app>-src` main) and/or confirms a pending removal on one env after checking that env is Healthy on its current image (U2) | platform-api |
 | 4b.5 | `get_service_status`: per env, applied resources and `pendingRemoval` | platform-api |
-| 4b.6 | Removal safety: storage blob soft delete (7 days); Key Vault soft-deleted, not purged, on a resource removal (full teardown still purges); the removal job prints the per-type recovery note (SQL point-in-time restore command; Service Bus/Redis contents are lost) | modules, workflows |
-| 4b.7 | Backfill: existing envs' `instance.yaml` get `resources` (render already writes it; verify) | gitops |
+| 4b.6 | ~~Removal recovery (soft delete, restore notes)~~ dropped: no backups in the POC. Instead: env destroy removes the whole resource group (`prevent_deletion_if_contains_resources = false`, infra template) | infra template |
+| 4b.7 | ~~Backfill~~ not needed: `instance.yaml` already records `resources` (verified on orders-service) | — |
+| 4b.9 | Live ArgoCD status in-cluster: Role `platform-api-read-applications` (argocd ns, get/list Applications) + `NODE_EXTRA_CA_CERTS`; `src/argocd.ts`. Also gives `get_service_status` live sync/health, which was never configured | cluster, platform-api |
 | 4b.8 | Docs: process page `update-an-app.md`; prerequisite P10 if U1 = new app | platform-infra |
 
-## Decisions (need your answer)
+## Decisions (accepted 2026-10-31, all as recommended)
 
 * **U1. How a push in `<app>-src` starts a Terraform run in `<app>-infra`.**
   The src build can't dispatch another repo's workflow with its own token.
@@ -79,9 +83,9 @@ flowchart TD
 
 ## Rollout (needs you)
 
-1. Answer U1–U3. If U1 is the app: create `launchpad-env-dispatcher` (steps
-   will be in `prerequisites.md` P10) and seed its ID and key.
-2. Push the repos; tag **v0.5.0**; bump `orders-service`.
+1. Create `launchpad-env-dispatcher` and seed it (`prerequisites.md` P10).
+2. Push the repos; tag **v0.5.0**; **Apply Cluster Infrastructure** (Role
+   + ConfigMap); platform-api redeploys on its push; bump `orders-service`.
 3. Prove it on `orders-service`: add `redis` to its descriptor → `ci` gets
    Redis on that push, `qa` doesn't; promote → `qa` gets it; remove it →
    both show "pending removal"; confirm on `ci` → `ci`'s Redis deleted,
@@ -92,6 +96,11 @@ flowchart TD
 * [verify] Adding a repo to an app installation with a classic PAT
   (`PUT /user/installations/{id}/repositories/{repo_id}`) works for a
   personal-account installation.
-* [verify] Blob soft delete and Key Vault soft delete settings in azurerm 4.x.
-* [verify] SQL point-in-time restore of a *deleted* database needs the
-  server to still exist (a removal deletes the server too in our module).
+* [verify] Kubernetes RBAC authorizes the platform-api service account on an
+  AKS cluster with Azure RBAC enabled (it should: Azure RBAC covers Entra
+  identities, Kubernetes RBAC still covers service accounts).
+* [verify] mikefarah `yq` on the runner supports array subtraction
+  (`.resources - .pendingRemoval`) as used in the build and promote steps.
+* Locally verified: the "Decide resources" step logic (add, keep pending,
+  confirm, refuse wrong confirm, refuse confirm with a new image, re-add);
+  API typecheck + 15 tests (5 new for `resourceChanges.ts`).

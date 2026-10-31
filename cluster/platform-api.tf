@@ -92,6 +92,40 @@ resource "kubernetes_config_map" "platform_api" {
     TF_STATE_CONTAINER           = var.app_tf_state_container
     PLATFORM_API_AUDIENCE        = "api://${data.azurerm_client_config.current.tenant_id}/launchpad-platform-api"
     PLATFORM_API_ALLOWED_CLIENTS = data.azuread_application.agent_caller.client_id
+    # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
+    NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+  }
+}
+
+# Live sync/health for get_service_status, and the "healthy before deleting"
+# check of update_service confirmRemove (Phase 4b decision U2): platform-api
+# reads ArgoCD Application objects, read-only, in the argocd namespace only.
+resource "kubernetes_role" "platform_api_argocd_read" {
+  metadata {
+    name      = "platform-api-read-applications"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+  }
+  rule {
+    api_groups = ["argoproj.io"]
+    resources  = ["applications"]
+    verbs      = ["get", "list"]
+  }
+}
+
+resource "kubernetes_role_binding" "platform_api_argocd_read" {
+  metadata {
+    name      = "platform-api-read-applications"
+    namespace = kubernetes_namespace.argocd.metadata[0].name
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role.platform_api_argocd_read.metadata[0].name
+  }
+  subject {
+    kind      = "ServiceAccount"
+    name      = kubernetes_service_account.platform_api.metadata[0].name
+    namespace = kubernetes_namespace.platform.metadata[0].name
   }
 }
 

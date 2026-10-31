@@ -3,8 +3,11 @@
 #
 # Promotes a build: sets env `to`'s image to the exact image env `from` runs
 # (build once, promote). Only the gitops values change; ArgoCD rolls it out.
-# Infrastructure differences between environments stay in each env's tfvars
-# (descriptor-driven infra changes on promote come with Phase 4b).
+# Infrastructure differences between environments stay in each env's tfvars.
+# If the two environments have different resource types, this stops: the
+# promotion also has to change `to`'s resources, which platform-api's
+# `promote` does (it runs create-environment). Decision U3,
+# docs/architecture/12-phase4b-plan.md.
 # Process page: docs/processes/promote.md.
 # ---------------------------------------------------------------------------
 
@@ -53,6 +56,12 @@ jobs:
           src="manifests/$APP/$FROM/values.yaml"; dst="manifests/$APP/$TO/values.yaml"
           [ -f "$src" ] || { echo "::error::$APP-$FROM doesn't exist"; exit 1; }
           [ -f "$dst" ] || { echo "::error::$APP-$TO doesn't exist; create it first (create-environment)"; exit 1; }
+          # Resource types each env should have: applied minus pending removal.
+          want() { yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "manifests/$APP/$1/instance.yaml"; }
+          if [ "$(want "$FROM")" != "$(want "$TO")" ]; then
+            echo "::error::$APP-$FROM has resources $(want "$FROM"), $APP-$TO has $(want "$TO"). This promotion changes $APP-$TO's resources, so run it with platform-api's promote (MCP tool promote), which applies them first."
+            exit 1
+          fi
           tag="$(yq '.components[0].image.tag' "$src")"
           old="$(yq '.components[0].image.tag' "$dst")"
           if [ "$tag" = "$old" ]; then echo "$APP-$TO already runs $tag."; exit 0; fi

@@ -7,6 +7,12 @@
 # ArgoCD deploys at https://<app>-<env>.<base_domain>). Idempotent: running it
 # again reconciles. Process page: docs/processes/create-environment.md.
 #
+# `resources` is what the environment SHOULD have (the descriptor). Additions
+# are applied at once; a resource the environment has but `resources` lacks
+# is kept and recorded as `pendingRemoval` in instance.yaml until a run lists
+# it in `confirm_remove` (on the environment's current image). Removing
+# destroys its data. Process page: docs/processes/update-an-app.md.
+#
 # Runs as the CALLING repo (<app>-infra): its OIDC identity
 # (launchpad-app-workflows), its variables and, via `secrets: inherit`, its
 # MODULE_READER_PRIVATE_KEY and GITOPS_WRITER_PRIVATE_KEY.
@@ -19,7 +25,8 @@ on:
     inputs:
       app: { type: string, required: true }
       env: { type: string, required: true }
-      resources: { type: string, required: false, default: "", description: "comma-separated subset of storage,keyvault" }
+      resources: { type: string, required: false, default: "", description: "comma-separated resource types the env should have (storage,keyvault,sql,servicebus,redis)" }
+      confirm_remove: { type: string, required: false, default: "", description: "comma-separated types to actually remove (destroys their data); only on the env's current image" }
       # A string, not a number: workflow_dispatch from the REST API (how
       # platform-api starts this) delivers every input as a string, and a
       # caller can't pass '8080' into a number input ("Unexpected value").
@@ -126,6 +133,40 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Image tag: $tag"
 
+      # Expand now, contract only when confirmed (docs/processes/update-an-app.md).
+      - name: Decide resources (additions now, removals only when confirmed)
+        id: res
+        env:
+          WANT: ${{ inputs.resources }}
+          CONFIRM: ${{ inputs.confirm_remove }}
+          TAG: ${{ steps.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          inst="gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+          vals="gitops/manifests/$APP/$ENV_NAME/values.yaml"
+          applied="[]"; current=""
+          [ -f "$inst" ] && applied="$(yq -o=json -I=0 '.resources // []' "$inst")"
+          [ -f "$vals" ] && current="$(yq '.components[0].image.tag' "$vals")"
+          csv() { jq -cn --arg r "$1" '$r | split(",") | map(select(length > 0)) | unique'; }
+          want="$(csv "$WANT")"; confirm="$(csv "$CONFIRM")"
+          removed="$(jq -cn --argjson a "$applied" --argjson w "$want" '$a - $w')"
+          bad="$(jq -rn --argjson c "$confirm" --argjson r "$removed" '$c - $r | join(",")')"
+          [ -z "$bad" ] || { echo "::error::confirm_remove lists '$bad', which this run wouldn't remove from $APP-$ENV_NAME (has: $(jq -r 'join(",")' <<<"$applied"))"; exit 1; }
+          if [ "$confirm" != "[]" ] && [ "$TAG" != "$current" ]; then
+            echo "::error::removals run only on $APP-$ENV_NAME's current image ($current), so code that still uses them is never deployed alongside; got $TAG"; exit 1
+          fi
+          pending="$(jq -cn --argjson r "$removed" --argjson c "$confirm" '$r - $c')"
+          effective="$(jq -cn --argjson w "$want" --argjson p "$pending" '$w + $p | unique')"
+          {
+            echo "effective=$(jq -r 'join(",")' <<<"$effective")"
+            echo "pending=$(jq -r 'join(",")' <<<"$pending")"
+            echo "removing=$(jq -r 'join(",")' <<<"$confirm")"
+          } >> "$GITHUB_OUTPUT"
+          echo "applied: $applied  want: $want  -> effective: $effective  pending removal: $pending  removing now: $confirm"
+          if [ "$confirm" != "[]" ]; then
+            echo "::warning::removing $(jq -r 'join(",")' <<<"$confirm") from $APP-$ENV_NAME: their data is deleted"
+          fi
+
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
@@ -156,7 +197,7 @@ jobs:
         working-directory: infra
         run: |
           set -euo pipefail
-          resources_json="$(jq -cn --arg r "${{ inputs.resources }}" '$r | split(",") | map(select(length > 0))')"
+          resources_json="$(jq -cn --arg r "${{ steps.res.outputs.effective }}" '$r | split(",") | map(select(length > 0))')"
           # A brand-new federated credential can still be unknown to some
           # Entra replicas for a minute or more after creation (seen live:
           # azure/login succeeded, Terraform's token request 20 s later got
@@ -247,7 +288,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd platform/tools/render-values && npm ci --no-audit --no-fund)
-          jq -n --arg app "$APP" --arg r "${{ inputs.resources }}" --arg port "${{ inputs.port }}" \
+          jq -n --arg app "$APP" --arg r "${{ steps.res.outputs.effective }}" --arg port "${{ inputs.port }}" \
             '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber)}' > "$RUNNER_TEMP/descriptor.json"
           node platform/tools/render-values/cli.mjs \
             --app "$APP" --env "$ENV_NAME" \
@@ -258,6 +299,10 @@ jobs:
             --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
             --base-domain "$BASE_DOMAIN" \
             --out-dir "gitops/manifests/$APP/$ENV_NAME"
+          # Kept-but-unwanted resources, waiting for confirm_remove.
+          PENDING="${{ steps.res.outputs.pending }}" yq -i \
+            'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
+            "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
 
       - name: Commit to launchpad-gitops
         id: commit
@@ -274,4 +319,9 @@ jobs:
             for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
           fi
           echo "url=https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_OUTPUT"
-          echo "### $APP-$ENV_NAME: https://$APP-$ENV_NAME.$BASE_DOMAIN" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### $APP-$ENV_NAME: https://$APP-$ENV_NAME.$BASE_DOMAIN"
+            echo "Resources: ${{ steps.res.outputs.effective }}"
+            [ -z "${{ steps.res.outputs.removing }}" ] || echo "Removed (data deleted): ${{ steps.res.outputs.removing }}"
+            [ -z "${{ steps.res.outputs.pending }}" ] || echo "**Pending removal** (still there; confirm with update_service confirmRemove): ${{ steps.res.outputs.pending }}"
+          } >> "$GITHUB_STEP_SUMMARY"

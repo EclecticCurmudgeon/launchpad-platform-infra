@@ -11,6 +11,12 @@ another, so what you tested is what you release. Only the deployment record
 in `launchpad-gitops` changes; ArgoCD rolls the target environment forward
 within a few minutes. Both environments must already exist.
 
+If the build's `descriptor.yaml` lists different resource types than the
+target has, the MCP `promote` also changes the target's resources first
+(additions; removals wait for confirmation), see
+[update an app](./update-an-app.md). The GitHub **Promote** button refuses
+that case and only moves images.
+
 ## Workflow
 
 ```mermaid
