@@ -1,0 +1,71 @@
+# The portal (forms for every platform operation)
+
+> **In one sentence:** `https://portal.launchpad.grot.io` gives you a form
+> for every platform operation, a live view of every app and its
+> environments, and a jobs page, after an Entra sign-in that only you pass.
+
+## Executive summary
+
+The portal is the browser face of the same operations agents use over MCP.
+It asks the API for its tool list and builds a form from each tool's input
+schema, so dropdowns, required fields and validation come from the tools
+themselves and a new tool gets a form without portal work. The **Apps** page
+shows each environment's live ArgoCD health, image, resources and pending
+removals, with buttons that open a prefilled form (deploy, promote, change
+resources, confirm a removal, destroy). The **Jobs** page follows long
+operations step by step, with links to their GitHub runs. Destructive forms
+need the app name typed before Run.
+
+## Workflow
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant O as oauth2-proxy (portal.launchpad.grot.io)
+  participant E as Entra ID
+  participant A as platform-api
+  B->>O: GET /portal/
+  O->>E: sign in (only assigned users: you)
+  E-->>O: ID token + access token (Platform.Operate)
+  O->>A: GET /portal/ (static React app)
+  B->>O: POST /mcp (tools/list, tools/call), session cookie
+  O->>A: same request + X-Forwarded-Access-Token
+  A->>A: verify token: portal client, scope, your oid
+  A-->>B: result (jobs run in the background)
+```
+
+## Run it
+
+Open https://portal.launchpad.grot.io (your IP must be on the allowlist,
+see [ingress allowlist](./ingress-allowlist.md)). Sign in with your Entra
+account.
+
+## Automated vs manual
+
+All automated by **Apply Cluster** (`cluster/portal.tf`: Entra app
+`launchpad-portal`, the `Platform.Operate` scope on `launchpad-platform-api`
+with the portal pre-authorized, so no consent prompt; oauth2-proxy; the
+Ingress) and platform-api's own build (the React app is built into its
+image). Adding another person: one more `azuread_app_role_assignment` on
+`azuread_service_principal.portal` **and** their object id in
+`PLATFORM_API_ALLOWED_USERS` (`cluster/platform-api.tf`).
+
+## Where things live
+
+| What | Where |
+|---|---|
+| Portal source (React + Vite) | `launchpad-platform-api/portal/` |
+| Served at `/portal` | `launchpad-platform-api/src/http/app.ts` |
+| User-token rules | `launchpad-platform-api/src/auth/authorize.ts` |
+| Sign-in, Entra apps, oauth2-proxy | `launchpad-platform-infra/cluster/portal.tf` |
+| oauth2-proxy secrets | Kubernetes Secret `oauth2-proxy` in `launchpad-platform` (Terraform) |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Entra says you're not assigned | Only assigned users can sign in; see "Adding another person" |
+| Page loads, every action says 403 | Your object id isn't in `PLATFORM_API_ALLOWED_USERS`, or the token lacks `Platform.Operate`; API logs show `rejected token` with the reason |
+| "Your sign-in expired" | Reload the page |
+| Login loops | oauth2-proxy logs (`kubectl logs deploy/oauth2-proxy -n launchpad-platform`); redirect URI must be `https://portal.launchpad.grot.io/oauth2/callback` |
+| Apps page shows health "unknown" | The API can't read ArgoCD Applications (Role `platform-api-read-applications`) |

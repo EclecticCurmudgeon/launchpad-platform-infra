@@ -9,32 +9,66 @@
 # handed to <app>-infra's create-environment ci instead (additions created
 # before the image is deployed; removals wait for confirmation), dispatched
 # with a launchpad-env-dispatcher token.
-# Process pages: docs/processes/continuous-deployment.md, update-an-app.md.
+# A run started with `commit` (platform-api's `deploy`, or Run workflow in
+# GitHub) deploys that commit of main instead of the pushed one; its image is
+# built only if ACR doesn't have it yet.
+# Process pages: docs/processes/continuous-deployment.md, update-an-app.md, deploy.md.
 # ---------------------------------------------------------------------------
 
 name: wf-build-and-deploy
 
 on:
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      commit:
+        type: string
+        required: false
+        default: ""
+        description: "commit of main to build and deploy (default: the one that triggered the run)"
 
 permissions:
   id-token: write
   contents: read
+
+env:
+  # The commit being deployed, and so the image tag.
+  SHA: ${{ inputs.commit || github.sha }}
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0 # the on-main check needs history
+      # Only commits on main: other refs can't sign in to Azure anyway (the
+      # repo's federated credential trusts main), and main is what ci runs.
+      - name: Check the commit is on main
+        if: inputs.commit != ''
+        run: |
+          set -euo pipefail
+          git fetch -q origin main
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
       - uses: azure/login@v2
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-      - name: Build and push via ACR Tasks
-        run: az acr build --registry "${{ vars.ACR_NAME }}" --image "${{ github.event.repository.name }}:${{ github.sha }}" --image "${{ github.event.repository.name }}:latest" .
-      - name: Summary
-        run: echo "Built ${{ vars.ACR_NAME }}.azurecr.io/${{ github.event.repository.name }}:${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
+      - name: Build and push via ACR Tasks (unless already built)
+        env:
+          REPO: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$REPO" -o tsv 2>/dev/null | grep -qx "$SHA"; then
+            echo "Image $REPO:$SHA is already in ACR; not rebuilding." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tags=(--image "$REPO:$SHA")
+          # :latest follows main's newest commit, not a redeploy of an older one.
+          [ -n "${{ inputs.commit }}" ] || tags+=(--image "$REPO:latest")
+          az acr build --registry "${{ vars.ACR_NAME }}" "${tags[@]}" .
+          echo "Built ${{ vars.ACR_NAME }}.azurecr.io/$REPO:$SHA" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-ci:
     needs: build
@@ -60,6 +94,7 @@ jobs:
 
       - uses: actions/checkout@v4
         with:
+          ref: ${{ env.SHA }}
           path: src
           sparse-checkout: descriptor.yaml
           sparse-checkout-cone-mode: false
@@ -115,10 +150,10 @@ jobs:
           # deliberately lacks (Actions: write only; ledger 51).
           gh api -X POST "repos/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml/dispatches" \
             -f ref=main -f "inputs[env]=ci" -f "inputs[resources]=$RESOURCES" -f "inputs[port]=$PORT" \
-            -f "inputs[image_tag]=${{ github.sha }}" >/dev/null
+            -f "inputs[image_tag]=$SHA" >/dev/null
           {
             echo "### $APP-ci: resources changing to [$RESOURCES]"
-            echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image ${{ github.sha }}."
+            echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image $SHA."
             echo "Removed types stay until confirmed (update_service confirmRemove)."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -127,7 +162,7 @@ jobs:
         working-directory: gitops
         env:
           APP: ${{ vars.APP_NAME }}
-          TAG: ${{ github.sha }}
+          TAG: ${{ env.SHA }}
         run: |
           set -euo pipefail
           dst="manifests/$APP/ci/values.yaml"

@@ -9,7 +9,9 @@ Builds happen once, in `<app>-src`, and land in `ci` automatically.
 Promoting copies that exact image (the commit SHA) from one environment to
 another, so what you tested is what you release. Only the deployment record
 in `launchpad-gitops` changes; ArgoCD rolls the target environment forward
-within a few minutes. Both environments must already exist.
+within a few minutes. With the MCP `promote` (or the portal), a target
+environment that doesn't exist yet is **created** with that image and that
+build's resource types; the GitHub **Promote** button needs both to exist.
 
 If the build's `descriptor.yaml` lists different resource types than the
 target has, the MCP `promote` also changes the target's resources first

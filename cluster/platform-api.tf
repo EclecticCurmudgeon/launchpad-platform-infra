@@ -92,6 +92,10 @@ resource "kubernetes_config_map" "platform_api" {
     TF_STATE_CONTAINER           = var.app_tf_state_container
     PLATFORM_API_AUDIENCE        = "api://${data.azurerm_client_config.current.tenant_id}/launchpad-platform-api"
     PLATFORM_API_ALLOWED_CLIENTS = data.azuread_application.agent_caller.client_id
+    # Portal users (Phase 5): user tokens from the launchpad-portal app, for
+    # these users only (the operator), with scope Platform.Operate (portal.tf).
+    PORTAL_CLIENT_ID           = azuread_application.portal.client_id
+    PLATFORM_API_ALLOWED_USERS = var.platform_keyvault_reader_object_id
     # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
     NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
   }
