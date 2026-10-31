@@ -110,8 +110,12 @@ jobs:
             echo "::error::descriptor.yaml changes ci's resources, but this repo has no ENV_DISPATCHER_APP_ID; ci was NOT updated. Run create_environment (env ci) or update_service, or set up the dispatcher (docs/prerequisites.md P10)."
             exit 1
           fi
-          gh workflow run create-environment.yml -R "${{ github.repository_owner }}/$APP-infra" \
-            -f env=ci -f resources="$RESOURCES" -f port="$PORT" -f image_tag="${{ github.sha }}"
+          # The REST dispatch, not `gh workflow run`: that first reads the repo's
+          # default branch, which needs Contents access the dispatcher app
+          # deliberately lacks (Actions: write only; ledger 51).
+          gh api -X POST "repos/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml/dispatches" \
+            -f ref=main -f "inputs[env]=ci" -f "inputs[resources]=$RESOURCES" -f "inputs[port]=$PORT" \
+            -f "inputs[image_tag]=${{ github.sha }}" >/dev/null
           {
             echo "### $APP-ci: resources changing to [$RESOURCES]"
             echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image ${{ github.sha }}."
