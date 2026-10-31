@@ -2,8 +2,9 @@
 
 **Status:** decisions accepted 2026-10-31: P5-1, P5-2, P5-3, P5-5 as
 recommended; **P5-4 alternative: React + Vite** (built in platform-api's
-Dockerfile, served at `/portal`). **Built and validated locally
-2026-10-31; rollout pending.** Process pages: [`portal.md`](../processes/portal.md),
+Dockerfile, served at `/portal`). **Rolled out 2026-10-31 as v0.6.0** (API fix
+`fd068c0`, ledger 52); MCP side verified live; **browser sign-in test by
+the owner pending**. Process pages: [`portal.md`](../processes/portal.md),
 [`deploy.md`](../processes/deploy.md). Design: [`09-platform-v2-design.md` §8.1](./09-platform-v2-design.md).
 Chat (§8.2) is Phase 6.
 
@@ -101,3 +102,16 @@ flowchart LR
   or invalid tokens incl. a forged `X-Forwarded-Access-Token`).
 * Capacity: oauth2-proxy is ~0.1 GB; the node pool is tight (no resize, per
   the owner). Watch for Pending pods after the apply.
+
+## Live proof (2026-10-31)
+
+| Check | Result |
+|---|---|
+| Apply Cluster | 11 added, 2 changed (Entra portal app + scope + pre-authorization, oauth2-proxy, config); no Pending pods |
+| `https://portal.launchpad.grot.io/portal/` | 302 to Entra sign-in (oauth2-proxy) |
+| `list_apps` | apps with per-env image, resources, live health |
+| `deploy` orders-service `d9c78e6` (older commit) | build skipped ("already in ACR"), ci on `d9c78e6` in ~30 s |
+| `deploy` orders-service (latest) | ci back on `7e58b88` |
+| `deploy` unknown commit | refused ("has no commit") |
+| `promote ci → staging` (no staging yet) | created `orders-service-staging` with ci's image; Synced/Healthy, `/healthz` 200 |
+| Browser: sign in, Apps/Run/Jobs, Destroy staging | **owner, pending** |

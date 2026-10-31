@@ -87,6 +87,13 @@ Since the notes below were written:
   resource group. Verified live on orders-service (add Redis, promote,
   remove, confirm per env). Released as **v0.5.1**. Details:
   `12-phase4b-plan.md`. Next: Phase 5 (portal; backlog 17–18).
+* **v2 Phase 5, 2026-10-31:** portal at `https://portal.launchpad.grot.io`
+  (React + Vite inside platform-api; oauth2-proxy + Entra app
+  `launchpad-portal`, only the operator assigned; the API verifies the
+  user's own token, scope `Platform.Operate`). New tools `deploy` (any commit
+  of main to ci, build skipped if the image exists) and `list_apps`;
+  `promote` creates a missing target env. Released as **v0.6.0**. MCP side
+  verified live; browser test pending. Details: `13-phase5-plan.md`.
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
