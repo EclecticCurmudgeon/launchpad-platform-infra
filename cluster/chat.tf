@@ -19,9 +19,12 @@ resource "random_string" "chat_suffix" {
 # with keys off that check signs in with Entra, so this identity
 # (launchpad-cluster-apply) needs blob data access, granted first. It already
 # manages role assignments here, so this adds no power it couldn't take.
+# Queue too: the provider also reads the account's queue service settings
+# through the data plane.
 resource "azurerm_role_assignment" "cluster_apply_blob_data" {
+  for_each             = toset(["Storage Blob Data Contributor", "Storage Queue Data Contributor"])
   scope                = azurerm_resource_group.this.id
-  role_definition_name = "Storage Blob Data Contributor"
+  role_definition_name = each.value
   principal_id         = data.azurerm_client_config.current.object_id
 }
 
