@@ -2,8 +2,8 @@
 
 **Status:** decisions accepted 2026-10-31 (U1–U3 as recommended; no
 backups in the POC; destroying an env removes its whole resource group).
-**Built and validated locally 2026-10-31; rollout pending** (needs P10 and
-a cluster apply). Design: [`09-platform-v2-design.md` §6.8](./09-platform-v2-design.md).
+**Done and verified live 2026-10-31, released as v0.5.1** (v0.5.0 + the
+REST dispatch fix, ledger 51); `orders-service` is on v0.5.1. Design: [`09-platform-v2-design.md` §6.8](./09-platform-v2-design.md).
 Process page: [`../processes/update-an-app.md`](../processes/update-an-app.md).
 
 ## Executive summary
@@ -96,11 +96,22 @@ flowchart TD
 * [verify] Adding a repo to an app installation with a classic PAT
   (`PUT /user/installations/{id}/repositories/{repo_id}`) works for a
   personal-account installation.
-* [verify] Kubernetes RBAC authorizes the platform-api service account on an
-  AKS cluster with Azure RBAC enabled (it should: Azure RBAC covers Entra
-  identities, Kubernetes RBAC still covers service accounts).
-* [verify] mikefarah `yq` on the runner supports array subtraction
-  (`.resources - .pendingRemoval`) as used in the build and promote steps.
+* Verified: Kubernetes RBAC authorizes the platform-api service account on
+  this Azure-RBAC cluster (`kubectl auth can-i` yes; live status works).
+* Verified: the runner's `yq` handles the array subtraction (build compare
+  step ran both branches correctly).
+* Not live-tested: the GitHub **Promote** button refusing a resource change
+  (U3); its check is the same `yq` expression as the build's.
 * Locally verified: the "Decide resources" step logic (add, keep pending,
   confirm, refuse wrong confirm, refuse confirm with a new image, re-add);
   API typecheck + 15 tests (5 new for `resourceChanges.ts`).
+
+## Live proof (2026-10-31, orders-service)
+
+| Step | Result |
+|---|---|
+| `update_service` resources += redis | descriptor commit → build compared, dispatched `create-environment ci` (env-dispatcher) → Redis created (3 added), then image deployed with `REDIS_HOST`/`REDIS_PORT`; **qa untouched** |
+| `promote ci → qa` (MCP) | "changes qa's resources: +[redis]" → `create-environment qa` → qa has Redis |
+| `update_service` resources −= redis | ci: `pendingRemoval: [redis]`, Redis still there; promote → qa the same |
+| `confirmRemove ["sql"]` on ci | refused: "Nothing to confirm for sql: pending removal is redis" |
+| `confirmRemove ["redis"]` on ci, then qa | each checked Synced/Healthy on its image, then Redis deleted; both envs back to storage + keyvault, `/healthz` 200 |

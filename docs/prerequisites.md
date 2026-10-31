@@ -42,7 +42,7 @@ flowchart LR
 | P7 | GitHub App `launchpad-gitops-writer` | done |
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | not yet (Phase 6) |
-| P10 | GitHub App `launchpad-env-dispatcher` | not yet (Phase 4b) |
+| P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go

@@ -77,7 +77,16 @@ Since the notes below were written:
   **v0.4.2**. Live test found: SQL region restriction (SQL in `centralus`),
   no `sqlcmd` on ubuntu-26.04, SqlClient needs ICU (ledger 47–49).
   `orders-service` (ci, qa) moved to v0.4.2: in-place only, both healthy.
-  Next: Phase 4b (update an app).
+* **v2 Phase 4b, 2026-10-31:** "update an app": resource types follow
+  `descriptor.yaml` (`update_service` or a commit). Additions are created
+  before the code deploys (ci on push via the new `launchpad-env-dispatcher`
+  GitHub App, P10; other envs on promote); removals stay `pendingRemoval`
+  until `update_service confirmRemove`, which first checks the env is
+  Synced/Healthy (platform-api now reads ArgoCD in-cluster, so
+  `get_service_status` shows live health). Env destroy removes the whole
+  resource group. Verified live on orders-service (add Redis, promote,
+  remove, confirm per env). Released as **v0.5.1**. Details:
+  `12-phase4b-plan.md`. Next: Phase 5 (portal; backlog 17–18).
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
