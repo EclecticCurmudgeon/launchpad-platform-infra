@@ -15,6 +15,21 @@ resource "random_string" "chat_suffix" {
   upper   = false
 }
 
+# Terraform itself checks a new account's blob service after creating it;
+# with keys off that check signs in with Entra, so this identity
+# (launchpad-cluster-apply) needs blob data access, granted first. It already
+# manages role assignments here, so this adds no power it couldn't take.
+resource "azurerm_role_assignment" "cluster_apply_blob_data" {
+  scope                = azurerm_resource_group.this.id
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+resource "time_sleep" "wait_for_cluster_apply_blob_data" {
+  depends_on      = [azurerm_role_assignment.cluster_apply_blob_data]
+  create_duration = "90s"
+}
+
 resource "azurerm_storage_account" "chat" {
   name                            = "${var.prefix}chat${random_string.chat_suffix.result}"
   resource_group_name             = azurerm_resource_group.this.name
@@ -24,6 +39,8 @@ resource "azurerm_storage_account" "chat" {
   min_tls_version                 = "TLS1_2"
   shared_access_key_enabled       = false
   allow_nested_items_to_be_public = false
+
+  depends_on = [time_sleep.wait_for_cluster_apply_blob_data]
 }
 
 # storage_account_id: created through Azure Resource Manager, so Terraform

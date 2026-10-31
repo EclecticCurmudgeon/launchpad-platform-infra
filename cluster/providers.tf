@@ -46,6 +46,10 @@ terraform {
 
 provider "azurerm" {
   features {}
+  # Storage data-plane calls (e.g. the provider's post-create availability
+  # check) use Entra instead of account keys, which chat.tf turns off
+  # (ledger 54).
+  storage_use_azuread = true
 }
 
 # NOTE on apply order: these two providers authenticate using attributes
