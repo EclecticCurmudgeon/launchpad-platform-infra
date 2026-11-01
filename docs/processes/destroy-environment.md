@@ -28,8 +28,9 @@ Or `<app>-infra` → Actions → **Destroy environment**.
 
 ## Automated vs manual
 
-Automated; the confirmation is deliberate. Left behind: the empty namespace
-and the emptied state blob.
+Automated; the confirmation is deliberate. Since chart 0.3.0 the namespace
+is deleted with the environment (decision N1). Left behind: the emptied
+state blob.
 
 ## Where things live
 

@@ -56,8 +56,24 @@ az rest --method get --url "https://management.azure.com/subscriptions/$(az acco
 ```
 
 Set `sql_location = null` in `environments/<env>.tfvars` to keep SQL in the
-resource group's region (once the restriction is lifted by a support request,
-type *Service and subscription limits*).
+resource group's region once the restriction is lifted.
+
+### Asking Azure to lift it (optional, manual)
+
+Only Azure support can lift a region restriction; nothing needs it today
+(`centralus` works).
+
+1. Azure portal → **Help + support → Create a support request**.
+2. Issue type **Service and subscription limits (quotas)**; your
+   subscription; Quota type **SQL Database**.
+3. Details: request **region access** for `East US` (and `East US 2` if you
+   like), resource **SQL Database (logical server)**, one server per app
+   environment; reason: "proof of concept, serverless databases".
+4. Submit; typically answered in 1-3 business days.
+5. **Verify** with the capabilities call above (`Available`), then set
+   `sql_location = null` per environment (or change the template default)
+   and re-run create-environment. Changing a SQL server's region recreates
+   it (data lost; no backups in the POC).
 
 ## Adding a resource type
 

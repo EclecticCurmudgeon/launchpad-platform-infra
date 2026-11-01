@@ -35,7 +35,7 @@ flowchart LR
 | P0 | Accounts and rights | done |
 | P1 | Workstation tools | done |
 | P2 | Cloudflare API token | done |
-| P3 | Entra apps `launchpad-platform-api` + `launchpad-agent-caller` | done (hand-made; automation candidate) |
+| P3 | Entra apps `launchpad-platform-api` + `launchpad-agent-caller` | done; Terraform-managed since Phase 7 |
 | P4 | Graph admin consent for the orchestrator | done |
 | P5 | GitHub classic PAT (`github-token`) | done |
 | P6 | GitHub App `launchpad-module-reader` | done |
@@ -100,15 +100,21 @@ the token.
 **Stored:** GitHub secret `CLOUDFLARE_API_TOKEN`; Terraform copies it to Key Vault `cloudflare-api-token` and Secret `cert-manager/cloudflare-api-token`.
 **Rotate:** create a new token, repeat step 4, run *Apply Cluster*, delete the old token.
 
-## P3. Entra apps for the API's own auth (hand-made)
+## P3. Entra apps for the API's own auth (Terraform-managed since Phase 7)
 
 **Why.** Callers (agents, the portal) get an Entra token **for** the API
 (`launchpad-platform-api`, the resource) as a known client
-(`launchpad-agent-caller`). These two were created by hand before Terraform
-managed identities; the caller's **secret** is Terraform-managed since
-2026-10-29.
+(`launchpad-agent-caller`). These two were created by hand in 2026-09;
+since Phase 7 (2026-11-01) both apps and their service principals are
+Terraform resources (`cluster/entra-apps.tf`, imported, not recreated), as
+is the caller's secret (since 2026-10-29). The old hand-made caller secret
+(`be51e0c6…`) no longer exists (checked 2026-11-01: the caller app has only
+the `terraform-managed` secret).
 
-**Steps** (only on a fresh tenant):
+**Steps:** none on this tenant. On a **fresh** tenant, remove the two
+`import` blocks from `cluster/entra-apps.tf` (they point at this tenant's
+object ids) and Apply Cluster creates both apps. The commands below are the
+original manual route, kept for reference:
 ```fish
 az ad app create --display-name launchpad-platform-api
 az ad app update --id (az ad app list --display-name launchpad-platform-api --query "[0].appId" -o tsv) --identifier-uris "api://(az account show --query tenantId -o tsv)/launchpad-platform-api"
@@ -119,7 +125,7 @@ az ad sp create --id (az ad app list --display-name launchpad-agent-caller --que
 Then run *Apply Cluster* (Terraform adds the caller's secret to Key Vault).
 
 **Verify:** `set -x TOKEN (./scripts/get-caller-token.sh)` succeeds (see [connect an MCP client](./processes/connect-mcp-client.md)).
-**Automation candidate:** both could become Terraform resources like the orchestrator.
+**Status:** automated (Phase 7).
 
 ## P4. Graph admin consent for the orchestrator (deliberate gate)
 

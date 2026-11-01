@@ -488,7 +488,10 @@ Interpretation: `authentication required` / `repository not found` → H2.
 **P2 — hardening toward the real target design**
 
 10. Containerize platform-api; run in AKS with workload identity (removes the orchestrator client secret and the laptop dependency).
-11. GitHub App instead of PATs.
+11. GitHub App instead of PATs. **Decided 2026-11-01 (Phase 7): no change.**
+    platform-api's `github-token` stays a classic PAT: a GitHub App can't
+    reliably create repos in a personal account. Revisit only if the owner
+    moves to a GitHub organization (then an org-installed App can).
 12. Per-user identity passthrough (auth-code/device flow).
 13. Replace per-repo federated credentials (20-credential cap) — see `07-…md` §13.
 14. Descriptor schema for named secrets; more resource types; region input.
@@ -575,6 +578,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 52 | TypeScript | A nested package (platform-api `portal/`) typechecks locally using the **parent** repo's `node_modules/@types` (TypeScript walks up), then fails in the Docker build, which has no parent ("Cannot find name 'process'") | Declare every type package in the nested package itself; test-build it from an isolated copy |
 | 53 | oauth2-proxy | With `provider = "oidc"` and an access token for a custom API scope, sign-in fails with HTTP 500: the ID token has no `groups` claim, so oauth2-proxy fetches it from the profile URL (Graph userinfo) with that access token, and Graph rejects it ("Invalid audience") | `skip_claims_from_profile_url = true` (groups unused). Parallel favicon logins then also log harmless `AADSTS501481 Code_Verifier does not match` |
 | 54 | azurerm 4.x | Creating a storage account with `shared_access_key_enabled = false` fails after the account exists: the provider's "waiting for the Data Plane … Blob Service" check uses an account key (403 `KeyBasedAuthenticationNotPermitted`); the half-made account is then tainted | Provider `storage_use_azuread = true`, and give the applying identity Storage Blob Data Contributor (plus a short wait) before the account is created (`cluster/chat.tf`) |
+| 55 | Terraform | A `-var` given after `-var-file` wins, so `wf-create-environment` passing `-var location=eastus` silently ignored `location` in `environments/<env>.tfvars` (docs offered it as the example override) | Pass `-var location=` only when the workflow input is set (default now empty) |
 
 ---
 

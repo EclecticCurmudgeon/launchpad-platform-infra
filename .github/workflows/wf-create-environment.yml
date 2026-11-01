@@ -33,7 +33,9 @@ on:
       port: { type: string, required: false, default: "8080" }
       image_tag: { type: string, required: false, default: "", description: "exact image tag (the <app>-src commit SHA)" }
       image_from: { type: string, required: false, default: "", description: "copy the image tag from this existing env instead" }
-      location: { type: string, required: false, default: "eastus" }
+      # Empty = the Terraform default (eastus) or `location` in
+      # environments/<env>.tfvars; given, it wins over both.
+      location: { type: string, required: false, default: "" }
       platform_ref:
         type: string
         required: false
@@ -214,6 +216,9 @@ jobs:
           }
           var_file=()
           [ -f "environments/$ENV_NAME.tfvars" ] && var_file=(-var-file="environments/$ENV_NAME.tfvars")
+          # Only when given: a -var after the var file would silently override
+          # `location` in environments/<env>.tfvars (ledger 55).
+          [ -n "${{ inputs.location }}" ] && var_file+=(-var "location=${{ inputs.location }}")
           terraform init -input=false \
             -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
             -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
@@ -222,7 +227,6 @@ jobs:
           tf apply -auto-approve -input=false "${var_file[@]}" \
             -var "app_name=$APP" \
             -var "env=$ENV_NAME" \
-            -var "location=${{ inputs.location }}" \
             -var "enabled_resources=$resources_json" \
             -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}"
           terraform output -json > "$RUNNER_TEMP/tf-outputs.json"

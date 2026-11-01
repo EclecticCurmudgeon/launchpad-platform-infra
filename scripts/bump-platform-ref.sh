@@ -3,10 +3,11 @@
 # bump-platform-ref.sh
 #
 # Moves generated app repos onto a platform release.
-#   <app>-infra: re-synced from launchpad-app-infra-template (its *.tf and
-#     .github/workflows/; the repo is entirely template-owned except
-#     environments/, which is never touched), so it also gets new resource
-#     types and provider upgrades.
+#   <app>-infra: re-synced from launchpad-app-infra-template (its *.tf,
+#     .github/workflows/, README.md, docs/ and environments/README.md; the
+#     repo is entirely template-owned except the environments/*.tfvars
+#     overrides, which are never touched), so it also gets new resource
+#     types, provider upgrades and current docs.
 #   <app>-src: only .github/workflows/build-push.yml is re-synced from
 #     launchpad-dotnet-app-template; the app's own code is never touched.
 # Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=).
@@ -71,6 +72,10 @@ for repo in $repos; do
       rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
       cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
       cp "$INFRA_T/.gitignore" "$dir/.gitignore"
+      # Docs too, so they describe the release the repo is on.
+      cp "$INFRA_T/README.md" "$dir/README.md"
+      rm -rf "$dir/docs"; cp -r "$INFRA_T/docs" "$dir/docs"
+      mkdir -p "$dir/environments"; cp "$INFRA_T/environments/README.md" "$dir/environments/README.md"
       ;;
     *-src)
       mkdir -p "$dir/.github/workflows"

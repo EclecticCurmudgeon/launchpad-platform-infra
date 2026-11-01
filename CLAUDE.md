@@ -59,8 +59,9 @@ deleted (restorable from Entra's deleted items for 30 days); the stale
 `launchpad-acr-helm` secret was removed. An MCP call (`get_service_status`) works in
 Key Vault mode.
 
-1. Caller tokens: `scripts/get-caller-token.sh` (Terraform-managed secret in KV). The one
-   remaining hand-made caller secret (`be51e0c6…`) can be deleted once nothing else uses it.
+1. Caller tokens: `scripts/get-caller-token.sh` (Terraform-managed secret in KV). The old
+   hand-made caller secret (`be51e0c6…`) is gone (checked 2026-11-01); both API Entra apps
+   are Terraform-managed since Phase 7 (`cluster/entra-apps.tf`).
 2. `decommission_service` MCP tool: **verified** 2026-10-29 by fully removing `inventory-service` (repos, RG, vault purged, credentials, GitOps folder), including an idempotent re-run after a transient Graph 409.
 3. Module-read access moved from the expiring `PLATFORM_INFRA_READ_TOKEN` PAT to the
    `launchpad-module-reader` GitHub App (2026-10-29). platform-api's own `GITHUB_TOKEN`

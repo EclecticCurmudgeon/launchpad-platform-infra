@@ -31,8 +31,8 @@ Over MCP: `decommission_service {"appName":"x"}`, then
 
 ## Automated vs manual
 
-Automated. Deliberately left behind: ACR images, the emptied state blobs,
-the empty namespaces.
+Automated. Deliberately left behind: ACR images and the emptied state blobs
+(namespaces are deleted with each environment since chart 0.3.0).
 
 ## Where things live
 
