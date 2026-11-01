@@ -2,8 +2,8 @@
 
 **Status:** decisions accepted 2026-11-01, all as recommended (L1 GitHub +
 cluster, L2 nothing stored, H1 apply-only-the-reviewed-plan, N1 chart-owned
-namespace); `<app>-infra` kept (7.12). **Built and validated locally 2026-11-01,
-release v0.7.0; rollout pending.** 7.6 needed nothing: the old caller
+namespace); `<app>-infra` kept (7.12). **Done and verified live 2026-11-01, release
+v0.7.0.** 7.6 needed nothing: the old caller
 secret was already gone (checked 2026-11-01). Locally verified: cluster
 Terraform validates (imports, ClusterRole, chart 0.3.0), chart lints and
 renders the Namespace, API typecheck + 26 tests (log-tail test new), portal
@@ -84,8 +84,23 @@ flowchart LR
 
 ## Verify items
 
-* [verify] GitHub's job-logs endpoint for a job still **in progress**
-  (completed jobs verified 2026-11-01). If it only serves finished jobs, the
-  view shows live step status and each job's log as soon as it finishes.
-* [verify] Importing the hand-made apps doesn't plan any change to them.
-* [verify] Adopting an existing namespace into the chart doesn't restart pods.
+* Verified: GitHub serves a job's log **only once the job finishes** (404
+  while in progress, ledger 56); the view shows live steps meanwhile and the
+  log the moment the job ends.
+* Verified: the imports planned no change to the apps (`2 to import`, no
+  "and updated").
+* Verified: adopting existing namespaces restarted nothing (qa's pod kept
+  running, 8 h old).
+
+## Live proof (2026-11-01)
+
+| Check | Result |
+|---|---|
+| Plan Cluster | `2 to import, 4 to add, 3 to change, 0 to destroy` (apps imported unchanged, SPs adopted/created, rollout ClusterRole, chart 0.3.0 in the ApplicationSet and config map, usual AKS drift) |
+| Apply Cluster through the gate | "Reviewed plan: run 41338167663 on fcb0ccf, 33 min ago" → "Change list matches the reviewed plan (7 changes, fingerprint 97764392571d)" → `2 imported, 4 added, 3 changed, 0 destroyed` |
+| Namespaces adopted | `orders-service-ci`/`-qa` labelled `app.kubernetes.io/part-of=launchpad`; qa's pod not restarted; all Applications Synced/Healthy |
+| Agents after the import | caller token + `list_apps` work; platform-api's service principal now visible (`51c49a27…`) |
+| Live activity (promote ci → new `tmp`) | steps updated live (checkout → Terraform apply → done); log shown when the job finished; cluster: `OutOfSync/Missing` → `Synced/Healthy`, pod ready, 6 events |
+| Destroy `tmp` | resource group deleted; **namespace deleted** (Terminating, then gone) and the Application removed |
+| Old empty namespaces | 8 v1/pre-fix leftovers (catalog-service, gabage-ci, inventory-service, my-service, orders-service, orders-service-staging, probe-app-ci, probe-res-ci) checked empty and deleted once by hand (one-time; new destroys clean up themselves) |
+| Log tail polish | ends before GitHub's "Post job cleanup." so the tail is the job's own output |

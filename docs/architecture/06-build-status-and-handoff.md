@@ -102,6 +102,15 @@ Since the notes below were written:
   user in an Entra-only storage account, deleted after 30 idle days.
   Verified live by the owner; prompt caching keeps a turn at a fraction of
   a cent. Details: `14-phase6-plan.md`. **All six v2 phases are done.**
+* **Phase 7, 2026-11-01:** live operation view (Jobs → Activity /
+  `get_job_activity`: GitHub steps live, job logs when each job ends, the
+  environment's rollout in the cluster); Apply Cluster applies only the
+  reviewed plan (first gated apply matched, 7 changes); namespaces are
+  deleted with their environment (chart 0.3.0; 8 old empty ones removed);
+  both API Entra apps under Terraform; `<app>-infra` docs current and kept
+  current; `location` override fixed; v2 demo guide and
+  `docs/how-launchpad-works.md`. Released as **v0.7.0**. Details:
+  `15-phase7-plan.md`.
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,

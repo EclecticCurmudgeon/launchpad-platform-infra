@@ -66,6 +66,6 @@ Automated.
 
 | Symptom | Fix |
 |---|---|
-| "GitHub shows this job's log once the job finishes" | Normal for a running job (if GitHub doesn't serve partial logs); steps still update live |
+| "GitHub shows this job's log once the job finishes" | Normal: GitHub serves a job's log only after it finishes (verified; ledger 56). The steps update live meanwhile |
 | No cluster section | Not an environment operation, or the API isn't in the cluster |
 | "No live detail (the API restarted…)" | Jobs are in memory; follow the GitHub run links, or `get_service_status` |

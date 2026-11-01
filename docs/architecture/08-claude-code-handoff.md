@@ -579,6 +579,7 @@ Interpretation: `authentication required` / `repository not found` → H2.
 | 53 | oauth2-proxy | With `provider = "oidc"` and an access token for a custom API scope, sign-in fails with HTTP 500: the ID token has no `groups` claim, so oauth2-proxy fetches it from the profile URL (Graph userinfo) with that access token, and Graph rejects it ("Invalid audience") | `skip_claims_from_profile_url = true` (groups unused). Parallel favicon logins then also log harmless `AADSTS501481 Code_Verifier does not match` |
 | 54 | azurerm 4.x | Creating a storage account with `shared_access_key_enabled = false` fails after the account exists: the provider's "waiting for the Data Plane … Blob Service" check uses an account key (403 `KeyBasedAuthenticationNotPermitted`); the half-made account is then tainted | Provider `storage_use_azuread = true`, and give the applying identity Storage Blob Data Contributor (plus a short wait) before the account is created (`cluster/chat.tf`) |
 | 55 | Terraform | A `-var` given after `-var-file` wins, so `wf-create-environment` passing `-var location=eastus` silently ignored `location` in `environments/<env>.tfvars` (docs offered it as the example override) | Pass `-var location=` only when the workflow input is set (default now empty) |
+| 56 | GitHub Actions API | `GET /repos/{o}/{r}/actions/jobs/{id}/logs` returns 404 while the job is **in progress** and the full log once it has finished; there's no API for live log lines | The live view shows step status live and each job's log when it ends (`src/activity.ts`) |
 
 ---
 
