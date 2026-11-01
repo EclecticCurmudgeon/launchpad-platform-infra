@@ -209,7 +209,7 @@ variables (the App ID is read from Key Vault). Only the
 `GITOPS_WRITER_PRIVATE_KEY` secret stays manual, because the `.pem` only ever
 exists on your machine.
 
-## P9. Anthropic API key (Phase 6, done 2026-11-01)
+## P9. Anthropic API key (Phase 6)
 
 **Why.** The portal's chat panel calls the Claude API; only Anthropic's
 console can issue the key. Without it the chat tab is simply hidden.
