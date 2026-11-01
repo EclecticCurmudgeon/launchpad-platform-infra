@@ -41,7 +41,7 @@ flowchart LR
 | P6 | GitHub App `launchpad-module-reader` | done |
 | P7 | GitHub App `launchpad-gitops-writer` | done |
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
-| P9 | Anthropic API key | not yet (Phase 6, needed for chat) |
+| P9 | Anthropic API key | done (2026-11-01) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
@@ -209,7 +209,7 @@ variables (the App ID is read from Key Vault). Only the
 `GITOPS_WRITER_PRIVATE_KEY` secret stays manual, because the `.pem` only ever
 exists on your machine.
 
-## P9. Anthropic API key (Phase 6)
+## P9. Anthropic API key (Phase 6, done 2026-11-01)
 
 **Why.** The portal's chat panel calls the Claude API; only Anthropic's
 console can issue the key. Without it the chat tab is simply hidden.

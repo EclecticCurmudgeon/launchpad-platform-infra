@@ -5,7 +5,7 @@
 included, needs a click)**, **C3 alternative (conversations saved per user,
 30-day retention)**, C4 as recommended (streaming). Effort `medium` (chat;
 cost). Refusal fallbacks dropped: that default is for Opus/Fable; refusals
-are shown in the panel. **Built and validated locally; rollout pending.**
+are shown in the panel. **Done and verified live 2026-11-01** (storage fix: ledger 54).
 Process page: [`../processes/chat.md`](../processes/chat.md). Design: [`09-platform-v2-design.md` §8.2](./09-platform-v2-design.md).
 Needs prerequisite **P9** (Anthropic API key).
 
@@ -108,3 +108,13 @@ API's memory.
   container through ARM with shared keys off.
 * [verify] The browser-held conversation replays thinking blocks
   unchanged (append-only; no edits to earlier turns).
+
+## Live proof (2026-11-01)
+
+| Check | Result |
+|---|---|
+| Apply Cluster | first attempt failed (provider's storage availability check used a key; ledger 54); after the fix: 7 added, 2 changed, 1 destroyed (the tainted account) |
+| Storage | `launchpadchatsgpsa0`, shared keys off, lifecycle rule deletes blobs not modified for 30 days |
+| API | restarted with `claude-sonnet-5`, effort `medium`; no "chat panel off" |
+| Owner in the browser | lookup drafted (`list_apps`), run, answered; `promote` drafted and handled; owner: "everything looks good" |
+| Token use (API log, 6 turns) | first turn writes ~4.2K tokens to the cache (tools + system prompt); later turns read 4.2-5K cached and write only the new turn (52-362); output 38-239. Estimated cost for the whole session ≈ $0.02 at Sonnet 5 rates (inferred from the token counts) |

@@ -95,7 +95,13 @@ Since the notes below were written:
   `promote` creates a missing target env. Released as **v0.6.0**. MCP side
   verified live, including the owner signing in and destroying a test env
   from the browser (actions logged with the user's name). Details:
-  `13-phase5-plan.md`. Next: Phase 6 (chat panel; prerequisite P9).
+  `13-phase5-plan.md`.
+* **v2 Phase 6, 2026-11-01:** chat panel in the portal (`claude-sonnet-5`,
+  effort medium, streamed): Claude drafts operations as the usual forms and
+  the user runs or skips each (lookups included); conversations saved per
+  user in an Entra-only storage account, deleted after 30 idle days.
+  Verified live by the owner; prompt caching keeps a turn at a fraction of
+  a cent. Details: `14-phase6-plan.md`. **All six v2 phases are done.**
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,
