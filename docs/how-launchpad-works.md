@@ -165,8 +165,9 @@ app completely (dry run first). [Destroy](./processes/destroy-environment.md),
 
 Every long operation returns a **job**. The portal's Jobs page (or the
 `get_job_activity` tool) shows live which GitHub job and step is running,
-each job's log, and for environments the ArgoCD sync and the pods coming up
-with their events. [Jobs](./processes/jobs.md)
+each job's log as soon as that job finishes (GitHub doesn't serve logs
+mid-job), and for environments the ArgoCD sync and the pods coming up with
+their events. [Jobs](./processes/jobs.md)
 
 ### 8. Chat
 
