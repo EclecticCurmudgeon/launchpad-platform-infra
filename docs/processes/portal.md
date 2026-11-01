@@ -12,7 +12,10 @@ schema, so dropdowns, required fields and validation come from the tools
 themselves and a new tool gets a form without portal work. The **Apps** page
 shows each environment's live ArgoCD health, image, resources and pending
 removals, with buttons that open a prefilled form (deploy, promote, change
-resources, confirm a removal, destroy). The **Jobs** page follows long
+resources, confirm a removal, destroy), and an **ArgoCD ↗** link per
+environment (also in each job's Activity panel). **Change resources** opens
+with the app's current resource types ticked (from `descriptor.yaml`), so
+you only add or untick. The **Jobs** page follows long
 operations step by step, with links to their GitHub runs. Destructive forms
 need the app name typed before Run.
 

@@ -35,6 +35,9 @@ flowchart TD
 
 ## Run it
 
+In the portal: **Apps → Change resources** on the app. The form opens with
+its current resource types ticked; tick to add, untick to remove, **Run**.
+
 Over MCP (any client, see [connect an MCP client](./connect-mcp-client.md)):
 
 ```text
