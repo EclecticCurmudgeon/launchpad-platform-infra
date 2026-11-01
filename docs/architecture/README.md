@@ -7,6 +7,12 @@ you shouldn't need access to anything outside this git repo (and the four
 sibling repos it references by name) to understand what this project is,
 why it's built the way it is, and what state it's actually in.
 
+**Start with [`../how-launchpad-works.md`](../how-launchpad-works.md)**: the
+current end-to-end explanation (platform v2), with diagrams. The numbered
+documents below are the original (v1) context and design; `09`-`15` are the
+v2 design and its phase plans with live results; `08` holds the gotcha
+ledger.
+
 Not technical, or just need the five-minute version first? Start with
 these two instead of the numbered list below:
 

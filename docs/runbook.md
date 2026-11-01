@@ -1,5 +1,9 @@
 # End-to-end bootstrap runbook
 
+> **Superseded (v1 manual bootstrap and demo).** The current end-to-end explanation (platform v2, v0.7.0) is
+> [`how-launchpad-works.md`](./how-launchpad-works.md); one page per process in
+> [`processes/`](./processes/README.md). Kept for history.
+
 > **Superseded for running the demo.** [`poc-demo-guide.md`](./poc-demo-guide.md)
 > is the current, complete, from-scratch procedure (it includes the Key Vault
 > secrets automation, the ACR anonymous-pull two-step, and the known

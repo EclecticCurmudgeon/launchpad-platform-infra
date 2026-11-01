@@ -1,5 +1,9 @@
 # Executive summary
 
+> **The problem statement below is still accurate; the solution description is v1.** The current end-to-end explanation (platform v2, v0.7.0) is
+> [`how-launchpad-works.md`](../how-launchpad-works.md); one page per process in
+> [`processes/`](../processes/README.md). Kept for history.
+
 **Launchpad is a proof-of-concept agentic platform that turns "we need a
 new backend service" from a multi-month, three-team coordination problem
 into a single automated request that finishes in minutes.**

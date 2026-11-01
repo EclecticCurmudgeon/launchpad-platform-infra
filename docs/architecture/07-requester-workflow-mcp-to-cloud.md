@@ -1,5 +1,9 @@
 # The requester's workflow: MCP → API → tool calls → running service
 
+> **Superseded: this describes the v1 design (Sept-Oct 2026: laptop-hosted API, one long synchronous scaffold, ci only).** The current end-to-end explanation (platform v2, v0.7.0) is
+> [`how-launchpad-works.md`](../how-launchpad-works.md); one page per process in
+> [`processes/`](../processes/README.md). Kept for history.
+
 **Audience:** anyone who needs to understand — or debug, or extend — what
 happens between *"someone asks for a new service"* and *"a service is
 running in the cluster"*. This is the focused, end-to-end walkthrough of

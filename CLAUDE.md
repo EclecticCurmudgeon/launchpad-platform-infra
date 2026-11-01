@@ -7,6 +7,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 
 ## Read these first (in this order)
 
+0. `launchpad-platform-infra/docs/how-launchpad-works.md` — **the current end-to-end explanation (v2)**: parts, flows, security, glossary.
 1. `launchpad-platform-infra/docs/architecture/08-claude-code-handoff.md` — full state, rules, gotchas, backlog. **Read before doing anything non-trivial.**
 2. `launchpad-platform-infra/docs/architecture/07-requester-workflow-mcp-to-cloud.md` — MCP → API → tool calls → workflow.
 3. `launchpad-platform-infra/docs/poc-demo-guide.md` — how to run the demo from scratch.
@@ -18,9 +19,9 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 | Repo | What it is |
 |---|---|
 | `launchpad-platform-infra` | Terraform foundation (AKS, ACR, ArgoCD, Key Vault), shared modules, shared Helm chart, all architecture docs |
-| `launchpad-platform-api` | Node/TS MCP server + orchestrator (`scaffold_service`, `get_service_status`) |
+| `launchpad-platform-api` | The platform's one application: MCP tools (`/mcp`), the portal (`/portal`), chat (`/portal/api`) |
 | `launchpad-gitops` | ArgoCD ApplicationSet + `manifests/<app>/` folders |
-| `launchpad-app-infra-template` | GitHub template → `<app>-infra` (per-app Terraform + `plan-apply.yml`) |
+| `launchpad-app-infra-template` | GitHub template → `<app>-infra` (per-app Terraform + create/promote/destroy environment workflows) |
 | `launchpad-dotnet-app-template` | GitHub template → `<app>-src` (.NET app + `build-push.yml`) |
 
 ## Non-negotiable working rules
@@ -42,7 +43,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 
 * GitHub owner: `EclecticCurmudgeon`. Region `eastus`.
 * Identities: `launchpad-cluster-apply` (runs `apply-cluster.yml`), `launchpad-app-workflows` (generated repos' CI), `launchpad-orchestrator` (platform-api → Graph; Terraform-managed), `launchpad-platform-api` (resource app), `launchpad-agent-caller` (caller app). Don't mix them up.
-* `scaffold_service` is a single long synchronous MCP call (8–27 min). No rollback; not re-runnable for a half-bootstrapped name.
+* Long operations (`scaffold_service`, environments, promote, deploy, update_service, decommission) return a **job id** at once; follow with `get_job` / `get_job_activity` or the portal Jobs page. Scaffold takes ~10 min; no rollback; not re-runnable for a half-bootstrapped name (decommission it first).
 * platform-api commands: `npm install`, `npm run typecheck`, `npm run dev`, `npm test`.
 * Terraform gotchas: one `required_providers` per module; every declared var must be passed in CI even with `-target`.
 
