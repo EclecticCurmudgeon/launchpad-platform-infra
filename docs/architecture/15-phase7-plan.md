@@ -2,7 +2,12 @@
 
 **Status:** decisions accepted 2026-11-01, all as recommended (L1 GitHub +
 cluster, L2 nothing stored, H1 apply-only-the-reviewed-plan, N1 chart-owned
-namespace); `<app>-infra` kept (7.12). Building.
+namespace); `<app>-infra` kept (7.12). **Built and validated locally 2026-11-01,
+release v0.7.0; rollout pending.** 7.6 needed nothing: the old caller
+secret was already gone (checked 2026-11-01). Locally verified: cluster
+Terraform validates (imports, ClusterRole, chart 0.3.0), chart lints and
+renders the Namespace, API typecheck + 26 tests (log-tail test new), portal
+build, workflow hygiene.
 
 ## Executive summary
 
