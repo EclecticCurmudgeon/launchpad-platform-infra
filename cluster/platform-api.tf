@@ -91,7 +91,7 @@ resource "kubernetes_config_map" "platform_api" {
     TF_STATE_SA                  = var.app_tf_state_storage_account
     TF_STATE_CONTAINER           = var.app_tf_state_container
     PLATFORM_API_AUDIENCE        = "api://${data.azurerm_client_config.current.tenant_id}/launchpad-platform-api"
-    PLATFORM_API_ALLOWED_CLIENTS = data.azuread_application.agent_caller.client_id
+    PLATFORM_API_ALLOWED_CLIENTS = azuread_application.agent_caller.client_id
     # Portal users (Phase 5): user tokens from the launchpad-portal app, for
     # these users only (the operator), with scope Platform.Operate (portal.tf).
     PORTAL_CLIENT_ID           = azuread_application.portal.client_id
@@ -183,4 +183,39 @@ locals {
 
 output "platform_api_url" {
   value = "https://${local.platform_api_host}"
+}
+
+# Live operation view (Phase 7, decision L1): platform-api reads app
+# rollouts (pods, their events, deployments, replica sets) in any namespace,
+# read-only; no secrets, no writes, no pod logs.
+resource "kubernetes_cluster_role" "platform_api_rollout_read" {
+  metadata {
+    name = "platform-api-rollout-read"
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["pods", "events"]
+    verbs      = ["get", "list", "watch"]
+  }
+  rule {
+    api_groups = ["apps"]
+    resources  = ["deployments", "replicasets"]
+    verbs      = ["get", "list", "watch"]
+  }
+}
+
+resource "kubernetes_cluster_role_binding" "platform_api_rollout_read" {
+  metadata {
+    name = "platform-api-rollout-read"
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "ClusterRole"
+    name      = kubernetes_cluster_role.platform_api_rollout_read.metadata[0].name
+  }
+  subject {
+    kind      = "ServiceAccount"
+    name      = kubernetes_service_account.platform_api.metadata[0].name
+    namespace = kubernetes_namespace.platform.metadata[0].name
+  }
 }

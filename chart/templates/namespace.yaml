@@ -1,0 +1,19 @@
+{{- /*
+  The environment's own namespace, as a resource of this release (Phase 7,
+  decision N1). ArgoCD's CreateNamespace only creates a namespace and never
+  deletes it, so destroyed environments used to leave an empty one behind.
+  Listed here, ArgoCD tracks it and deletes it with the Application. An
+  existing namespace is adopted (labels added, nothing restarted). The
+  Prune=false option keeps a sync from ever deleting it while the
+  Application exists; deleting the Application still removes it.
+*/}}
+{{- if .Values.namespace.manage }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: launchpad
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
+{{- end }}

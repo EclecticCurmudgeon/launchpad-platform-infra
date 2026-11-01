@@ -69,3 +69,8 @@ ingress:
 networkPolicy:
   enabled: false
   ingressNamespace: traefik
+
+# The environment's namespace is part of the release, so ArgoCD deletes it
+# when the environment is destroyed (templates/namespace.yaml).
+namespace:
+  manage: true

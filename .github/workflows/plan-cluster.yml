@@ -5,6 +5,11 @@
 # anything: same identity, backend, variables and providers, but `terraform
 # plan` instead of the two applies. Use it before risky changes (provider
 # upgrades, AKS settings) and read the plan in the run's summary.
+#
+# It is also the review gate (Phase 7, decision H1): the run keeps a list of
+# the changes (resource address + action, sorted; no values, so no secrets)
+# as the artifact `plan-changes`. Apply Cluster Infrastructure takes this
+# run's id and applies only if its own plan has exactly the same list.
 # Process page: docs/processes/cluster-apply.md.
 # ---------------------------------------------------------------------------
 
@@ -24,7 +29,6 @@ jobs:
     permissions:
       id-token: write
       contents: read
-    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers (see header comment)
     defaults:
       run:
         working-directory: cluster
@@ -80,10 +84,25 @@ jobs:
       - name: Terraform plan (no changes are made)
         run: |
           set -o pipefail
-          terraform plan -input=false -no-color -lock-timeout=5m | tee "$RUNNER_TEMP/plan.txt"
+          # The plan file stays on this runner (it holds values, including
+          # secrets); only the change list below leaves it.
+          terraform plan -input=false -no-color -lock-timeout=5m -out="$RUNNER_TEMP/tfplan" | tee "$RUNNER_TEMP/plan.txt"
+          terraform show -json "$RUNNER_TEMP/tfplan" \
+            | jq -r '.resource_changes[] | select(.mode == "managed" and .change.actions != ["no-op"]) | "\(.change.actions | join(",")) \(.address)"' \
+            | sort > "$RUNNER_TEMP/plan-changes.txt"
+          fingerprint="$(sha256sum "$RUNNER_TEMP/plan-changes.txt" | cut -c1-12)"
           {
             echo "## Terraform plan (cluster/)"
             echo '```'
             grep -E '^  # |^Plan:|^No changes|will be (created|updated|destroyed|replaced)|must be replaced' "$RUNNER_TEMP/plan.txt" || true
             echo '```'
+            echo "**Change list fingerprint:** \`$fingerprint\` ($(wc -l < "$RUNNER_TEMP/plan-changes.txt") changes)."
+            echo "To apply exactly this: \`gh workflow run apply-cluster.yml -R ${{ github.repository }} -f confirm=apply -f plan_run_id=${{ github.run_id }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the change list for Apply Cluster
+        uses: actions/upload-artifact@v4
+        with:
+          name: plan-changes
+          path: ${{ runner.temp }}/plan-changes.txt
+          retention-days: 7

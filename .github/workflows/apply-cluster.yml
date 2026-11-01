@@ -75,16 +75,15 @@
 # missing the User Access Administrator grant above — Contributor alone
 # is not enough to create a role assignment.
 #
-# Recommended hardening (not yet wired up): protect this with a GitHub
-# Environment (e.g. "cluster-apply") with required reviewers, then
-# uncomment the `environment:` line below. That gives a real human
-# approval gate in front of a foundational-infra apply, on top of the
-# typed confirmation input. If you do this, add a SECOND federated
-# credential scoped to that environment (subject
-# repo:<owner>/<repo>:environment:cluster-apply) — the OIDC token's
-# subject claim changes once a run has to pass an Environment gate, so
-# the branch-scoped credential alone won't match anymore.
-# See docs/cluster.md#ci-driven-apply.
+# Review gate (Phase 7, decision H1): "apply only what you reviewed".
+# Run Plan Cluster Infrastructure first, read its plan, then pass its run id
+# as `plan_run_id`. This run refuses unless that plan run succeeded on the
+# same commit within 24 hours AND a fresh plan here has exactly the same
+# change list (addresses + actions); then it applies that fresh plan file.
+# (GitHub's required-reviewer Environments need a paid plan for private
+# repos; this gate is free.) `bootstrap: true` skips the gate and runs the
+# original two-stage apply, for a brand-new cluster, where a full plan isn't
+# possible yet. Process page: docs/processes/cluster-apply.md.
 # ---------------------------------------------------------------------------
 
 name: Apply Cluster Infrastructure
@@ -95,6 +94,14 @@ on:
       confirm:
         description: 'Type "apply" to confirm you want to run terraform apply against Azure'
         required: true
+      plan_run_id:
+        description: "Run id of the Plan Cluster Infrastructure run you reviewed (its summary shows the command)"
+        required: false
+        default: ""
+      bootstrap:
+        description: 'Brand-new cluster only: "true" skips the review gate and runs the two-stage apply'
+        required: false
+        default: "false"
 
 concurrency:
   group: cluster-terraform # shared with update-allowlist.yml
@@ -107,7 +114,7 @@ jobs:
     permissions:
       id-token: write   # required — this is what lets GitHub mint the OIDC token this job exchanges for an Azure token
       contents: read
-    # environment: cluster-apply   # uncomment once the Environment exists with required reviewers (see header comment)
+      actions: read     # read the reviewed plan run and its change list
     defaults:
       run:
         working-directory: cluster
@@ -136,6 +143,33 @@ jobs:
         run: |
           echo "::error::Confirmation input must be exactly 'apply' — got '${{ github.event.inputs.confirm }}'"
           exit 1
+
+      - name: Check the reviewed plan run
+        if: inputs.bootstrap != 'true'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN_RUN_ID: ${{ inputs.plan_run_id }}
+        run: |
+          set -euo pipefail
+          [[ "$PLAN_RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Give plan_run_id: the id of the Plan Cluster Infrastructure run you reviewed (or bootstrap=true for a brand-new cluster)."; exit 1; }
+          run="$(gh api "repos/${{ github.repository }}/actions/runs/$PLAN_RUN_ID")"
+          name="$(jq -r .name <<<"$run")"; concl="$(jq -r .conclusion <<<"$run")"; sha="$(jq -r .head_sha <<<"$run")"; created="$(jq -r .created_at <<<"$run")"
+          [ "$name" = "Plan Cluster Infrastructure" ] || { echo "::error::Run $PLAN_RUN_ID is '$name', not a Plan Cluster Infrastructure run."; exit 1; }
+          [ "$concl" = "success" ] || { echo "::error::Plan run $PLAN_RUN_ID didn't succeed ($concl)."; exit 1; }
+          [ "$sha" = "$GITHUB_SHA" ] || { echo "::error::Plan run $PLAN_RUN_ID planned commit ${sha:0:7}, but main is now ${GITHUB_SHA:0:7}. Run Plan Cluster again and review that."; exit 1; }
+          age=$(( $(date +%s) - $(date -d "$created" +%s) ))
+          [ "$age" -le 86400 ] || { echo "::error::Plan run $PLAN_RUN_ID is older than 24 hours. Run Plan Cluster again."; exit 1; }
+          echo "Reviewed plan: run $PLAN_RUN_ID on ${sha:0:7}, $(( age / 60 )) min ago."
+
+      - name: Download the reviewed change list
+        if: inputs.bootstrap != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: plan-changes
+          run-id: ${{ inputs.plan_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reviewed
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -173,6 +207,7 @@ jobs:
       # provider chicken-and-egg problem entirely, rather than trying to
       # make a single `apply` sequence itself correctly.
       - name: Terraform apply — stage 1 (cluster + registry)
+        if: inputs.bootstrap == 'true'
         run: |
           terraform apply -auto-approve -input=false \
             -target=azurerm_resource_group.this \
@@ -212,7 +247,23 @@ jobs:
           echo "Deleting hand-applied launchpad-apps so the ArgoCD Helm release can own it."
           kubectl delete applicationset launchpad-apps -n argocd --cascade=foreground --wait=true --timeout=5m
 
+      - name: Plan, compare with the reviewed plan, apply it
+        if: inputs.bootstrap != 'true'
+        run: |
+          set -euo pipefail
+          terraform plan -input=false -no-color -lock-timeout=5m -out="$RUNNER_TEMP/tfplan" > "$RUNNER_TEMP/plan.txt"
+          terraform show -json "$RUNNER_TEMP/tfplan" \
+            | jq -r '.resource_changes[] | select(.mode == "managed" and .change.actions != ["no-op"]) | "\(.change.actions | join(",")) \(.address)"' \
+            | sort > "$RUNNER_TEMP/plan-changes.txt"
+          if ! diff -u "$RUNNER_TEMP/reviewed/plan-changes.txt" "$RUNNER_TEMP/plan-changes.txt"; then
+            echo "::error::This plan differs from the one you reviewed (run ${{ inputs.plan_run_id }}): see the diff above (- reviewed, + now). Nothing was applied. Run Plan Cluster again and review it."
+            exit 1
+          fi
+          echo "Change list matches the reviewed plan ($(wc -l < "$RUNNER_TEMP/plan-changes.txt") changes, fingerprint $(sha256sum "$RUNNER_TEMP/plan-changes.txt" | cut -c1-12)); applying it."
+          terraform apply -input=false -auto-approve "$RUNNER_TEMP/tfplan"
+
       - name: Terraform apply — stage 2 (namespace, Key Vault, identities, ArgoCD)
+        if: inputs.bootstrap == 'true'
         run: |
           terraform apply -auto-approve -input=false
 

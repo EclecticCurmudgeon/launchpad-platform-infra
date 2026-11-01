@@ -158,20 +158,16 @@ resource "azurerm_key_vault_secret" "argocd_gitops_repo_password" {
 # `az ad app credential reset` every time someone needed a token. Terraform
 # now adds and rotates one secret on that existing app and writes it to the
 # platform Key Vault; scripts/get-caller-token.sh mints a token from it.
-# The app itself is only looked up (like app_workflows above), not managed:
-# its other secrets, if any, are left alone.
+# Since Phase 7 the app itself is Terraform-managed too (entra-apps.tf); its
+# other secrets, if any, are left alone.
 # ---------------------------------------------------------------------------
-
-data "azuread_application" "agent_caller" {
-  display_name = "${var.prefix}-agent-caller"
-}
 
 resource "time_rotating" "agent_caller_secret" {
   rotation_days = 180
 }
 
 resource "azuread_application_password" "agent_caller" {
-  application_id = data.azuread_application.agent_caller.id
+  application_id = azuread_application.agent_caller.id
   display_name   = "terraform-managed"
 
   rotate_when_changed = {
@@ -181,7 +177,7 @@ resource "azuread_application_password" "agent_caller" {
 
 resource "azurerm_key_vault_secret" "agent_caller_client_id" {
   name         = "agent-caller-client-id"
-  value        = data.azuread_application.agent_caller.client_id
+  value        = azuread_application.agent_caller.client_id
   key_vault_id = module.platform_keyvault.id
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]

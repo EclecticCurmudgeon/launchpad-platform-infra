@@ -1,7 +1,8 @@
 # 15 — Phase 7 plan: live operation logs, tidy-ups, hardening, demo guide
 
-**Status:** proposed 2026-11-01; decisions L1, L2, H1, N1 need the owner's
-answer before building.
+**Status:** decisions accepted 2026-11-01, all as recommended (L1 GitHub +
+cluster, L2 nothing stored, H1 apply-only-the-reviewed-plan, N1 chart-owned
+namespace); `<app>-infra` kept (7.12). Building.
 
 ## Executive summary
 
@@ -42,7 +43,7 @@ flowchart LR
 | 7.12 | `<app>-infra` stays (owner, 2026-11-01: infrastructure is sourced and tagged separately from code). Fix: an app-specific README (what's here: `main.tf`, `.github/workflows/`, `environments/<env>.tfvars` overrides with the list of settings) replacing the stale v1 template text; `bump-platform-ref.sh` also re-syncs `README.md`/`docs/` so they stay current; fix `location` in an env tfvars being silently overridden by the workflow's `-var location=` (the workflow passes it only when given) | infra template, bump script, wf-create-environment |
 | 7.11 | `poc-demo-guide.md` rewritten for v2: scaffold → resources → promote → deploy → update an app → portal → chat → decommission, with timings and costs | docs |
 
-## Decisions (need your answer)
+## Decisions (accepted 2026-11-01, all as recommended)
 
 * **L1. What the live view shows.** *Recommended:* GitHub steps + job logs
   **and** the cluster side (ArgoCD sync/health, pods and their events), which

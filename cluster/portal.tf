@@ -14,17 +14,14 @@
 # is no consent prompt.
 # ---------------------------------------------------------------------------
 
-# The API's own app registration is hand-made (prerequisite P3); Terraform
-# only adds the delegated scope users sign in with, and pre-authorizes the
-# portal for it.
-data "azuread_application" "platform_api" {
-  display_name = "launchpad-platform-api"
-}
+# The API's own app registration (entra-apps.tf) gets the delegated scope
+# users sign in with, and the portal is pre-authorized for it; both are
+# separate resources, so the app resource ignores its `api` block.
 
 resource "random_uuid" "platform_operate_scope" {}
 
 resource "azuread_application_permission_scope" "platform_operate" {
-  application_id = data.azuread_application.platform_api.id
+  application_id = azuread_application.platform_api.id
   scope_id       = random_uuid.platform_operate_scope.result
   value          = "Platform.Operate"
   type           = "User"
@@ -55,7 +52,7 @@ resource "azuread_application" "portal" {
   }
 
   required_resource_access {
-    resource_app_id = data.azuread_application.platform_api.client_id
+    resource_app_id = azuread_application.platform_api.client_id
     resource_access {
       id   = azuread_application_permission_scope.platform_operate.scope_id
       type = "Scope"
@@ -64,7 +61,7 @@ resource "azuread_application" "portal" {
 }
 
 resource "azuread_application_pre_authorized" "portal" {
-  application_id       = data.azuread_application.platform_api.id
+  application_id       = azuread_application.platform_api.id
   authorized_client_id = azuread_application.portal.client_id
   permission_ids       = [azuread_application_permission_scope.platform_operate.scope_id]
 }
