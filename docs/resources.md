@@ -54,7 +54,8 @@ environment from the portal (Apps → **Details → Secrets → Set secret**, a
 write-only form) or `set_secret`; the platform never shows or logs a value,
 and the chat can't set them. The portal shows each secret as *set* or *not
 set*. `db-connection-string` is the platform's own placeholder, always
-present. Names: lowercase letters, digits and hyphens, up to 63.
+present (environments created before v0.8.0 show it as *set* even if it
+still holds the placeholder: it predates the marker tag). Names: lowercase letters, digits and hyphens, up to 63.
 
 ## Per-environment overrides
 

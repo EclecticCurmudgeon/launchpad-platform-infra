@@ -111,6 +111,14 @@ Since the notes below were written:
   current; `location` override fixed; v2 demo guide and
   `docs/how-launchpad-works.md`. Released as **v0.7.0**. Details:
   `15-phase7-plan.md`.
+* **Phase 8, 2026-11-02:** app logs and cost view in the portal; named
+  secrets (descriptor `secrets`, write-only Set secret, files in the pods);
+  per-environment Kubernetes settings (`environments/<env>.k8s.yaml`: pods,
+  resources, probes, autoscaling, env vars; default `/healthz` probes);
+  region at scaffold; scaffold resume; every GitHub Action on Node 24;
+  backlog rewritten; platform admins as an Entra group (P11) with portal
+  Sign out. Released as **v0.8.0**; verified live. Details:
+  `16-phase8-plan.md`.
   Details: `11-phase4-plan.md`.
 * **New documents:** `00-executive-summary.md`, `00-system-overview.md`,
   `07-requester-workflow-mcp-to-cloud.md`, `08-claude-code-handoff.md`,

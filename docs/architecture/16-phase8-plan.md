@@ -1,8 +1,8 @@
 # 16 — Phase 8 plan: app logs, cost view, named secrets, region, housekeeping
 
 **Status:** decisions G1, K1, S1 and E1, E2, E3 accepted 2026-11-02 (all as
-recommended); 8.9 added. **Built and validated locally 2026-11-02,
-release v0.8.0; rollout pending.** Locally verified: chart 0.4.0 lints and
+recommended); 8.9 added. **Done and verified live 2026-11-02, release
+v0.8.0** (+ 8.10 platform admins group). Locally verified: chart 0.4.0 lints and
 renders probes/autoscaler; renderer 9 tests (settings caps, named secrets);
 cluster and template Terraform validate (template against the local
 modules); API typecheck + 29 tests (costs grouping, settings pruning); all
@@ -118,3 +118,22 @@ tool `update_environment_settings`, portal form.
   subscription type (some offers restrict the API).
 * [verify] CSI driver mounts multiple named secrets and picks up a new value
   on rotation (default poll interval) or needs a pod restart.
+
+## Live proof (2026-11-02)
+
+| Check | Result |
+|---|---|
+| Plan / Apply Cluster (gate) | "Change list matches the reviewed plan (13 changes)" → 3 added, 10 changed, 0 destroyed (cost reader, pods/log, chart 0.4.0, admins group grants, group gating, sign-out) |
+| Actions on Node 24 | every run today; `create-github-app-token@v3` works with the numeric App ID as `client-id` too (kept `app-id` for actionlint, ledger 57) |
+| Admins group (8.10) | second person in `launchpad-platform-admins`: portal (after Sign out / in), API, ArgoCD; the API had refused her before the apply ("not an allowed user or in the platform admins group") |
+| orders-service ci/qa re-run on current images | each `1 added` (platform-api Secrets Officer on the env vault); default `/healthz` readiness + liveness probes live, 1/1 ready, 0 restarts |
+| App logs | `get_app_logs` ci: pod ready, restarts, recent output |
+| Costs | platform $7.96 month to date, $3.12 latest day; fixed: `launchpad-tfstate-rg` was read as an app environment (every `launchpad-*` group is now the platform's) |
+| Settings | `update_environment_settings` qa replicas 2 → `qa.k8s.yaml` committed, apply-settings run, 2/2 ready |
+| Named secret | `update_service secrets [test-api-key]` → build handed ci to create-environment (placeholder) → `not set` → `set_secret` → `set` → after ~2.5 min `/mnt/secrets/test-api-key` in the pod with exactly the value set, no restart |
+| Region | `regtest` scaffolded with `location: westus2`: resource group in westus2, `APP_LOCATION=westus2`; decommissioned, all gone |
+| Resume | scaffolding the complete orders-service is refused ("already scaffolded"); the resume path itself (half-finished app) not exercised live |
+
+Known: environments created before v0.8.0 show the platform's
+`db-connection-string` as "set" (their placeholder predates the
+placeholder tag).
