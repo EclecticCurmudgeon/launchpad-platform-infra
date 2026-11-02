@@ -49,9 +49,9 @@ All automated by **Apply Cluster** (`cluster/portal.tf`: Entra app
 `launchpad-portal`, the `Platform.Operate` scope on `launchpad-platform-api`
 with the portal pre-authorized, so no consent prompt; oauth2-proxy; the
 Ingress) and platform-api's own build (the React app is built into its
-image). Adding another person: one more `azuread_app_role_assignment` on
-`azuread_service_principal.portal` **and** their object id in
-`PLATFORM_API_ALLOWED_USERS` (`cluster/platform-api.tf`).
+image). Adding another person: put them in the Entra group
+`launchpad-platform-admins` ([platform admins](./platform-admins.md); one
+command, no apply).
 
 ## Where things live
 
@@ -67,7 +67,7 @@ image). Adding another person: one more `azuread_app_role_assignment` on
 
 | Symptom | Fix |
 |---|---|
-| Entra says you're not assigned | Only assigned users can sign in; see "Adding another person" |
+| Entra says you're not assigned, or 403 after sign-in | Not in `launchpad-platform-admins` (or signed in before being added: sign out and in) ([platform admins](./platform-admins.md)) |
 | Page loads, every action says 403 | Your object id isn't in `PLATFORM_API_ALLOWED_USERS`, or the token lacks `Platform.Operate`; API logs show `rejected token` with the reason |
 | "Your sign-in expired" | Reload the page |
 | Sign-in ends in HTTP 500 | oauth2-proxy logs; "could not get claim groups … Invalid audience" means `skip_claims_from_profile_url` is missing (ledger 53) |

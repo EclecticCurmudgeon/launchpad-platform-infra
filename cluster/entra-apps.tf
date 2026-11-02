@@ -28,10 +28,13 @@ import {
 resource "azuread_application" "platform_api" {
   display_name    = "launchpad-platform-api"
   identifier_uris = ["api://${data.azurerm_client_config.current.tenant_id}/launchpad-platform-api"]
+  # Group ids in access tokens for the API: members of
+  # launchpad-platform-admins may use it (src/auth/authorize.ts).
+  group_membership_claims = ["SecurityGroup"]
 
   lifecycle {
     prevent_destroy = true
-    ignore_changes  = [api, owners, notes, tags, feature_tags, web, single_page_application, public_client, required_resource_access, optional_claims, app_role, group_membership_claims, description, service_management_reference]
+    ignore_changes  = [api, owners, notes, tags, feature_tags, web, single_page_application, public_client, required_resource_access, optional_claims, app_role, description, service_management_reference]
   }
 }
 
@@ -54,4 +57,22 @@ resource "azuread_service_principal" "platform_api" {
 resource "azuread_service_principal" "agent_caller" {
   client_id    = azuread_application.agent_caller.client_id
   use_existing = true
+}
+
+# ---------------------------------------------------------------------------
+# Platform admins (Phase 8): one Entra security group carries full platform
+# access: portal and ArgoCD (admin), the API, AKS cluster admin, platform Key
+# Vault read. You create the group once (prerequisite P11: creating groups
+# needs a directory permission the CI identity deliberately doesn't have) and
+# put its object id in the GitHub variable PLATFORM_ADMINS_GROUP_ID. Then
+# adding a person is only group membership (Entra portal, or
+# scripts/add-platform-admin.sh), effective at their next sign-in, no apply.
+# Until the variable is set nothing changes: per-user assignment stays on.
+# The operator keeps direct grants either way (break-glass).
+# Process page: docs/processes/platform-admins.md.
+# ---------------------------------------------------------------------------
+
+locals {
+  admin_group = var.platform_admins_group_id
+  has_admins  = var.platform_admins_group_id != ""
 }

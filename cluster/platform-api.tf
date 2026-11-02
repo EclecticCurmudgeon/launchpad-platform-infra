@@ -94,8 +94,9 @@ resource "kubernetes_config_map" "platform_api" {
     PLATFORM_API_ALLOWED_CLIENTS = azuread_application.agent_caller.client_id
     # Portal users (Phase 5): user tokens from the launchpad-portal app, for
     # these users only (the operator), with scope Platform.Operate (portal.tf).
-    PORTAL_CLIENT_ID           = azuread_application.portal.client_id
-    PLATFORM_API_ALLOWED_USERS = var.platform_keyvault_reader_object_id
+    PORTAL_CLIENT_ID            = azuread_application.portal.client_id
+    PLATFORM_API_ALLOWED_USERS  = var.platform_keyvault_reader_object_id
+    PLATFORM_API_ALLOWED_GROUPS = local.admin_group
     # Chat panel (Phase 6, chat.tf). The Anthropic key comes from Key Vault
     # (anthropic-api-key, prerequisite P9); without it chat is off.
     # platform-api's own identity (launchpad-orchestrator's service

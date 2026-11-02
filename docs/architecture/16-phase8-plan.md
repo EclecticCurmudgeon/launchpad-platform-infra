@@ -61,6 +61,22 @@ resumed instead of torn down, and the backlog list is brought up to date.
   `az keyvault secret set` or the Azure portal (documented); the API never
   touches secret values.
 
+## Addition 8.10: platform admins as an Entra group (owner, 2026-11-02)
+
+The owner added a second person and asked for group-based access. This
+tenant has no Entra ID P1, so groups can't be *assigned* to the portal or
+ArgoCD apps; instead the apps put group ids in their tokens
+(`group_membership_claims`) and every gate checks membership: oauth2-proxy
+`allowed_groups`, ArgoCD RBAC (`policy.default` none), the API
+(`PLATFORM_API_ALLOWED_GROUPS`); AKS cluster admin and platform Key Vault
+read are Azure role assignments to the group. The CI identity can't create
+groups (deliberately), so the owner creates it once (prerequisite P11) and
+sets `PLATFORM_ADMINS_GROUP_ID`; until then nothing changes (per-user
+assignment stays). The operator keeps direct grants (break-glass). People
+are added with `scripts/add-platform-admin.sh` (also GitHub invitations;
+`PLATFORM_GITHUB_COLLABORATORS` makes platform-api invite them to new app
+repos). Process page: `../processes/platform-admins.md`.
+
 ## Proposed addition 8.9: per-environment Kubernetes settings
 
 Today an environment's `values.yaml` in `launchpad-gitops` is regenerated

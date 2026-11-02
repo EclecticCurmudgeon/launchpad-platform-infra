@@ -28,6 +28,7 @@ flowchart LR
   P7 --> P8[P8 platform-api repo settings]
   P8 --> P10[P10 env-dispatcher app]
   P10 --> P9[P9 Anthropic key, Phase 6]
+  P9 --> P11[P11 platform admins group]
 ```
 
 | # | Item | Status (2026-10-30) |
@@ -43,6 +44,7 @@ flowchart LR
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | done (2026-11-01) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
+| P11 | Entra group `launchpad-platform-admins` | not yet (Phase 8) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
@@ -274,3 +276,28 @@ in its job; that app's `<app>-src` has variable `ENV_DISPATCHER_APP_ID`
 platform-api copies them into each `<app>-src` (variable
 `ENV_DISPATCHER_APP_ID`, secret `ENV_DISPATCHER_PRIVATE_KEY`) at scaffold or
 first `update_service`.
+
+## P11. Entra group `launchpad-platform-admins` (Phase 8)
+
+**Why.** Everyone in this group gets full platform access: portal and
+ArgoCD (admin), the API, AKS cluster admin, platform Key Vault read. Adding
+a person is then just group membership, no apply. Creating a group needs a
+directory permission the CI identity deliberately doesn't have, so you
+create it once. (Group *assignment* to apps would need Entra ID P1, which
+this tenant doesn't have; membership is checked from the sign-in token
+instead. See [platform admins](./processes/platform-admins.md).)
+
+**Steps** (fish):
+```fish
+set G (az ad group create --display-name launchpad-platform-admins --mail-nickname launchpad-platform-admins --description "Full access to the Launchpad platform" --query id -o tsv)
+az ad group member add --group $G --member-id (az ad signed-in-user show --query id -o tsv)
+gh variable set PLATFORM_ADMINS_GROUP_ID -R EclecticCurmudgeon/launchpad-platform-infra --body $G
+```
+Then Plan + Apply Cluster ([cluster apply](./processes/cluster-apply.md)).
+
+**Verify:** the plan shows the group's role assignments (AKS, Key Vault) and
+the portal/ArgoCD apps' `app_role_assignment_required` becoming `false`;
+after the apply, a member who isn't you can sign in to the portal.
+**Stored:** the group in Entra; its id in the GitHub variable
+`PLATFORM_ADMINS_GROUP_ID` (Terraform `platform_admins_group_id`), the API's
+`PLATFORM_API_ALLOWED_GROUPS`, oauth2-proxy `allowed_groups`, ArgoCD's RBAC policy.

@@ -30,6 +30,7 @@ and troubleshooting. One-time manual steps are collected in
 | [Environment settings (Kubernetes)](./environment-settings.md) | portal Settings form or a commit | yes, validated |
 | [App logs](./app-logs.md) | portal Details → Logs, `get_app_logs` | yes |
 | [Cost view](./costs.md) | portal Apps page, `get_costs` | yes |
+| [Platform admins](./platform-admins.md) | `add-platform-admin.sh` or the Entra group | yes, after P11 |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 | [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
 

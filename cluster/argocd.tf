@@ -274,11 +274,12 @@ resource "helm_release" "argocd" {
           })
         }
         rbac = {
-          # Two gates: Entra only lets assigned users sign in, and even then
-          # only the operator's object id (the token's oid claim) is admin.
-          "policy.default" = "role:readonly"
+          # Admin: the operator (oid) and, with an admins group (P11), its
+          # members (groups claim). With the group, sign-in isn't per-user
+          # gated any more, so anyone else gets no access at all.
+          "policy.default" = local.has_admins ? "" : "role:readonly"
           "scopes"         = "[groups, oid]"
-          "policy.csv"     = "g, ${var.platform_keyvault_reader_object_id}, role:admin"
+          "policy.csv"     = join("\n", concat(["g, ${var.platform_keyvault_reader_object_id}, role:admin"], local.has_admins ? ["g, ${local.admin_group}, role:admin"] : []))
         }
       }
       # Mounts the SecretProviderClass above so repo-server has the

@@ -152,3 +152,9 @@ variable "app_tf_state_container" {
   type        = string
   default     = "tfstate"
 }
+
+variable "platform_admins_group_id" {
+  description = "Object id of the Entra security group whose members get full platform access (prerequisite P11; GitHub variable PLATFORM_ADMINS_GROUP_ID). Empty = per-user access for the operator only, as before."
+  type        = string
+  default     = ""
+}

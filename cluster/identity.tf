@@ -203,6 +203,8 @@ resource "azurerm_key_vault_secret" "agent_caller_client_secret" {
 
 resource "azuread_application" "argocd" {
   display_name = "${var.prefix}-argocd"
+  # Group ids in the ID token: ArgoCD makes launchpad-platform-admins admin.
+  group_membership_claims = ["SecurityGroup"]
 
   web {
     redirect_uris = ["https://argocd.${var.base_domain}/auth/callback"]
@@ -223,8 +225,12 @@ resource "azuread_application" "argocd" {
 }
 
 resource "azuread_service_principal" "argocd" {
-  client_id                    = azuread_application.argocd.client_id
-  app_role_assignment_required = true
+  client_id = azuread_application.argocd.client_id
+  # With an admins group (P11), membership is the gate: ArgoCD's RBAC gives
+  # admin to the operator and the group and nothing to anyone else
+  # (argocd.tf); group *assignment* would need Entra ID P1, which this tenant
+  # doesn't have. Without the group: per-user assignment, as before.
+  app_role_assignment_required = !local.has_admins
 }
 
 resource "azuread_app_role_assignment" "argocd_operator" {

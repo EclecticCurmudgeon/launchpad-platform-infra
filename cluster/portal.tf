@@ -34,6 +34,8 @@ resource "azuread_application_permission_scope" "platform_operate" {
 
 resource "azuread_application" "portal" {
   display_name = "${var.prefix}-portal"
+  # Group ids in the ID token: oauth2-proxy lets in launchpad-platform-admins only.
+  group_membership_claims = ["SecurityGroup"]
 
   web {
     redirect_uris = ["https://portal.${var.base_domain}/oauth2/callback"]
@@ -67,8 +69,11 @@ resource "azuread_application_pre_authorized" "portal" {
 }
 
 resource "azuread_service_principal" "portal" {
-  client_id                    = azuread_application.portal.client_id
-  app_role_assignment_required = true
+  client_id = azuread_application.portal.client_id
+  # With an admins group (P11), membership is the gate (oauth2-proxy
+  # allowed_groups and the API's own check); group *assignment* would need
+  # Entra ID P1. Without the group: per-user assignment, as before.
+  app_role_assignment_required = !local.has_admins
 }
 
 resource "azuread_app_role_assignment" "portal_operator" {
@@ -135,6 +140,10 @@ resource "helm_release" "oauth2_proxy" {
           # 53). Groups aren't used; access is app assignment + the API's
           # user check.
           skip_claims_from_profile_url = true
+          # With an admins group: only its members (group ids are in the ID
+          # token: the portal app's group_membership_claims).
+          oidc_groups_claim = "groups"
+          %{if local.has_admins}allowed_groups = ["${local.admin_group}"]%{endif}
           upstreams = ["http://platform-api.${kubernetes_namespace.platform.metadata[0].name}.svc.cluster.local:80"]
           pass_access_token = true
           skip_provider_button = true

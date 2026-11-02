@@ -36,6 +36,15 @@ module "platform_keyvault" {
   create_app_secret_placeholder = false
 }
 
+# Platform admins (the group) read the platform vault too (get-caller-token.sh).
+resource "azurerm_role_assignment" "platform_kv_reader_admins" {
+  count                = local.has_admins ? 1 : 0
+  scope                = module.platform_keyvault.id
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = local.admin_group
+  principal_type       = "Group"
+}
+
 # ArgoCD's repo-server also reads from this vault -- its own git
 # credential for launchpad-gitops, see argocd.tf -- via the cluster's
 # kubelet identity + useVMManagedIdentity.

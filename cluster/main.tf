@@ -115,3 +115,11 @@ resource "azurerm_role_assignment" "aks_rbac_admin_operator" {
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
   principal_id         = var.platform_keyvault_reader_object_id
 }
+
+resource "azurerm_role_assignment" "aks_rbac_admin_group" {
+  count                = local.has_admins ? 1 : 0
+  scope                = azurerm_kubernetes_cluster.this.id
+  role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
+  principal_id         = local.admin_group
+  principal_type       = "Group"
+}

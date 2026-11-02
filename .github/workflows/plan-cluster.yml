@@ -50,6 +50,9 @@ jobs:
       TF_VAR_app_tf_state_resource_group: ${{ vars.APP_TF_STATE_RG }}
       TF_VAR_app_tf_state_storage_account: ${{ vars.APP_TF_STATE_SA }}
       TF_VAR_app_tf_state_container: ${{ vars.APP_TF_STATE_CONTAINER }}
+      # Entra group whose members are platform admins (prerequisite P11;
+      # empty = the operator only, per-user access as before).
+      TF_VAR_platform_admins_group_id: ${{ vars.PLATFORM_ADMINS_GROUP_ID || '' }}
 
     steps:
       - name: Checkout repository
