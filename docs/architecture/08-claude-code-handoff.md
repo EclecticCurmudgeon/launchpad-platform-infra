@@ -468,53 +468,47 @@ Interpretation: `authentication required` / `repository not found` → H2.
 
 ---
 
-## 10. Prioritized backlog
+## 10. Backlog (rewritten 2026-11-02, Phase 8)
 
-**P0 — unblock the demo**
+The original numbered items keep their numbers so older references still
+resolve.
 
-1. Fix H1: flip `anonymous_pull_enabled = true`, apply (user pushes + runs workflow).
-2. Run `scripts/seed-platform-secrets.sh <kv-name>` with real values; restart repo-server (H2).
-3. Fix H3 (image name) with user's approval; delete and re-scaffold the two apps.
-4. Diagnose whatever remains (§9).
-5. Run `npm install` in `launchpad-platform-api`; commit `package-lock.json`; start API in Key Vault mode (`AZURE_KEY_VAULT_URI`) — confirm clean start.
+**Open**
 
-**P1 — make it demo-able for real**
+* **13. Federated-credential cap.** Each app repo needs a credential on
+  `launchpad-app-workflows`; Azure allows 20, so about 10 apps (two repos
+  each). Owner (2026-11-02): fine for the POC. Options when needed:
+  pattern-matching ("flexible") federated credentials, or several identities.
+* **14 (part). More resource types.** Owner (2026-11-02): not now, to keep
+  testing costs down.
+* **App log history.** Logs are live-only (decision G1); Azure Container
+  Insights would add searchable history (paid).
+* **NetworkPolicy enforcement.** The chart can render default-deny policies,
+  but the cluster runs no policy engine (decision N1 of Phase 2); needs
+  Cilium/Calico.
+* **Backups.** None in the POC (owner, Phase 4b).
+* **Node pool size.** 2 small nodes (owner: resize only on scheduling
+  problems); settings caps (3 pods, 1 CPU / 1Gi) reflect it.
 
-6. Real agent demo (not Inspector): static-token config or a small token-minting helper; consider tunnel for remote agents.
-7. `get_service_status` with live ArgoCD (needs `ARGOCD_SERVER_URL` reachable + `argocd-auth-token` seeded).
-8. Progress feedback / async job pattern for `scaffold_service` (long synchronous call is the biggest UX problem).
-9. Idempotency / resume for `scaffold_service`. (`decommission_service` was added 2026-10-29: dry run by default, typed confirm, idempotent; see platform-api `docs/scaffold.md`.)
+**Done** (where)
 
-**P2 — hardening toward the real target design**
-
-10. Containerize platform-api; run in AKS with workload identity (removes the orchestrator client secret and the laptop dependency).
-11. GitHub App instead of PATs. **Decided 2026-11-01 (Phase 7): no change.**
-    platform-api's `github-token` stays a classic PAT: a GitHub App can't
-    reliably create repos in a personal account. Revisit only if the owner
-    moves to a GitHub organization (then an org-installed App can).
-12. Per-user identity passthrough (auth-code/device flow).
-13. Replace per-repo federated credentials (20-credential cap) — see `07-…md` §13.
-14. Descriptor schema for named secrets; more resource types; region input.
-15. Environment protection / approval gate on `apply-cluster.yml`.
-
-**P1 (added 2026-10-29) — app lifecycle**
-
-16. **Update an app:** add or remove supported resources on an existing app
-    (e.g. add SQL later) without re-scaffolding. Designed in
-    [`09-platform-v2-design.md`](./09-platform-v2-design.md) §6.8
-    (descriptor travels with the code; expand → deploy → contract; explicit
-    removal confirmation).
-
-**Phase 5 (added 2026-10-31 by the owner) — release controls**
-
-17. **Deploy a version to ci on demand:** an MCP tool (and portal button)
-    that builds and deploys a chosen `<app>-src` commit or branch (default:
-    latest `main`) to `ci`, without needing a push; skips the build when that
-    image is already in ACR. Today `ci` only changes on a push.
-18. **Promote creates the target if missing:** `promote ci → staging` when
-    `staging` doesn't exist creates it with that image (create-environment
-    with `image_from`) instead of failing "has no environment". Same
-    resource rules as Phase 4b.
+| # | Item | Done in |
+|---|---|---|
+| 1-5 | Demo unblockers (ACR pull, seeding, image name, ArgoCD sync, npm install) | 2026-10-28/29, §9 |
+| 6 | Real agent demo: `scripts/get-caller-token.sh`, MCP over `api.launchpad.grot.io` | Phase 2 |
+| 7 | Live ArgoCD status | Phase 4b (in-cluster read) |
+| 8 | Async jobs for long operations (`get_job`) | Phase 3 |
+| 9 | Scaffold resume (run `scaffold_service` again) | Phase 8 |
+| 10 | platform-api in AKS with workload identity | Phase 2 |
+| 11 | GitHub Apps where possible; PAT stays (personal account) | Phase 3, decided Phase 7 |
+| 12 | Per-user sign-in (portal, Entra, user token checked by the API) | Phase 5 |
+| 14 | Named secrets; region at scaffold | Phase 8 |
+| 15 | Apply Cluster gate (apply only the reviewed plan) | Phase 7 |
+| 16 | Update an app (resources follow `descriptor.yaml`) | Phase 4b |
+| 17 | Deploy a version to ci on demand | Phase 5 |
+| 18 | Promote creates a missing target | Phase 5 |
+| — | Live operation view; namespaces deleted with environments; Entra apps in Terraform | Phase 7 |
+| — | App logs, cost view, environment Kubernetes settings, GitHub Actions on Node 24 | Phase 8 |
 
 ---
 

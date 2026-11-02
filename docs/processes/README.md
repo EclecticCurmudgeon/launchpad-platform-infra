@@ -27,6 +27,9 @@ and troubleshooting. One-time manual steps are collected in
 | [Portal](./portal.md) | browser, Entra sign-in | yes |
 | [Deploy a version to ci](./deploy.md) | portal, MCP or Actions | yes |
 | [Chat (draft, then you run)](./chat.md) | portal Chat tab | yes, after P9; every operation needs your click |
+| [Environment settings (Kubernetes)](./environment-settings.md) | portal Settings form or a commit | yes, validated |
+| [App logs](./app-logs.md) | portal Details → Logs, `get_app_logs` | yes |
+| [Cost view](./costs.md) | portal Apps page, `get_costs` | yes |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 | [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
 

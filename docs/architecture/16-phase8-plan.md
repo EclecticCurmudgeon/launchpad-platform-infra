@@ -1,8 +1,16 @@
 # 16 — Phase 8 plan: app logs, cost view, named secrets, region, housekeeping
 
-**Status:** decisions G1, K1, S1 accepted 2026-11-02 (all as
-recommended). Proposed addition 8.9 (per-environment Kubernetes settings)
-awaits the owner's go and decisions E1-E3. Scope from the owner (2026-11-02): app runtime visibility if cheap;
+**Status:** decisions G1, K1, S1 and E1, E2, E3 accepted 2026-11-02 (all as
+recommended); 8.9 added. **Built and validated locally 2026-11-02,
+release v0.8.0; rollout pending.** Locally verified: chart 0.4.0 lints and
+renders probes/autoscaler; renderer 9 tests (settings caps, named secrets);
+cluster and template Terraform validate (template against the local
+modules); API typecheck + 29 tests (costs grouping, settings pruning); all
+16 MCP tools convert to Claude tool definitions (set_secret excluded from
+chat); portal build; apply-settings env detection tested (push, first push,
+manual). Actions: every workflow on current majors (Node 24);
+create-github-app-token v3 takes the numeric App ID as `client-id`
+(ledger 40), to confirm on the first run. Scope from the owner (2026-11-02): app runtime visibility if cheap;
 all housekeeping; named secrets and region (no new resource types: testing
 cost); cost view if cheap. Built together, one release, one rollout round.
 The ~10-app federated-credential limit stays (fine for the POC).

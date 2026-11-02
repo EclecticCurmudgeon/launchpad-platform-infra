@@ -35,6 +35,27 @@ var o = ConfigurationOptions.Parse($"{REDIS_HOST}:{REDIS_PORT}"); o.Ssl = true; 
 await o.ConfigureForAzureWithTokenCredentialAsync(credential);
 ```
 
+## Named secrets
+
+Values an app needs but the platform can't provide (an API key for a third
+party, a webhook secret) are **named secrets** (v0.8.0). List them in the
+app's `descriptor.yaml` (needs `keyvault`), or with **Change resources** /
+`update_service` `secrets`:
+
+```yaml
+resources: [storage, keyvault]
+secrets: [stripe-api-key, webhook-signing-secret]
+```
+
+Each environment's Key Vault then holds a placeholder per name, and every
+pod has the file `/mnt/secrets/<name>` (read it when you need it; a new
+value appears within about 2 minutes without a restart). Set the values per
+environment from the portal (Apps → **Details → Secrets → Set secret**, a
+write-only form) or `set_secret`; the platform never shows or logs a value,
+and the chat can't set them. The portal shows each secret as *set* or *not
+set*. `db-connection-string` is the platform's own placeholder, always
+present. Names: lowercase letters, digits and hyphens, up to 63.
+
 ## Per-environment overrides
 
 In `<app>-infra/environments/<env>.tfvars`: `servicebus_sku = "Standard"`

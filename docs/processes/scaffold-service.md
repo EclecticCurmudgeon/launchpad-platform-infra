@@ -38,12 +38,18 @@ sequenceDiagram
 MCP ([connect a client](./connect-mcp-client.md)):
 `scaffold_service {"appName":"orders-service","resources":["storage","keyvault"]}`,
 then `get_job {"jobId":"…"}`. Names: lowercase, start with a letter,
-hyphens allowed, not `launchpad-*`.
+hyphens allowed, not `launchpad-*`. Optional (v0.8.0): `location` (the
+app's Azure region: eastus, eastus2, centralus, westus2, westus3,
+canadacentral; SQL stays in centralus) and `secrets` (named secrets, see
+[resources](../resources.md#named-secrets)). Portal: **Apps → New app**.
 
 ## Automated vs manual
 
-Fully automated. If a run fails part-way, the name is half-created: clean it
-up with [decommission](./decommission-service.md), then retry.
+Fully automated. If a run fails part-way, run `scaffold_service` again with
+the same name: it **resumes** (reuses the repos it made, re-applies their
+settings and credentials, and creates `ci`). A name whose repos and `ci`
+all exist is refused; [decommission](./decommission-service.md) it first to
+start over.
 
 ## Where things live
 
@@ -55,6 +61,7 @@ creation: [create an environment](./create-environment.md).
 
 | Symptom | Fix |
 |---|---|
-| Job failed at a GitHub run | open the run link in `get_job`; fix; decommission and retry |
-| Login `AADSTS700213` | credential propagation; the API waits 60 s; retry after decommission |
+| Job failed at a GitHub run | open the run link in `get_job` (or Jobs → Activity); fix; run `scaffold_service` again to resume |
+| Login `AADSTS700213` | credential propagation; the API waits 60 s; run `scaffold_service` again to resume |
+| "already scaffolded" | the app exists; use `update_service` / `deploy`, or decommission first |
 | Module download "Invalid username or token" | `launchpad-module-reader` app/key ([prerequisites](../prerequisites.md) P6) |
