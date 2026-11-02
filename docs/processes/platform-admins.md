@@ -67,7 +67,7 @@ or the Entra portal; everything that grants access follows from the group.
 
 | Symptom | Fix |
 |---|---|
-| Portal says 403 / "forbidden" after sign-in | Not in the group yet, or signed in before being added: sign out and in again (tokens carry the group at sign-in) |
+| Portal says "this account isn't allowed to use the platform" | Not in the group yet, or signed in before being added: **Sign out** (top right) and in again (tokens carry the group at sign-in). Before the group is wired (P11 + Apply Cluster) only the operator gets through, even if the person can sign in |
 | ArgoCD shows nothing | Same: sign out and in; check the group membership |
 | `kubectl` Forbidden | Role assignments take a few minutes; guests must `az login --tenant` the platform's tenant |
 | Can't push to a repo | Accept the GitHub invitation |

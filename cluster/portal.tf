@@ -38,7 +38,8 @@ resource "azuread_application" "portal" {
   group_membership_claims = ["SecurityGroup"]
 
   web {
-    redirect_uris = ["https://portal.${var.base_domain}/oauth2/callback"]
+    # The portal's root is where Entra returns after Sign out.
+    redirect_uris = ["https://portal.${var.base_domain}/oauth2/callback", "https://portal.${var.base_domain}/"]
   }
 
   required_resource_access {
@@ -149,6 +150,9 @@ resource "helm_release" "oauth2_proxy" {
           skip_provider_button = true
           reverse_proxy = true
           cookie_secure = true
+          # Sign out goes /oauth2/sign_out?rd=<Entra logout>, so the session
+          # ends at Entra too (lets someone else sign in next).
+          whitelist_domains = ["login.microsoftonline.com"]
           cookie_refresh = "30m"
           # Stream MCP (server-sent events) responses without buffering.
           flush_interval = "1s"

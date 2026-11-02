@@ -70,6 +70,7 @@ command, no apply).
 | Entra says you're not assigned, or 403 after sign-in | Not in `launchpad-platform-admins` (or signed in before being added: sign out and in) ([platform admins](./platform-admins.md)) |
 | Page loads, every action says 403 | Your object id isn't in `PLATFORM_API_ALLOWED_USERS`, or the token lacks `Platform.Operate`; API logs show `rejected token` with the reason |
 | "Your sign-in expired" | Reload the page |
+| Switch account | **Sign out** (top right) ends the portal and the Entra session, then sign in with the other account |
 | Sign-in ends in HTTP 500 | oauth2-proxy logs; "could not get claim groups … Invalid audience" means `skip_claims_from_profile_url` is missing (ledger 53) |
 | Login loops | oauth2-proxy logs (`kubectl logs deploy/oauth2-proxy -n launchpad-platform`); redirect URI must be `https://portal.launchpad.grot.io/oauth2/callback` |
 | Apps page shows health "unknown" | The API can't read ArgoCD Applications (Role `platform-api-read-applications`) |
