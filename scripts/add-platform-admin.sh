@@ -49,7 +49,7 @@ fi
 if [ -n "$GH_LOGIN" ]; then
   gh api "users/$GH_LOGIN" --silent || { echo "No GitHub user '$GH_LOGIN'." >&2; exit 1; }
   current="$(gh variable get PLATFORM_GITHUB_COLLABORATORS -R "$REPO" 2>/dev/null || echo '[]')"
-  jq -cn --argjson c "$current" --arg v "$GH_LOGIN" '$c + [$v] | unique' | gh variable set PLATFORM_GITHUB_COLLABORATORS -R "$REPO" --body-file -
+  jq -cn --argjson c "$current" --arg v "$GH_LOGIN" '$c + [$v] | unique' | gh variable set PLATFORM_GITHUB_COLLABORATORS -R "$REPO"
   repos="$(gh repo list "$OWNER" --limit 500 --json name -q '.[].name' | grep -E '^launchpad-|-(src|infra)$' || true)"
   for r in $repos; do
     gh api -X PUT "repos/$OWNER/$r/collaborators/$GH_LOGIN" -f permission=push --silent && echo "  invited to $r"
