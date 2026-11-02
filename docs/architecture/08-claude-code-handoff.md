@@ -574,6 +574,7 @@ resolve.
 | 54 | azurerm 4.x | Creating a storage account with `shared_access_key_enabled = false` fails after the account exists: the provider's "waiting for the Data Plane … Blob Service" check uses an account key (403 `KeyBasedAuthenticationNotPermitted`); the half-made account is then tainted | Provider `storage_use_azuread = true`, and give the applying identity Storage Blob Data Contributor (plus a short wait) before the account is created (`cluster/chat.tf`) |
 | 55 | Terraform | A `-var` given after `-var-file` wins, so `wf-create-environment` passing `-var location=eastus` silently ignored `location` in `environments/<env>.tfvars` (docs offered it as the example override) | Pass `-var location=` only when the workflow input is set (default now empty) |
 | 56 | GitHub Actions API | `GET /repos/{o}/{r}/actions/jobs/{id}/logs` returns 404 while the job is **in progress** and the full log once it has finished; there's no API for live log lines | The live view shows step status live and each job's log when it ends (`src/activity.ts`) |
+| 57 | actionlint | actionlint 1.7.12 (newest, 2026-03) describes `actions/create-github-app-token@v3` with `app-id` required and no `client-id` (v3.3.0 added `client-id` and deprecated `app-id`), so `client-id:` fails lint ("missing input app-id") | Keep `@v3` (Node 24) with `app-id:` (the numeric App ID; a deprecation notice only) until actionlint learns `client-id` |
 
 ---
 
