@@ -1,0 +1,179 @@
+# ---------------------------------------------------------------------------
+# wf-apply-environment-settings.yml (reusable; called from each <app>-infra repo)
+#
+# Applies an environment's Kubernetes settings
+# (<app>-infra/environments/<env>.k8s.yaml: replicas, resources, probes,
+# autoscaling, env vars; Phase 8 item 8.9). Render-only: reads the
+# environment's Terraform outputs (no apply), re-renders its deployment
+# values with the settings (validated by tools/render-values), and commits
+# them to launchpad-gitops; ArgoCD rolls them out. The image and resources
+# don't change. Process page: docs/processes/environment-settings.md.
+# ---------------------------------------------------------------------------
+
+name: wf-apply-environment-settings
+
+on:
+  workflow_call:
+    inputs:
+      app: { type: string, required: true }
+      env: { type: string, required: true }
+      platform_ref:
+        type: string
+        required: false
+        default: main
+        description: "launchpad-platform-infra ref to take tools/ from (callers pass the ref they call this at)"
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  BASE_DOMAIN: launchpad.grot.io
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: env-${{ inputs.app }}-${{ inputs.env }} # shared with create-environment / promote
+      cancel-in-progress: false
+    env:
+      APP: ${{ inputs.app }}
+      ENV_NAME: ${{ inputs.env }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_USE_OIDC: true
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ "$ENV_NAME" =~ ^[a-z][a-z0-9]{1,7}$ ]] || { echo "::error::env must match ^[a-z][a-z0-9]{1,7}$ (got '$ENV_NAME')"; exit 1; }
+          [[ "$APP" =~ ^[a-z][a-z0-9-]*$ ]] || { echo "::error::invalid app name '$APP'"; exit 1; }
+
+      - name: Mint module-read token
+        id: module-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.MODULE_READER_APP_ID }}
+          private-key: ${{ secrets.MODULE_READER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-platform-infra
+
+      - name: Mint gitops write token
+        id: gitops-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: launchpad-gitops
+
+      - name: Checkout this app's infra repo
+        uses: actions/checkout@v7
+        with:
+          path: infra
+
+      - name: Checkout platform tools
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-platform-infra
+          ref: ${{ inputs.platform_ref }}
+          token: ${{ steps.module-token.outputs.token }}
+          path: platform
+          sparse-checkout: tools
+
+      - name: Checkout launchpad-gitops
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/launchpad-gitops
+          token: ${{ steps.gitops-token.outputs.token }}
+          path: gitops
+
+      - name: Read the environment's current state
+        id: cur
+        run: |
+          set -euo pipefail
+          dir="gitops/manifests/$APP/$ENV_NAME"
+          [ -f "$dir/values.yaml" ] && [ -f "$dir/instance.yaml" ] || { echo "::error::$APP-$ENV_NAME doesn't exist yet; create it first (create-environment)."; exit 1; }
+          {
+            echo "tag=$(yq '.components[0].image.tag' "$dir/values.yaml")"
+            echo "port=$(yq '.components[0].port // 8080' "$dir/values.yaml")"
+            echo "resources=$(yq -o=json -I=0 '.resources // []' "$dir/instance.yaml" | jq -r 'join(",")')"
+            echo "pending=$(yq -o=json -I=0 '.pendingRemoval // []' "$dir/instance.yaml" | jq -r 'join(",")')"
+            echo "secrets=$(yq -o=json -I=0 '.secrets // []' "$dir/instance.yaml" | jq -r 'join(",")')"
+          } >> "$GITHUB_OUTPUT"
+          if [ -f "infra/environments/$ENV_NAME.k8s.yaml" ]; then
+            echo "Settings: infra/environments/$ENV_NAME.k8s.yaml"
+          else
+            echo "No infra/environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."
+          fi
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Configure git for private module access
+        run: git config --global url."https://x-access-token:${{ steps.module-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
+
+      # Outputs only (endpoints, identity, vault name); nothing is applied.
+      - name: Read Terraform outputs
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          terraform init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
+            -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
+            -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
+            -backend-config="key=$APP/$ENV_NAME.tfstate" > /dev/null
+          terraform output -json > "$RUNNER_TEMP/tf-outputs.json"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Render deployment values with the settings
+        env:
+          RESOURCES: ${{ steps.cur.outputs.resources }}
+          SECRETS: ${{ steps.cur.outputs.secrets }}
+          PORT: ${{ steps.cur.outputs.port }}
+          PENDING: ${{ steps.cur.outputs.pending }}
+        run: |
+          set -euo pipefail
+          (cd platform/tools/render-values && npm ci --no-audit --no-fund)
+          jq -n --arg app "$APP" --arg r "$RESOURCES" --arg port "$PORT" --arg s "$SECRETS" \
+            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber), secrets: ($s | split(",") | map(select(length > 0)))}' > "$RUNNER_TEMP/descriptor.json"
+          node platform/tools/render-values/cli.mjs \
+            --app "$APP" --env "$ENV_NAME" \
+            --descriptor "$RUNNER_TEMP/descriptor.json" \
+            --tf-outputs "$RUNNER_TEMP/tf-outputs.json" \
+            --acr-login-server "${{ vars.ACR_NAME }}.azurecr.io" \
+            --image-tag "${{ steps.cur.outputs.tag }}" \
+            --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
+            --base-domain "$BASE_DOMAIN" \
+            --settings "infra/environments/$ENV_NAME.k8s.yaml" \
+            --out-dir "gitops/manifests/$APP/$ENV_NAME"
+          # Keep any pending removal recorded by create-environment.
+          yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
+            "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+
+      - name: Commit to launchpad-gitops
+        working-directory: gitops
+        run: |
+          set -euo pipefail
+          git config user.name "launchpad-gitops-writer[bot]"
+          git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+          git add "manifests/$APP/$ENV_NAME"
+          if git diff --cached --quiet; then
+            echo "No change for $APP-$ENV_NAME: the settings are already applied." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git diff --cached --stat
+          git commit -m "$APP-$ENV_NAME: apply Kubernetes settings"
+          for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
+          echo "### $APP-$ENV_NAME: Kubernetes settings applied; ArgoCD rolls them out." >> "$GITHUB_STEP_SUMMARY"

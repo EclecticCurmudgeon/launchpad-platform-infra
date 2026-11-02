@@ -32,14 +32,14 @@ jobs:
     steps:
       - name: Mint gitops write token
         id: gitops-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          client-id: ${{ vars.GITOPS_WRITER_APP_ID }}
           private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: launchpad-gitops
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/launchpad-gitops
           token: ${{ steps.gitops-token.outputs.token }}
@@ -57,9 +57,10 @@ jobs:
           [ -f "$src" ] || { echo "::error::$APP-$FROM doesn't exist"; exit 1; }
           [ -f "$dst" ] || { echo "::error::$APP-$TO doesn't exist; create it first (create-environment)"; exit 1; }
           # Resource types each env should have: applied minus pending removal.
-          want() { yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "manifests/$APP/$1/instance.yaml"; }
+          # (and named secrets: those need the target vault's placeholders too)
+          want() { yq -o=json -I=0 '{"resources": (((.resources // []) - (.pendingRemoval // [])) | sort), "secrets": ((.secrets // []) | sort)}' "manifests/$APP/$1/instance.yaml"; }
           if [ "$(want "$FROM")" != "$(want "$TO")" ]; then
-            echo "::error::$APP-$FROM has resources $(want "$FROM"), $APP-$TO has $(want "$TO"). This promotion changes $APP-$TO's resources, so run it with platform-api's promote (MCP tool promote), which applies them first."
+            echo "::error::$APP-$FROM has $(want "$FROM"), $APP-$TO has $(want "$TO"). This promotion changes $APP-$TO's resources or secrets, so run it with platform-api's promote (MCP tool promote), which applies them first."
             exit 1
           fi
           tag="$(yq '.components[0].image.tag' "$src")"

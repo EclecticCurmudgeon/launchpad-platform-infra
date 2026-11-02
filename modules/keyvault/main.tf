@@ -69,7 +69,41 @@ resource "azurerm_key_vault_secret" "db_connection_string" {
 
   depends_on = [time_sleep.wait_for_deployer_rbac]
 
+  tags = { "launchpad-placeholder" = "true" }
+
   lifecycle {
-    ignore_changes = [value]
+    ignore_changes = [value, tags]
   }
+}
+
+# ---------------------------------------------------------------------------
+# The app's named secrets (Phase 8 item 8.3): descriptor.yaml `secrets` ->
+# a placeholder per name, mounted as /mnt/secrets/<name> in the pods. The
+# tag marks "not set yet"; set_secret writes the real value as a new version
+# without it. Terraform never touches a value or tag after creation.
+# ---------------------------------------------------------------------------
+
+resource "azurerm_key_vault_secret" "named" {
+  for_each = var.create_app_secret_placeholder ? toset(var.secret_names) : toset([])
+
+  name         = each.value
+  value        = "placeholder-set-a-real-value"
+  key_vault_id = azurerm_key_vault.this.id
+  tags         = { "launchpad-placeholder" = "true" }
+
+  depends_on = [time_sleep.wait_for_deployer_rbac]
+
+  lifecycle {
+    ignore_changes = [value, tags]
+  }
+}
+
+# platform-api writes secret values for you (set_secret, decision S1). It
+# never reads them: the portal shows only whether each one is set.
+resource "azurerm_role_assignment" "operator_secrets_officer" {
+  count = var.create_app_secret_placeholder && var.operator_principal_id != "" ? 1 : 0
+
+  scope                = azurerm_key_vault.this.id
+  role_definition_name = "Key Vault Secrets Officer"
+  principal_id         = var.operator_principal_id
 }

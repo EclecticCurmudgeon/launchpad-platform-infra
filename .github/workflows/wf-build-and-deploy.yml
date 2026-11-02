@@ -38,7 +38,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.SHA }}
           fetch-depth: 0 # the on-main check needs history
@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           git fetch -q origin main
           git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::$SHA is not on main"; exit 1; }
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -79,20 +79,20 @@ jobs:
     steps:
       - name: Mint gitops write token
         id: gitops-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          client-id: ${{ vars.GITOPS_WRITER_APP_ID }}
           private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: launchpad-gitops
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/launchpad-gitops
           token: ${{ steps.gitops-token.outputs.token }}
           path: gitops
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.SHA }}
           path: src
@@ -109,25 +109,29 @@ jobs:
           set -euo pipefail
           inst="gitops/manifests/$APP/ci/instance.yaml"
           want="$(yq -o=json -I=0 '(.resources // []) | sort' src/descriptor.yaml)"
+          want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' src/descriptor.yaml)"
           {
             echo "resources=$(jq -r 'join(",")' <<<"$want")"
+            echo "secrets=$(jq -r 'join(",")' <<<"$want_secrets")"
             echo "port=$(yq '.port // 8080' src/descriptor.yaml)"
           } >> "$GITHUB_OUTPUT"
           if [ ! -f "$inst" ]; then echo "changed=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           have="$(yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "$inst")"
-          if [ "$want" = "$have" ]; then
+          have_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$inst")"
+          # Named secrets also need create-environment (vault placeholders).
+          if [ "$want" = "$have" ] && [ "$want_secrets" = "$have_secrets" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "descriptor resources $want differ from ci's $have"
+            echo "descriptor resources $want / secrets $want_secrets differ from ci's $have / $have_secrets"
           fi
 
       - name: Mint env-dispatch token
         id: dispatch-token
         if: steps.cmp.outputs.changed == 'true' && vars.ENV_DISPATCHER_APP_ID != ''
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.ENV_DISPATCHER_APP_ID }}
+          client-id: ${{ vars.ENV_DISPATCHER_APP_ID }}
           private-key: ${{ secrets.ENV_DISPATCHER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ vars.APP_NAME }}-infra
@@ -138,6 +142,7 @@ jobs:
           APP: ${{ vars.APP_NAME }}
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
           RESOURCES: ${{ steps.cmp.outputs.resources }}
+          SECRET_NAMES: ${{ steps.cmp.outputs.secrets }}
           PORT: ${{ steps.cmp.outputs.port }}
         run: |
           set -euo pipefail
@@ -148,9 +153,13 @@ jobs:
           # The REST dispatch, not `gh workflow run`: that first reads the repo's
           # default branch, which needs Contents access the dispatcher app
           # deliberately lacks (Actions: write only; ledger 51).
+          # secret_names only when declared: an <app>-infra caller from before
+          # v0.8.0 doesn't accept that input (GitHub rejects unknown inputs).
+          extra=()
+          [ -z "$SECRET_NAMES" ] || extra=(-f "inputs[secret_names]=$SECRET_NAMES")
           gh api -X POST "repos/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml/dispatches" \
             -f ref=main -f "inputs[env]=ci" -f "inputs[resources]=$RESOURCES" -f "inputs[port]=$PORT" \
-            -f "inputs[image_tag]=$SHA" >/dev/null
+            -f "inputs[image_tag]=$SHA" "${extra[@]}" >/dev/null
           {
             echo "### $APP-ci: resources changing to [$RESOURCES]"
             echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image $SHA."

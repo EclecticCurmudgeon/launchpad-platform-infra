@@ -25,3 +25,15 @@ variable "create_app_secret_placeholder" {
   type        = bool
   default     = true
 }
+
+variable "secret_names" {
+  description = "The app's named secrets (descriptor.yaml `secrets`): a placeholder is created for each; values are set later (set_secret) and never overwritten."
+  type        = list(string)
+  default     = []
+}
+
+variable "operator_principal_id" {
+  description = "Object ID of platform-api's identity, granted Key Vault Secrets Officer so it can set secret values (set_secret). Empty = no grant."
+  type        = string
+  default     = ""
+}

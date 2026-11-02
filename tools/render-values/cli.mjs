@@ -5,14 +5,15 @@
 //     --descriptor descriptor.yaml --tf-outputs tf-outputs.json \
 //     --acr-login-server launchpadacrxxxx.azurecr.io --image-tag <sha> \
 //     --tenant-id <guid> --base-domain launchpad.grot.io --out-dir out/
-import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import yaml from "js-yaml";
 import { buildChartValues, buildInstanceMetadata, flattenTerraformOutputs } from "./render.mjs";
 
 const required = ["app", "env", "descriptor", "tf-outputs", "acr-login-server", "image-tag", "tenant-id", "base-domain", "out-dir"];
-const { values: a } = parseArgs({ options: Object.fromEntries(required.map((k) => [k, { type: "string" }])) });
+// --settings: environments/<env>.k8s.yaml (optional; a missing file = none).
+const { values: a } = parseArgs({ options: Object.fromEntries([...required, "settings"].map((k) => [k, { type: "string" }])) });
 const missing = required.filter((k) => !a[k]);
 if (missing.length) {
   console.error(`render-values: missing --${missing.join(", --")}`);
@@ -27,15 +28,25 @@ if (descriptor?.app !== a.app) {
 descriptor.resources ??= [];
 const tf = flattenTerraformOutputs(JSON.parse(readFileSync(a["tf-outputs"], "utf8")));
 
-const values = buildChartValues({
-  descriptor,
-  env: a.env,
-  tf,
-  acrLoginServer: a["acr-login-server"],
-  imageTag: a["image-tag"],
-  tenantId: a["tenant-id"],
-  baseDomain: a["base-domain"],
-});
+const settings = a.settings && existsSync(a.settings) ? yaml.load(readFileSync(a.settings, "utf8")) : undefined;
+
+let values;
+try {
+  values = buildChartValues({
+    descriptor,
+    env: a.env,
+    tf,
+    acrLoginServer: a["acr-login-server"],
+    imageTag: a["image-tag"],
+    tenantId: a["tenant-id"],
+    baseDomain: a["base-domain"],
+    settings,
+  });
+} catch (err) {
+  // Shown on the workflow run (and in the portal's job view) as is.
+  console.error(`::error::${err.message}`);
+  process.exit(1);
+}
 const instance = buildInstanceMetadata({ descriptor, env: a.env, tf });
 
 mkdirSync(a["out-dir"], { recursive: true });

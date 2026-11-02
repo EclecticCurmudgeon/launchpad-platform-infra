@@ -3,6 +3,26 @@
 // instance metadata. No I/O here, so it's unit-tested directly.
 // Moved from launchpad-platform-api/src/gitops/renderer.ts (Phase 3).
 
+import { applySettings, validateSettings } from "./settings.mjs";
+
+/** Names an app may give its own Key Vault secrets (descriptor.yaml `secrets`). */
+export const SECRET_NAME = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** The secrets an environment's vault holds and its pods get as files: the
+ *  platform's placeholder plus the app's named secrets (Phase 8 item 8.3). */
+export function secretNames(descriptor) {
+  const named = descriptor.secrets ?? [];
+  for (const n of named) {
+    if (typeof n !== "string" || !SECRET_NAME.test(n)) {
+      throw new Error(`descriptor.yaml secrets: "${n}" isn't a valid name (lowercase letters, digits, hyphens; up to 63)`);
+    }
+  }
+  if (named.length && !descriptor.resources.includes("keyvault")) {
+    throw new Error("descriptor.yaml lists secrets but not the keyvault resource; add keyvault");
+  }
+  return [...new Set(["db-connection-string", ...named])];
+}
+
 /** Name of an app's source repo; the image is pushed under the same name. */
 export const sourceRepoName = (app) => `${app}-src`;
 
@@ -43,22 +63,28 @@ export function resourceEnv(tf) {
  * @param {string} p.imageTag
  * @param {string} p.tenantId
  * @param {string} p.baseDomain  e.g. launchpad.grot.io
+ * @param {object} [p.settings]  parsed environments/<env>.k8s.yaml (validated here)
  */
-export function buildChartValues({ descriptor, env, tf, acrLoginServer, imageTag, tenantId, baseDomain }) {
+export function buildChartValues({ descriptor, env, tf, acrLoginServer, imageTag, tenantId, baseDomain, settings }) {
   const name = instanceName(descriptor.app, env);
+  const k8s = validateSettings(settings);
+  const secrets = secretNames(descriptor); // validates names, and that keyvault is declared
   const needsKeyVault = descriptor.resources.includes("keyvault");
   const spcName = needsKeyVault ? `${name}-secrets` : undefined;
 
   return {
     components: [
-      {
-        name: "web",
-        image: { repository: `${acrLoginServer}/${sourceRepoName(descriptor.app)}`, tag: imageTag },
-        port: descriptor.port ?? 8080,
-        replicas: 1,
-        env: resourceEnv(tf),
-        ...(spcName ? { secretProviderClassName: spcName, secretMountPath: "/mnt/secrets" } : {}),
-      },
+      applySettings(
+        {
+          name: "web",
+          image: { repository: `${acrLoginServer}/${sourceRepoName(descriptor.app)}`, tag: imageTag },
+          port: descriptor.port ?? 8080,
+          replicas: 1,
+          env: resourceEnv(tf),
+          ...(spcName ? { secretProviderClassName: spcName, secretMountPath: "/mnt/secrets" } : {}),
+        },
+        k8s,
+      ),
     ],
     workloadIdentity: { clientId: tf.identity_client_id },
     secretProviderClass: needsKeyVault
@@ -67,9 +93,10 @@ export function buildChartValues({ descriptor, env, tf, acrLoginServer, imageTag
           name: spcName,
           keyvaultName: tf.keyvault_name,
           tenantId,
-          // MVP: one conventionally named secret (created as a placeholder by
-          // modules/keyvault). A descriptor schema for named secrets is backlog.
-          secrets: [{ objectName: "db-connection-string" }],
+          // Each becomes a file /mnt/secrets/<name> in the pods; the vault
+          // gets a placeholder for each (modules/keyvault), values are set
+          // with set_secret.
+          secrets: secrets.map((objectName) => ({ objectName })),
         }
       : { enabled: false },
     ingress: { enabled: true, host: `${name}.${baseDomain}` },
@@ -83,6 +110,7 @@ export function buildInstanceMetadata({ descriptor, env, tf }) {
     app: descriptor.app,
     env,
     resources: descriptor.resources,
+    ...(descriptor.secrets?.length ? { secrets: [...descriptor.secrets] } : {}),
     namespace: tf.namespace ?? instanceName(descriptor.app, env),
   };
 }

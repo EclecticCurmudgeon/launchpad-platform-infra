@@ -9,6 +9,13 @@ components:
     port: 8080
     replicas: 1
     # resources: optional per component; defaultResources below otherwise.
+    # probes: optional (chart 0.4.0) { readiness, liveness, startup }, each
+    #   { path, port, initialDelaySeconds, periodSeconds, timeoutSeconds,
+    #   failureThreshold } or { enabled: false }; timings default to
+    #   probeDefaults below. The renderer turns readiness + liveness on
+    #   /healthz on by default (decision E2).
+    # autoscaling: optional (chart 0.4.0) { enabled, minReplicas,
+    #   maxReplicas, cpuPercent }; when enabled, `replicas` is ignored.
     env: []
     # Name of a SecretProviderClass (see below) for this component to mount
     # Key Vault secrets from via the Secrets Store CSI Driver. Blank = no
@@ -74,3 +81,9 @@ networkPolicy:
 # when the environment is destroyed (templates/namespace.yaml).
 namespace:
   manage: true
+
+# Timings for any probe that doesn't set its own (chart 0.4.0).
+probeDefaults:
+  readiness: { initialDelaySeconds: 5, periodSeconds: 10, timeoutSeconds: 2, failureThreshold: 3 }
+  liveness: { initialDelaySeconds: 20, periodSeconds: 20, timeoutSeconds: 2, failureThreshold: 3 }
+  startup: { initialDelaySeconds: 0, periodSeconds: 5, timeoutSeconds: 2, failureThreshold: 30 }

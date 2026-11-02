@@ -98,10 +98,14 @@ resource "kubernetes_config_map" "platform_api" {
     PLATFORM_API_ALLOWED_USERS = var.platform_keyvault_reader_object_id
     # Chat panel (Phase 6, chat.tf). The Anthropic key comes from Key Vault
     # (anthropic-api-key, prerequisite P9); without it chat is off.
-    CHAT_MODEL       = var.chat_model
-    CHAT_EFFORT      = var.chat_effort
-    CHAT_STORAGE_URL = azurerm_storage_account.chat.primary_blob_endpoint
-    CHAT_CONTAINER   = azurerm_storage_container.chat.name
+    # platform-api's own identity (launchpad-orchestrator's service
+    # principal): set on each <app>-infra as PLATFORM_API_PRINCIPAL_ID so
+    # environments grant it secret-write access (set_secret, Phase 8).
+    ORCHESTRATOR_PRINCIPAL_ID = azuread_service_principal.orchestrator.object_id
+    CHAT_MODEL                = var.chat_model
+    CHAT_EFFORT               = var.chat_effort
+    CHAT_STORAGE_URL          = azurerm_storage_account.chat.primary_blob_endpoint
+    CHAT_CONTAINER            = azurerm_storage_container.chat.name
     # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
     NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
   }
@@ -187,7 +191,8 @@ output "platform_api_url" {
 
 # Live operation view (Phase 7, decision L1): platform-api reads app
 # rollouts (pods, their events, deployments, replica sets) in any namespace,
-# read-only; no secrets, no writes, no pod logs.
+# read-only; no secrets, no writes. Since Phase 8 (decision G1) also the
+# containers' recent output (pods/log), for the portal's Logs panel.
 resource "kubernetes_cluster_role" "platform_api_rollout_read" {
   metadata {
     name = "platform-api-rollout-read"
@@ -196,6 +201,11 @@ resource "kubernetes_cluster_role" "platform_api_rollout_read" {
     api_groups = [""]
     resources  = ["pods", "events"]
     verbs      = ["get", "list", "watch"]
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["pods/log"]
+    verbs      = ["get"]
   }
   rule {
     api_groups = ["apps"]
@@ -218,4 +228,14 @@ resource "kubernetes_cluster_role_binding" "platform_api_rollout_read" {
     name      = kubernetes_service_account.platform_api.metadata[0].name
     namespace = kubernetes_namespace.platform.metadata[0].name
   }
+}
+
+# Cost view (Phase 8, decision K1): platform-api reads cost per resource group
+# from Azure Cost Management (free to query; read-only, no access to resources).
+data "azurerm_subscription" "current" {}
+
+resource "azurerm_role_assignment" "platform_api_cost_reader" {
+  scope                = data.azurerm_subscription.current.id
+  role_definition_name = "Cost Management Reader"
+  principal_id         = azuread_service_principal.orchestrator.object_id
 }

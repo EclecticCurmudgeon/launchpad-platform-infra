@@ -27,6 +27,7 @@ on:
       env: { type: string, required: true }
       resources: { type: string, required: false, default: "", description: "comma-separated resource types the env should have (storage,keyvault,sql,servicebus,redis)" }
       confirm_remove: { type: string, required: false, default: "", description: "comma-separated types to actually remove (destroys their data); only on the env's current image" }
+      secret_names: { type: string, required: false, default: "", description: "comma-separated named secrets from descriptor.yaml (each gets a placeholder in the env's Key Vault and a file in the pods)" }
       # A string, not a number: workflow_dispatch from the REST API (how
       # platform-api starts this) delivers every input as a string, and a
       # caller can't pass '8080' into a number input ("Unexpected value").
@@ -83,31 +84,31 @@ jobs:
 
       - name: Mint module-read token
         id: module-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.MODULE_READER_APP_ID }}
+          client-id: ${{ vars.MODULE_READER_APP_ID }}
           private-key: ${{ secrets.MODULE_READER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: launchpad-platform-infra
 
       - name: Mint gitops write token
         id: gitops-token
-        uses: actions/create-github-app-token@v1
+        uses: actions/create-github-app-token@v3
         with:
-          app-id: ${{ vars.GITOPS_WRITER_APP_ID }}
+          client-id: ${{ vars.GITOPS_WRITER_APP_ID }}
           private-key: ${{ secrets.GITOPS_WRITER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: launchpad-gitops
 
       - name: Checkout this app's infra repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: infra
 
       # The renderer, at the same ref the caller runs this workflow from, so
       # the workflow and the tool it runs stay in step.
       - name: Checkout platform tools
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/launchpad-platform-infra
           ref: ${{ inputs.platform_ref }}
@@ -116,7 +117,7 @@ jobs:
           sparse-checkout: tools
 
       - name: Checkout launchpad-gitops
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/launchpad-gitops
           token: ${{ steps.gitops-token.outputs.token }}
@@ -169,7 +170,7 @@ jobs:
             echo "::warning::removing $(jq -r 'join(",")' <<<"$confirm") from $APP-$ENV_NAME: their data is deleted"
           fi
 
-      - uses: azure/login@v2
+      - uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -187,7 +188,7 @@ jobs:
           done
           echo "::error::image $APP-src:${{ steps.image.outputs.tag }} never appeared in ACR"; exit 1
 
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
@@ -216,9 +217,17 @@ jobs:
           }
           var_file=()
           [ -f "environments/$ENV_NAME.tfvars" ] && var_file=(-var-file="environments/$ENV_NAME.tfvars")
-          # Only when given: a -var after the var file would silently override
-          # `location` in environments/<env>.tfvars (ledger 55).
-          [ -n "${{ inputs.location }}" ] && var_file+=(-var "location=${{ inputs.location }}")
+          # Region, most specific first: this run's `location` input, then
+          # `location` in environments/<env>.tfvars, then the app's default
+          # (repo variable APP_LOCATION, set at scaffold), then eastus (the
+          # Terraform default). A -var after the var file would override the
+          # file (ledger 55), so the app default is passed only without one.
+          if [ -n "${{ inputs.location }}" ]; then
+            var_file+=(-var "location=${{ inputs.location }}")
+          elif ! { [ -f "environments/$ENV_NAME.tfvars" ] && grep -qE '^[[:space:]]*location[[:space:]]*=' "environments/$ENV_NAME.tfvars"; } \
+               && [ -n "${{ vars.APP_LOCATION }}" ]; then
+            var_file+=(-var "location=${{ vars.APP_LOCATION }}")
+          fi
           terraform init -input=false \
             -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
             -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
@@ -228,6 +237,8 @@ jobs:
             -var "app_name=$APP" \
             -var "env=$ENV_NAME" \
             -var "enabled_resources=$resources_json" \
+            -var "secret_names=$(jq -cn --arg s "${{ inputs.secret_names }}" '$s | split(",") | map(select(length > 0))')" \
+            -var "platform_api_principal_id=${{ vars.PLATFORM_API_PRINCIPAL_ID }}" \
             -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}"
           terraform output -json > "$RUNNER_TEMP/tf-outputs.json"
 
@@ -284,7 +295,7 @@ jobs:
         if: always() && steps.sql.outputs.rule != ''
         run: az sql server firewall-rule delete -g "${{ steps.sql.outputs.rg }}" -s "${{ steps.sql.outputs.server }}" -n "${{ steps.sql.outputs.rule }}" -o none
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -292,8 +303,8 @@ jobs:
         run: |
           set -euo pipefail
           (cd platform/tools/render-values && npm ci --no-audit --no-fund)
-          jq -n --arg app "$APP" --arg r "${{ steps.res.outputs.effective }}" --arg port "${{ inputs.port }}" \
-            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber)}' > "$RUNNER_TEMP/descriptor.json"
+          jq -n --arg app "$APP" --arg r "${{ steps.res.outputs.effective }}" --arg port "${{ inputs.port }}" --arg s "${{ inputs.secret_names }}" \
+            '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber), secrets: ($s | split(",") | map(select(length > 0)))}' > "$RUNNER_TEMP/descriptor.json"
           node platform/tools/render-values/cli.mjs \
             --app "$APP" --env "$ENV_NAME" \
             --descriptor "$RUNNER_TEMP/descriptor.json" \
@@ -302,6 +313,7 @@ jobs:
             --image-tag "${{ steps.image.outputs.tag }}" \
             --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
             --base-domain "$BASE_DOMAIN" \
+            --settings "infra/environments/$ENV_NAME.k8s.yaml" \
             --out-dir "gitops/manifests/$APP/$ENV_NAME"
           # Kept-but-unwanted resources, waiting for confirm_remove.
           PENDING="${{ steps.res.outputs.pending }}" yq -i \
