@@ -575,6 +575,7 @@ resolve.
 | 55 | Terraform | A `-var` given after `-var-file` wins, so `wf-create-environment` passing `-var location=eastus` silently ignored `location` in `environments/<env>.tfvars` (docs offered it as the example override) | Pass `-var location=` only when the workflow input is set (default now empty) |
 | 56 | GitHub Actions API | `GET /repos/{o}/{r}/actions/jobs/{id}/logs` returns 404 while the job is **in progress** and the full log once it has finished; there's no API for live log lines | The live view shows step status live and each job's log when it ends (`src/activity.ts`) |
 | 57 | actionlint | actionlint 1.7.12 (newest, 2026-03) describes `actions/create-github-app-token@v3` with `app-id` required and no `client-id` (v3.3.0 added `client-id` and deprecated `app-id`), so `client-id:` fails lint ("missing input app-id") | Keep `@v3` (Node 24) with `app-id:` (the numeric App ID; a deprecation notice only) until actionlint learns `client-id` |
+| 58 | Entra workload identity | A brand-new repo's federated credential can stay unknown to Entra for well over the API's 60 s propagation wait: 2026-11-03 `event-service-infra`'s first `azure/login` failed with AADSTS700213 90 s after creation, exact subject (a resumed scaffold 5 min later worked). Terraform already retried this; the login step didn't | v0.8.1: the shared `wf-*` workflows log in with a retrying step (OIDC token → `az login --federated-token`, up to 6 tries over ~5 min, only on AADSTS700213) instead of `azure/login` |
 
 ---
 

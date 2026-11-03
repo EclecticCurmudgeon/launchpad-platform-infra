@@ -107,11 +107,39 @@ jobs:
             echo "No infra/environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."
           fi
 
-      - uses: azure/login@v3
-        with:
-          client-id: ${{ vars.AZURE_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      # Like azure/login (OIDC), but retries while Entra propagates a brand-new
+      # repo's federated credential: its first sign-in can fail with
+      # AADSTS700213 for minutes after the credential is created, even with the
+      # exact matching subject (handoff ledger 58). Only that error is retried;
+      # it happens before any change, so retrying is safe.
+      - name: Log in to Azure (OIDC, waits for a new repo's credential)
+        env:
+          CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3 4 5 6; do
+            token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+              "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" | jq -r .value)"
+            echo "::add-mask::$token"
+            if out="$(az login --service-principal -u "$CLIENT_ID" -t "$TENANT_ID" --federated-token "$token" \
+              --allow-no-subscriptions -o none 2>&1)"; then
+              az account set -s "$SUBSCRIPTION_ID"
+              echo "Logged in to Azure (attempt $attempt)."
+              exit 0
+            fi
+            if ! grep -q AADSTS700213 <<<"$out" || [ "$attempt" -eq 6 ]; then
+              payload="$(cut -d. -f2 <<<"$token" | tr '_-' '/+')"
+              while [ $(( ${#payload} % 4 )) -ne 0 ]; do payload+="="; done
+              echo "Token subject: $(base64 -d <<<"$payload" 2>/dev/null | jq -r .sub)"
+              echo "$out"
+              echo "::error::Azure login failed (attempt $attempt)"
+              exit 1
+            fi
+            echo "::warning::Entra hasn't propagated this repo's federated credential yet (AADSTS700213); retrying in $((attempt * 20)) s"
+            sleep $((attempt * 20))
+          done
 
       - uses: hashicorp/setup-terraform@v4
         with:
