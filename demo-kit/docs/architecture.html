@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad Architecture</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="var(--accent)"/></svg>Launchpad</a>
+  <nav aria-label="Documents">
+    <a href="executive-brief.html">Executive brief</a>
+    <a href="architecture.html" aria-current="page">Architecture</a>
+    <a href="user-guide.html">User guide</a>
+  </nav>
+</header>
+
+<div class="page">
+<nav class="toc" aria-label="Sections">
+  <div class="label">On this page</div>
+  <ol>
+    <li><a href="#principles">Principles</a></li>
+    <li><a href="#picture">The big picture</a></li>
+    <li><a href="#components">Components</a></li>
+    <li><a href="#flows">Key flows</a></li>
+    <li><a href="#security">Security model</a></li>
+    <li><a href="#change">Change control</a></li>
+    <li><a href="#visibility">Operations visibility</a></li>
+    <li><a href="#production">POC vs production</a></li>
+    <li><a href="#decisions">Key decisions</a></li>
+    <li><a href="#limits">Known limits</a></li>
+  </ol>
+</nav>
+<main>
+  <header class="intro">
+    <p class="eyebrow">Architecture overview · platform v0.8.0</p>
+    <h1>How Launchpad is built</h1>
+    <p class="lede">An internal developer platform on Azure and GitHub: Git is the record of what should exist, pipelines make Azure match it, and ArgoCD makes the cluster match it. People and AI agents act through one set of checked, audited operations.</p>
+  </header>
+
+  <section id="principles">
+    <h2>Principles</h2>
+    <div class="cards">
+      <div class="card"><span class="tag">GitOps</span><h3>Git is the source of truth</h3><p>Code, infrastructure and "what runs where" are all in Git. Nothing is deployed by hand; drift is corrected automatically.</p></div>
+      <div class="card"><span class="tag">Everything as code</span><h3>Reproducible from scratch</h3><p>Cluster, identities, access, per-app resources and deployment templates are Terraform, Helm and workflows. The few manual steps are listed and documented.</p></div>
+      <div class="card"><span class="tag">Build once</span><h3>Promote, don't rebuild</h3><p>Every commit becomes one image; environments move between exact images, so what was tested is what ships.</p></div>
+      <div class="card"><span class="tag">Passwordless</span><h3>Identities, not secrets</h3><p>Apps reach their database, queue and cache with their own Azure identity; pipelines use short-lived federated tokens.</p></div>
+      <div class="card"><span class="tag">Guard rails</span><h3>Safe by default</h3><p>Typed confirmations, dry runs, removals only on confirmation, cluster changes only from a reviewed plan, capped sizes.</p></div>
+      <div class="card"><span class="tag">Versioned platform</span><h3>Change reaches apps deliberately</h3><p>Platform workflows and modules ship as release tags; each app moves to a new release when chosen.</p></div>
+    </div>
+  </section>
+
+  <section id="picture">
+    <h2>The big picture</h2>
+    <figure aria-label="Architecture overview">
+      <svg viewBox="0 0 900 470" role="img" aria-labelledby="bp-t">
+        <title id="bp-t">People and agents reach the platform through one ingress with an IP allowlist; platform-api creates and drives each app's repositories; their workflows build images and apply Terraform to Azure; ArgoCD deploys from gitops into the cluster; apps reach their own Azure resources by identity.</title>
+        <rect x="12" y="14" width="200" height="190" rx="10" class="d-group"/><text x="26" y="36" class="d-group-label">People &amp; agents</text>
+        <rect x="28" y="50" width="168" height="56" rx="8" class="d-box"/><text x="112" y="74" text-anchor="middle" class="d-label">Portal user</text><text x="112" y="92" text-anchor="middle" class="d-sub">forms · live views · chat</text>
+        <rect x="28" y="130" width="168" height="56" rx="8" class="d-box"/><text x="112" y="154" text-anchor="middle" class="d-label">AI agent</text><text x="112" y="172" text-anchor="middle" class="d-sub">MCP client</text>
+
+        <rect x="232" y="14" width="236" height="420" rx="10" class="d-group"/><text x="246" y="36" class="d-group-label">AKS cluster</text>
+        <rect x="252" y="50" width="196" height="50" rx="8" class="d-box"/><text x="350" y="71" text-anchor="middle" class="d-label">Ingress</text><text x="350" y="88" text-anchor="middle" class="d-sub">one IP · TLS · IP allowlist</text>
+        <rect x="252" y="120" width="196" height="50" rx="8" class="d-box"/><text x="350" y="141" text-anchor="middle" class="d-label">Sign-in proxy</text><text x="350" y="158" text-anchor="middle" class="d-sub">Entra group gate</text>
+        <rect x="252" y="190" width="196" height="56" rx="8" class="d-box accent"/><text x="350" y="214" text-anchor="middle" class="d-label">platform-api</text><text x="350" y="232" text-anchor="middle" class="d-sub">MCP tools · portal · chat</text>
+        <rect x="252" y="280" width="196" height="50" rx="8" class="d-box"/><text x="350" y="301" text-anchor="middle" class="d-label">ArgoCD</text><text x="350" y="318" text-anchor="middle" class="d-sub">deploys what gitops says</text>
+        <rect x="252" y="360" width="196" height="56" rx="8" class="d-box accent"/><text x="350" y="384" text-anchor="middle" class="d-label">App environments</text><text x="350" y="402" text-anchor="middle" class="d-sub">one namespace per app-env</text>
+
+        <rect x="490" y="130" width="200" height="304" rx="10" class="d-group"/><text x="504" y="152" class="d-group-label">GitHub</text>
+        <rect x="506" y="164" width="168" height="48" rx="8" class="d-box"/><text x="590" y="184" text-anchor="middle" class="d-label">app-src</text><text x="590" y="201" text-anchor="middle" class="d-sub">code + descriptor</text>
+        <rect x="506" y="222" width="168" height="48" rx="8" class="d-box"/><text x="590" y="242" text-anchor="middle" class="d-label">app-infra</text><text x="590" y="259" text-anchor="middle" class="d-sub">Terraform + settings</text>
+        <rect x="506" y="281" width="168" height="48" rx="8" class="d-box"/><text x="590" y="301" text-anchor="middle" class="d-label">gitops</text><text x="590" y="318" text-anchor="middle" class="d-sub">what runs where</text>
+        <rect x="506" y="360" width="168" height="56" rx="8" class="d-box"/><text x="590" y="383" text-anchor="middle" class="d-label">platform-infra</text><text x="590" y="401" text-anchor="middle" class="d-sub">shared workflows, modules</text>
+
+        <rect x="712" y="14" width="176" height="300" rx="10" class="d-group"/><text x="726" y="36" class="d-group-label">Azure</text>
+        <rect x="728" y="50" width="144" height="50" rx="8" class="d-box"/><text x="800" y="71" text-anchor="middle" class="d-label">Platform vault</text><text x="800" y="88" text-anchor="middle" class="d-sub">platform keys</text>
+        <rect x="728" y="164" width="144" height="48" rx="8" class="d-box"/><text x="800" y="184" text-anchor="middle" class="d-label">Registry</text><text x="800" y="201" text-anchor="middle" class="d-sub">images + chart</text>
+        <rect x="728" y="222" width="144" height="78" rx="8" class="d-box accent"/><text x="800" y="244" text-anchor="middle" class="d-label">App-env resources</text><text x="800" y="262" text-anchor="middle" class="d-sub">identity · storage · vault</text><text x="800" y="278" text-anchor="middle" class="d-sub">SQL · Service Bus · Redis</text>
+
+        <path d="M196 78 H246" class="d-line"/><path d="M246 78 l-8 -5 v10 z" class="d-arrow"/>
+        <path d="M196 158 C224 158 224 90 246 90" class="d-line"/><path d="M246 90 l-8 -5 v10 z" class="d-arrow"/>
+        <path d="M350 100 V114" class="d-line"/><path d="M350 114 l-5 -8 h10 z" class="d-arrow"/>
+        <path d="M350 170 V184" class="d-line"/><path d="M350 184 l-5 -8 h10 z" class="d-arrow"/>
+        <path d="M448 208 C476 208 476 188 500 188" class="d-line accent"/><path d="M500 188 l-8 -5 v10 z" class="d-arrow accent"/>
+        <path d="M448 228 C476 228 476 246 500 246" class="d-line accent"/><path d="M500 246 l-8 -5 v10 z" class="d-arrow accent"/>
+        <text x="474" y="176" text-anchor="middle" class="d-edge">creates · runs</text>
+        <path d="M674 188 H722" class="d-line"/><path d="M722 188 l-8 -5 v10 z" class="d-arrow"/><text x="698" y="180" text-anchor="middle" class="d-edge">build</text>
+        <path d="M674 246 H722" class="d-line accent"/><path d="M722 246 l-8 -5 v10 z" class="d-arrow accent"/><text x="698" y="238" text-anchor="middle" class="d-edge">Terraform</text>
+        <path d="M506 305 H454" class="d-line"/><path d="M454 305 l8 -5 v10 z" class="d-arrow"/><text x="478" y="297" text-anchor="middle" class="d-edge">watched</text>
+        <path d="M350 330 V354" class="d-line"/><path d="M350 354 l-5 -8 h10 z" class="d-arrow"/>
+        <path d="M448 400 C470 400 470 452 500 452 H780 C800 452 800 330 800 306" class="d-line accent"/><path d="M800 306 l-5 8 h10 z" class="d-arrow accent"/><text x="640" y="446" text-anchor="middle" class="d-edge">apps reach their own resources by identity, no passwords</text>
+      </svg>
+      <figcaption>One application (platform-api) is both the MCP server for agents and the backend of the portal; it orchestrates, while workflows and ArgoCD do the work.</figcaption>
+    </figure>
+  </section>
+
+  <section id="components">
+    <h2>Components</h2>
+    <h3>Repositories</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Repo</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr><td><code>launchpad-platform-infra</code></td><td>Shared cluster (Terraform), resource modules, the shared Helm chart, the reusable workflows every app runs, scripts, documentation</td></tr>
+        <tr><td><code>launchpad-platform-api</code></td><td>The platform application: MCP tools, React portal, chat backend</td></tr>
+        <tr><td><code>launchpad-gitops</code></td><td>Deployment record per app environment (written by bots)</td></tr>
+        <tr><td><code>launchpad-*-template</code></td><td>Templates for each app's source and infrastructure repos</td></tr>
+        <tr><td><code>&lt;app&gt;-src</code> / <code>&lt;app&gt;-infra</code></td><td>Per app: code and resource list; infrastructure code and per-environment overrides and Kubernetes settings (versioned separately from code)</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Runtime</h3>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Component</th><th>Role</th></tr></thead>
+      <tbody>
+        <tr><td>AKS (Entra-only, Azure RBAC)</td><td>Runs the platform and every app environment; two small nodes in the POC</td></tr>
+        <tr><td>Traefik + cert-manager + Cloudflare DNS</td><td>One static IP, wildcard TLS and DNS for <code>*.launchpad.grot.io</code>, IP allowlist at the load balancer</td></tr>
+        <tr><td>ArgoCD (ApplicationSet)</td><td>One Application per app environment, generated from gitops folders; prunes and self-heals</td></tr>
+        <tr><td>oauth2-proxy</td><td>Portal sign-in with Entra; admits members of the platform admins group</td></tr>
+        <tr><td>platform-api</td><td>Node/TypeScript; workload identity; reads Key Vault, GitHub, ArgoCD and Kubernetes (read-only); calls Claude for chat</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Resource types an environment can have</h3>
+    <p>Storage, Key Vault (with named secrets), Azure SQL (serverless), Service Bus, Azure Managed Redis. Each is a versioned Terraform module; the app reaches it with its own managed identity, with endpoints injected as environment variables.</p>
+  </section>
+
+  <section id="flows">
+    <h2>Key flows</h2>
+    <h3>Create a service (~10 minutes)</h3>
+    <ol class="steps">
+      <li>A request (portal, chat, agent) reaches <code>scaffold_service</code>, which validates it and returns a job immediately.</li>
+      <li>The platform creates <code>&lt;app&gt;-src</code> from the template, sets its trust (federated credential) and settings, and commits the descriptor; that push starts the first build.</li>
+      <li>It creates <code>&lt;app&gt;-infra</code> and runs <code>create-environment ci</code>: Terraform creates the resource group, identity and declared resources (plus the SQL user if needed).</li>
+      <li>The workflow renders the deployment values into <code>launchpad-gitops</code>; ArgoCD sees the folder and deploys <code>&lt;app&gt;-ci</code> at its own address.</li>
+    </ol>
+    <h3>Change, promote, roll back</h3>
+    <p>Every push to <code>main</code> builds one image tagged with its commit and updates <code>ci</code>'s deployment record. Promotion copies an exact image to another environment (creating it if needed); deploying an earlier commit rolls back in under a minute because the image already exists.</p>
+    <h3>Change resources: expand, deploy, then contract</h3>
+    <p>The resource list lives in <code>descriptor.yaml</code> and travels with the code. Additions are created before the code that needs them is deployed. Removals are never automatic: each environment shows <em>pending removal</em> until a person confirms it, and only while the environment is healthy on code that no longer uses the resource.</p>
+    <h3>Environment settings</h3>
+    <p>Per-environment Kubernetes settings (pods, CPU/memory, health probes, autoscaling, variables) live in <code>&lt;app&gt;-infra/environments/&lt;env&gt;.k8s.yaml</code>; a portal form or a commit triggers validation against the cluster's limits and a re-render, rolled out in about a minute.</p>
+    <h3>Remove</h3>
+    <p>Destroying an environment removes its deployment, namespace and whole resource group; decommissioning an app (dry run first) removes every environment, its trust credentials and its repos.</p>
+  </section>
+
+  <section id="security">
+    <h2>Security model</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Layer</th><th>Control</th></tr></thead>
+      <tbody>
+        <tr><td>Network</td><td>Every endpoint behind one IP allowlist at the Azure load balancer</td></tr>
+        <tr><td>People</td><td>Entra sign-in; membership of the platform admins group gates the portal, the API, ArgoCD, cluster admin and platform vault; every action logged with the user's name</td></tr>
+        <tr><td>Agents</td><td>Their own Entra app and per-session tokens, validated by the API; only MCP tools, never raw credentials</td></tr>
+        <tr><td>AI chat</td><td>Drafts operations only; a person reviews and runs each; secret values never pass through the model</td></tr>
+        <tr><td>Pipelines</td><td>No stored cloud credentials (GitHub OIDC → Azure); cross-repo access via three narrow GitHub Apps with one-hour tokens</td></tr>
+        <tr><td>Applications</td><td>Per-environment managed identity, granted only on its own resources; no connection-string passwords</td></tr>
+        <tr><td>Secrets</td><td>In Key Vault; entered at hidden prompts or a write-only form; masked in logs; never in code or docs</td></tr>
+        <tr><td>Change</td><td>Cluster changes apply only a reviewed plan; destructive operations need typed confirmation</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="change">
+    <h2>Change control</h2>
+    <p><strong>Platform releases.</strong> Reusable workflows and Terraform modules are pinned together by a release tag (currently <code>v0.8.0</code>). Templates point at the latest; existing apps move with a script, so a platform change reaches an app only when chosen.</p>
+    <p><strong>Cluster changes.</strong> A plan run records the change list (addresses and actions, no values); the apply run re-plans and refuses unless the change list is identical, on the same commit, within 24 hours.</p>
+    <p><strong>Documentation.</strong> Every process has its own page (summary, diagram, troubleshooting); every manual step is a numbered prerequisite; a ledger of 57 real-world gotchas records what was learned and how it was fixed.</p>
+  </section>
+
+  <section id="visibility">
+    <h2>Operations visibility</h2>
+    <ul>
+      <li><strong>Live operations:</strong> every long operation is a job; the portal shows each GitHub step live, each job's log when it finishes, and the environment's rollout (sync, pods, events).</li>
+      <li><strong>App output:</strong> each pod's recent output and restarts, including the crashed container's last lines.</li>
+      <li><strong>Health:</strong> readiness and liveness probes by default; live ArgoCD sync and health per environment.</li>
+      <li><strong>Cost:</strong> Azure's actual cost per app environment and for the platform, from Cost Management (about a day behind).</li>
+    </ul>
+  </section>
+
+  <section id="production">
+    <h2>Proof of concept vs production</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Area</th><th>POC</th><th>Production direction</th></tr></thead>
+      <tbody>
+        <tr><td>Source control &amp; pipelines</td><td>GitHub (personal account), GitHub Actions</td><td>The organization's source control and pipelines; same steps</td></tr>
+        <tr><td>Identity</td><td>Free Entra tier: groups via token claims</td><td>Group assignment (Entra ID P1), conditional access</td></tr>
+        <tr><td>Cluster</td><td>One AKS cluster, 2 small nodes</td><td>Sized clusters per stage; network policy enforcement</td></tr>
+        <tr><td>Data</td><td>No backups; serverless SQL in a fallback region</td><td>Backup and restore policies; regional placement</td></tr>
+        <tr><td>Scale limit</td><td>~10 apps (federated-credential cap per identity)</td><td>Pattern-matching credentials or identities per group of apps</td></tr>
+        <tr><td>Rollout</td><td>All features live on one app</td><td>Shadow mode, then a pilot with one team and a non-production service</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="decisions">
+    <h2>Key decisions</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Decision</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td>Separate code and infrastructure repos per app</td><td>Infrastructure is versioned and tagged separately from code; per-environment overrides live with infrastructure</td></tr>
+        <tr><td>One shared Helm chart + generated ArgoCD Applications</td><td>Deployment shape is the same for every app; rendering is pure data, no per-app templates</td></tr>
+        <tr><td>Descriptor travels with the code</td><td>An environment gets new resources exactly when it gets the code that needs them</td></tr>
+        <tr><td>Removals need confirmation per environment</td><td>Removing a resource destroys data; old code must be gone first</td></tr>
+        <tr><td>Chat drafts, people run</td><td>An AI assistant speeds things up without being able to act on its own</td></tr>
+        <tr><td>Portal served by the API itself</td><td>One deployable; the portal uses the same tools as agents</td></tr>
+        <tr><td>"Apply only the reviewed plan"</td><td>Change control without a paid GitHub plan</td></tr>
+        <tr><td>Admins as an Entra group via token claims</td><td>Group-based access without Entra ID P1</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="limits">
+    <h2>Known limits (deliberate for the POC)</h2>
+    <ul>
+      <li>About 10 apps before the federated-credential cap.</li>
+      <li>No backups; no network policy enforcement; two small nodes (settings capped at 3 pods and 1 CPU / 1 GiB each).</li>
+      <li>App logs are live only (no searchable history).</li>
+      <li>SQL servers run in a different region (subscription restriction) until lifted by Azure support.</li>
+      <li>GitHub repo administration stays with the account owner (personal account).</li>
+    </ul>
+  </section>
+</main>
+</div>
+<footer class="doc"><span>Launchpad · Architecture overview</span><span>Source of truth: launchpad-platform-infra/docs</span></footer>
+</body>
+</html>
