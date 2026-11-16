@@ -122,7 +122,8 @@ protection become available for free; turn them on then.
   ignores no `.env`; gitops has no `.gitignore`.
 * platform-api's `GITHUB_TOKEN` is a classic PAT with no expiry (known; a
   GitHub App can't create repos in a personal account). Moot for app repos
-  once they move to Azure DevOps; the remaining use should be re-scoped.
+  if app repo creation moves to a GitHub App or an org owner; re-scope it
+  either way (app repos stay on GitHub).
 * `launchpad-gitops/applicationset.yaml` is a stale copy (`manifests/*`); the
   live one is in `cluster/argocd.tf`.
 

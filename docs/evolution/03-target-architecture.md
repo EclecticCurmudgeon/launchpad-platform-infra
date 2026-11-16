@@ -1,26 +1,31 @@
 # 3. Target architecture
 
-An evolution of v0.8.1, not a rewrite. What stays the same: the platform repo
-on GitHub as the source of truth, the platform API and its MCP tools, the
+An evolution of v0.8.1, not a rewrite. What stays the same: every repository
+on GitHub (platform, API, templates, app repos, GitOps), the platform repo as
+the source of truth, the platform API and its MCP tools, the
 Azure subscription, identities, Terraform backend and state keys, the shared
-Helm chart and ArgoCD. What changes is where the per-app logic lives, where
-app repos are hosted, and how ArgoCD discovers apps.
+Helm chart and ArgoCD. What changes is where the per-app logic lives, which
+system runs the pipelines (Azure DevOps instead of GitHub Actions), and how
+ArgoCD discovers apps.
 
 ```mermaid
 flowchart LR
-  subgraph GH["GitHub: core platform (unchanged home)"]
-    PI["launchpad-platform-infra<br/>modules/app-environment + resource modules<br/>chart · render-values · wf-* (GitHub runs)<br/>tags vX.Y.Z"]
+  subgraph GH["GitHub: every repository"]
+    PI["launchpad-platform-infra<br/>modules/app-environment + resource modules<br/>chart · render-values · pipelines/templates<br/>tags vX.Y.Z"]
     API["launchpad-platform-api<br/>MCP · portal · chat"]
+    AR["app repo(s)<br/>src · infrastructure · pipelines/*.yaml"]
     GO["launchpad-gitops<br/>clusters/&lt;cluster&gt;/root-app.yaml<br/>applications/&lt;app&gt;/&lt;instance&gt;/"]
   end
-  subgraph ADO["Azure DevOps (existing org/project)"]
-    ST["shared-templates<br/>pipeline templates @ tag"]
-    AR["&lt;app&gt; repo<br/>src/ · infrastructure/ · pipelines/"]
+  subgraph ADO["Azure DevOps grot-launchpad: pipelines only"]
+    PL["pipeline definitions per app<br/>(run the YAML from the GitHub repo)"]
   end
-  API -- "Terraform (azuredevops provider) provisions repo, policies, pipelines" --> AR
-  AR -- "extends: templates @tag" --> ST
+  API -- "creates repos from GitHub templates (unchanged)" --> AR
+  API -- "Terraform (azuredevops provider) creates pipelines; API queues runs" --> PL
+  PL -- "checks out via GitHub service connection" --> AR
+  AR -- "extends: pipelines/templates @ tag" --> PI
   AR -- "infrastructure/main.tf: module source ?ref=vX" --> PI
-  AR -- "pipelines commit values + application.yaml" --> GO
+  PL -- "commits values + application.yaml" --> GO
+  PL -- "PR checks / status" --> AR
   GO -- "root app discovers applications/*/*/application.yaml" --> K["ArgoCD → AKS"]
 ```
 
@@ -31,7 +36,8 @@ cluster Terraform, release tags, process docs and the platform API's
 deployment are unchanged. The platform gains:
 
 * `modules/app-environment` (the shared environment module, §2),
-* an Azure DevOps provisioning path (§4), and
+* shared Azure DevOps pipeline templates under `pipelines/templates/`, a
+  pipeline provisioning path (§4), and
 * the App-of-Apps root application in `cluster/argocd.tf` (§5).
 
 ## 2. Terraform
@@ -75,9 +81,15 @@ infrastructure/
   apply identity. Custom resources join that state, so they share the
   environment's lifecycle (destroyed with it).
 
-## 3. Application repository consolidation
+## 3. Application repositories stay on GitHub
 
-One repository per app in Azure DevOps, replacing `<app>-src` + `<app>-infra`:
+App repos stay on GitHub and are still created by the platform API from the
+GitHub templates. The only change in the repos is that the workflow callers
+(`.github/workflows/*.yml`) become Azure DevOps pipeline files
+(`pipelines/*.yaml`).
+
+Optionally (decision D3), each app's two repos become one GitHub repo,
+replacing `<app>-src` + `<app>-infra`:
 
 ```text
 <app>/
@@ -95,19 +107,23 @@ One repository per app in Azure DevOps, replacing `<app>-src` + `<app>-infra`:
 Keeping infrastructure "sourced and tagged separately" inside one repo:
 path-filtered triggers keep code and infra changes independent; tags use
 separate prefixes (`app-vX` for images/releases, `infra-vX` for
-infrastructure); branch policies can require different reviewers per path.
-The source build never needs infra credentials, and infra runs never need to
-build the app.
+infrastructure). The source build never needs infra credentials, and infra
+runs never need to build the app. Without D3, the same pipeline files simply
+live in `<app>-src` (build, deploy) and `<app>-infra` (infrastructure).
 
-## 4. Azure DevOps integration
+## 4. Azure DevOps Pipelines integration
 
-| Concern | Design | Status |
-|---|---|---|
-| Repo provisioning | Terraform with the `microsoft/azuredevops` provider: repo, default branch, branch policies (min reviewers, build validation, comment resolution), pipelines, permissions. One small state per app (`<app>/repo.tfstate`, same backend). Run by a new platform workflow that the API dispatches, replacing the GitHub "create from template" calls. | design; needs D4 |
-| Pipeline templates | App pipelines are short files that `extends:` templates in the existing `shared-templates` repo at a tag, mirroring today's `uses: wf-*@vX`. The template content is ported from `wf-*.yml`. | design; needs access to `shared-templates` |
-| Azure auth | Existing service connections with workload identity federation. One federated credential per service connection (subject `sc://<org>/<project>/<connection>`), not per repo, which removes the per-repo credential and its propagation race (ledger 58). *Inference: confirm against the existing connections' configuration.* | needs D4 |
-| GitOps writes | Pipelines commit to `launchpad-gitops` with the existing gitops-writer GitHub App token (minted in-pipeline) | design |
-| API changes | `naming.ts` (one repo name), `github/templates.ts` → an ADO provisioning client, `environments.ts` dispatch → ADO "run pipeline" REST call, status/activity from ADO runs | Phase 3 |
+Organization `grot-launchpad`, project `grot-launchpad` (decision D4).
+
+| Concern | Design |
+|---|---|
+| Source | Pipelines are defined in Azure DevOps but their YAML lives in the GitHub repo. Azure DevOps reads GitHub through a **GitHub service connection** backed by the "Azure Pipelines" GitHub App installed on the `EclecticCurmudgeon` account (one-time manual install, prerequisite P12). |
+| Pipeline provisioning | Terraform with the `microsoft/azuredevops` provider creates, per app, the pipeline definitions (pointing at the GitHub repo and `pipelines/*.yaml`) and their permissions to use the service connections. Small state per app (`<app>/pipelines.tfstate`, same backend). Run by a platform workflow the API dispatches after it creates the GitHub repos. No repos or branch policies are created in Azure DevOps. |
+| Pipeline templates | App pipelines are short files that `extends:` templates in `launchpad-platform-infra/pipelines/templates/` through a `resources.repositories` entry (`type: github`, `ref: refs/tags/vX.Y.Z`), mirroring today's `uses: wf-*@vX`. Template content is ported from `wf-*.yml`, so templates and modules share one release tag. |
+| Azure auth | Azure service connection `launchpad-azure` with workload identity federation and the existing `launchpad-app-workflows` identity. One federated credential per service connection (subject `sc://grot-launchpad/grot-launchpad/launchpad-azure`), not per repo, which removes the per-repo credential and its propagation race (ledger 58). |
+| PR feedback | Pipeline results post back to GitHub as checks on commits and pull requests (the GitHub App does this). Required checks depend on GitHub branch protection, which needs public repos or a paid plan (see 05 §S6). |
+| GitOps writes | Pipelines commit to `launchpad-gitops` with the existing gitops-writer GitHub App token (minted in-pipeline from a secret pipeline variable or Key Vault-backed variable group) |
+| API changes | Repo creation (`github/templates.ts`) unchanged. New: Azure DevOps client for "run pipeline" (replacing workflow dispatch in `environments.ts`), run status and logs (`activity.ts`, jobs), and pipeline provisioning dispatch in the scaffold flow. `naming.ts` changes only if D3 is accepted. |
 
 ## 5. GitOps: App-of-Apps
 

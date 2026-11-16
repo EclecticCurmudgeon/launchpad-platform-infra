@@ -9,8 +9,9 @@ GitHub workflows, Terraform modules and one Helm chart, all pinned per app by
 release tag. The remaining duplication is the ~300-line per-app Terraform root
 (`main.tf` and friends) copied into every `<app>-infra` repo, plus the thin
 workflow callers. The brief's four structural moves (a shared
-`app-environment` Terraform module, consolidated per-app repos in Azure
-DevOps, App-of-Apps GitOps, and public-release hardening) are all feasible
+`app-environment` Terraform module, Azure DevOps pipelines replacing GitHub
+Actions while every repo stays on GitHub, App-of-Apps GitOps, and
+public-release hardening) are all feasible
 without recreating any Azure resource. The Terraform move is a state-address
 migration that `moved` blocks handle; the GitOps move is an ownership hand-over
 of existing ArgoCD Applications. No committed secrets were found in any of the
@@ -35,8 +36,8 @@ Terraform state storage has no soft delete, versioning or lock.
 |---|---|---|---|
 | D1 | Close the ingress allowlist (open to `0.0.0.0/0` since the 2026-11-03 dry run) | Restore it now (commands in [05 §S1](./05-public-readiness.md#s1-ingress-allowlist-open-to-the-internet)) | nothing; urgent |
 | D2 | Harden Terraform state storage: blob versioning, soft delete, TLS 1.2, delete lock | Yes, before any state migration ([05 §S2](./05-public-readiness.md#s2-terraform-state-storage-has-no-recovery-and-weak-transport-settings)) | Phase 2 migration of existing apps |
-| D3 | Consolidate each app's two repos into one | Owner previously said infra is "sourced and tagged separately"; the target keeps that with path-filtered pipelines and separate tag prefixes ([03 §3](./03-target-architecture.md#3-application-repository-consolidation)). Confirm | Phase 3 |
-| D4 | Azure DevOps organization, project, service connection names, `shared-templates` location and Terraform's ADO identity | Provide when ready | Phase 3 |
+| D3 | Consolidate each app's two GitHub repos into one | Optional and independent of the pipeline move (repos stay on GitHub either way). Owner previously said infra is "sourced and tagged separately"; a single repo keeps that with path-filtered pipelines and separate tag prefixes ([03 §3](./03-target-architecture.md#3-application-repositories-stay-on-github)). Confirm or defer | consolidated app template (A4) only |
+| D4 | Azure DevOps details | **Answered 2026-11-16:** all repos stay on GitHub; Azure DevOps runs pipelines only. Organization `grot-launchpad`, project `grot-launchpad`, Azure service connection `launchpad-azure` (workload identity federation, `launchpad-app-workflows`), Terraform's identity `launchpad-cluster-apply`, shared pipeline templates in `launchpad-platform-infra` under `pipelines/templates/` (pinned by release tag). Setup: prerequisite P12 | — |
 | D5 | Whether the GitOps repo and app repos are candidates for public release, or only the platform repos | Platform repos + templates public; GitOps and generated app repos stay private (they carry tenant-specific identifiers by design) | Phase 6 scope |
 | D6 | Commit-author email in history | Accept (switch to the GitHub no-reply address going forward) rather than rewrite history | Phase 6 |
 
@@ -48,7 +49,10 @@ Terraform state storage has no soft delete, versioning or lock.
 * Instances in the App-of-Apps model map one-to-one to today's environments
   (`<app>-<env>`); multiple instances per environment are supported by naming
   (`<app>-<instance>`), with the Terraform state key following the instance.
-* Phases 2, 4, 5 and 6 can proceed on GitHub before the Azure DevOps details
-  arrive; Phase 3 is designed but not built until D3/D4 are answered.
+* Phases 2, 4, 5 and 6 can proceed before the Azure DevOps setup (P12) is
+  finished; Phase 3 build work starts once it is.
+* Repositories (platform, templates, app repos, GitOps) all stay on GitHub
+  (owner, 2026-11-16). Only pipeline execution moves from GitHub Actions to
+  Azure DevOps Pipelines.
 * The secret scan was pattern-based (no gitleaks binary could be installed
   locally). Phase 6 adds gitleaks in CI as an independent confirmation.

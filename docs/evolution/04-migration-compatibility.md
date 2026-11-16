@@ -73,19 +73,26 @@ release bump), so apps can stay on the old release until migrated.
   explicit approval, as it's a state change). Azure resources are untouched
   in both cases.
 
-## 2. Two repos to one (Phase 3, Azure DevOps)
+## 2. GitHub Actions to Azure DevOps Pipelines (Phase 3)
+
+Repositories don't move; only the system that runs their pipelines changes.
 
 | Step | Notes |
 |---|---|
-| Create the ADO repo by Terraform | `<app>/repo.tfstate`; idempotent |
-| Import history | `<app>-src` history as the base; `<app>-infra` merged under `infrastructure/` with `git subtree` so both histories survive |
-| Point pipelines at the same state keys | state key, backend and identity unchanged, so the first ADO infra run must plan `No changes` |
-| Cut over | stop GitHub workflow triggers (disable workflows), then archive the GitHub repos. **Archiving and deleting repos or federated credentials need explicit approval.** |
-| Rollback | re-enable the GitHub workflows; the state is shared, so whichever side applies last is current. Never run both sides concurrently (state lease prevents simultaneous applies; the cut-over disables the old triggers first). |
+| Create the pipeline definitions by Terraform | `<app>/pipelines.tfstate`; idempotent; points at the existing GitHub repo |
+| Add `pipelines/*.yaml` to the repo | by a release-bump PR, alongside the existing `.github/workflows/` |
+| Point pipelines at the same state keys | state key, backend and Azure identity unchanged, so the first Azure DevOps infra run must plan `No changes` |
+| Cut over | the API switches that app to "run pipeline"; disable the GitHub workflows (remove the files in a PR). Removing the old per-repo federated credentials **needs explicit approval**. |
+| Rollback | re-enable the GitHub workflows and switch the API back; the state is shared, so whichever side applies last is current. Never run both sides concurrently (the state lease prevents simultaneous applies; the cut-over disables the old triggers first). |
+
+Optional repo consolidation (D3) is a separate step within GitHub: `<app>-infra`
+history merged into `<app>-src` under `infrastructure/` with `git subtree`, the
+old repo archived (**explicit approval**). It changes repo names the API
+uses, so it is independent of, and can follow, the pipeline cut-over.
 
 Compatibility gap to resolve in Phase 3: the platform API, the portal's
-activity view and job tracking read GitHub Actions runs; ADO runs need an
-equivalent client (`environments.ts`, `activity.ts`).
+activity view and job tracking read GitHub Actions runs; Azure DevOps runs
+need an equivalent client (`environments.ts`, `activity.ts`).
 
 ## 3. ApplicationSet to App-of-Apps (Phase 4)
 
@@ -118,6 +125,7 @@ reason).
 |---|---|---|
 | `modules/app-environment` | no (moved blocks) | release bump PR per app |
 | Custom infra (`custom.tf`) | no (new, optional) | add the file |
-| Consolidated ADO repo | yes (repo location) | per-app cut-over (§2) |
+| Azure DevOps Pipelines | no for repos; yes for pipeline location | per-app cut-over (§2) |
+| Repo consolidation (optional, D3) | yes (repo names) | per-app merge within GitHub (§2) |
 | App-of-Apps | no for apps; platform-wide switch | cluster releases A/B (§3) |
 | Security hardening | no | platform-side |

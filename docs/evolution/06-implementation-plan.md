@@ -45,15 +45,19 @@ credentials or repository settings and therefore wait for the owner.
 | M3 | Project-independent skill (`SKILL.md`, templates, checklist), validated by building a minimal unrelated example from the skill alone | platform-api `skills/` |
 | M4 | Tests the docs promise: tool registration, auth/authorization, contract validation | platform-api |
 
-## Phase 3: Azure DevOps and consolidated repos (blocked on D3, D4)
+## Phase 3: Azure DevOps Pipelines (repos stay on GitHub)
+
+Blocked on prerequisite P12 (organization connected to Entra, service
+connections, Terraform identity in the organization).
 
 | # | Work | Approval |
 |---|---|---|
-| A1 | ADO provisioning Terraform (repo, policies, pipelines, permissions) + platform workflow, against a test project | **yes** (org-level permissions, service connection authorization) |
-| A2 | Pipeline templates in `shared-templates` ported from `wf-*` | PR in ADO |
-| A3 | Consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review |
-| A4 | API: ADO client (provision, run, status, activity) | PR review |
-| A5 | Migrate `event-service`, then `orders-service`; archive GitHub repos | **yes** (archive, credential removal) |
+| A1 | Pipeline templates in `launchpad-platform-infra/pipelines/templates/`, ported from `wf-*` | PR review |
+| A2 | Pipeline provisioning Terraform (pipeline definitions, service connection permissions) + platform workflow, tested on a throwaway app | **yes** (first run against the organization) |
+| A3 | App templates gain `pipelines/*.yaml` next to the existing workflows | PR review |
+| A4 | Optional (D3): consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review |
+| A5 | API: Azure DevOps client (run pipeline, status, logs, activity); scaffold dispatches pipeline provisioning | PR review |
+| A6 | Cut over `event-service`, then `orders-service`; remove their GitHub workflows | **yes** per app (old credential removal) |
 
 ## Phase 6 and 7: verification and handoff
 
@@ -69,7 +73,7 @@ to the implemented state.
 | State hardening apply (N2) | protected infrastructure | approve plan, run apply |
 | State migrations (T5, T6) | resource address changes | approve each |
 | Cluster releases A/B (G3, G5) | shared platform and cluster-level ArgoCD | approve each reviewed plan |
-| ADO details (D4), Terraform's ADO identity added to the org | needs org admin | provide names, grant access |
+| Azure DevOps setup (P12): Entra connection, GitHub App install, service connections, Terraform identity in the org | needs an organization owner and a GitHub account owner | run `scripts/setup-azure-devops.sh` and the P12 browser steps |
 | Repo archive/visibility, history rewrite | irreversible or outward-facing | explicit approval each time |
 | Branch protection | not available on private repos on the current plan | upgrade or wait for public repos |
 
@@ -79,4 +83,4 @@ verification check, per the repo's process standard.
 ## Suggested order
 
 N1 → N2 → (T1–T4 ‖ G1–G2 ‖ M1–M4 ‖ N3–N5) → T5/T6 → G3–G5 → Phase 3 when
-D3/D4 arrive → Phase 6/7.
+P12 is done → Phase 6/7.

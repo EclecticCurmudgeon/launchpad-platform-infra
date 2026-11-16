@@ -43,7 +43,7 @@ can only choose from the five resource types.
 
 | Item | Duplication | Target |
 |---|---|---|
-| Workflow callers (5 files across the two app repos) | thin, only the pin differs | stay thin; move to Azure DevOps pipeline files that `extends:` shared templates (Phase 3) |
+| Workflow callers (5 files across the two app repos) | thin, only the pin differs | stay thin; become Azure DevOps pipeline files, still in the GitHub repo, that `extends:` shared templates (Phase 3) |
 | `descriptor.yaml` | per app by design (data) | unchanged |
 | GitOps `values.yaml` | generated per environment (data) | unchanged; App-of-Apps adds `application.yaml` per instance (Phase 4) |
 
