@@ -1,0 +1,119 @@
+# ---------------------------------------------------------------------------
+# destroy-environment.yml (Azure DevOps template; port of
+# .github/workflows/wf-destroy-environment.yml)
+#
+# Destroys one environment of an app: removes its deployment from
+# launchpad-gitops (ArgoCD deletes the workloads), then `terraform destroy`
+# of state <app>/<env>.tfstate (its resource group and everything in it,
+# including data). Requires confirm = <app>-<env>. Safe to re-run.
+# Process page: docs/processes/destroy-environment.md.
+# ---------------------------------------------------------------------------
+parameters:
+  - name: appName
+    type: string
+  - name: env
+    type: string
+  - name: confirm
+    type: string
+  - name: location
+    type: string
+    default: eastus
+  - name: infraPath
+    type: string
+    default: "."
+  - name: azureServiceConnection
+    type: string
+    default: launchpad-azure
+  - name: githubOwner
+    type: string
+    default: EclecticCurmudgeon
+  - name: terraformVersion   # see create-environment.yml
+    type: string
+    default: "1.10.5"
+
+stages:
+  - stage: destroy
+    displayName: destroy ${{ parameters.appName }}-${{ parameters.env }}
+    variables:
+      - group: launchpad-platform
+      - group: launchpad-platform-secrets
+      - name: APP
+        value: ${{ parameters.appName }}
+      - name: ENV_NAME
+        value: ${{ parameters.env }}
+    jobs:
+      - deployment: destroy
+        environment: ${{ parameters.appName }}-${{ parameters.env }}
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - bash: |
+                    [ "$CONFIRM" = "$APP-$ENV_NAME" ] || { echo "##vso[task.logissue type=error]confirm must be exactly '$APP-$ENV_NAME'"; exit 1; }
+                  displayName: Check confirmation
+                  env:
+                    CONFIRM: ${{ parameters.confirm }}
+                - checkout: self
+                  path: infra
+                - checkout: platform
+                  fetchDepth: 1
+                  path: platform
+                - bash: |
+                    set -euo pipefail
+                    gat="$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh"
+                    m="$(GITHUB_APP_PRIVATE_KEY="$MODULE_KEY" bash "$gat" "$(module-reader-app-id)" "${{ parameters.githubOwner }}" launchpad-platform-infra)"
+                    g="$(GITHUB_APP_PRIVATE_KEY="$GITOPS_KEY" bash "$gat" "$(gitops-writer-app-id)" "${{ parameters.githubOwner }}" launchpad-gitops)"
+                    echo "##vso[task.setvariable variable=MODULE_TOKEN;issecret=true]$m"
+                    echo "##vso[task.setvariable variable=GITOPS_TOKEN;issecret=true]$g"
+                  displayName: Mint module-read and gitops write tokens
+                  env:
+                    MODULE_KEY: $(module-reader-private-key)
+                    GITOPS_KEY: $(gitops-writer-private-key)
+                - bash: |
+                    set -euo pipefail
+                    git clone -q "https://x-access-token:${GITOPS_TOKEN}@github.com/${{ parameters.githubOwner }}/launchpad-gitops.git" "$(Pipeline.Workspace)/gitops"
+                    cd "$(Pipeline.Workspace)/gitops"
+                    if [ ! -d "manifests/$APP/$ENV_NAME" ]; then echo "No deployment folder; skipping."; exit 0; fi
+                    git config user.name "launchpad-gitops-writer[bot]"
+                    git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+                    git rm -rq "manifests/$APP/$ENV_NAME"
+                    git commit -q -m "$APP-$ENV_NAME: destroy environment"
+                    for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done
+                  displayName: Remove the deployment from launchpad-gitops
+                  env:
+                    GITOPS_TOKEN: $(GITOPS_TOKEN)
+                - bash: bash "$(Pipeline.Workspace)/platform/pipelines/scripts/install-terraform.sh" "${{ parameters.terraformVersion }}"
+                  displayName: Install Terraform ${{ parameters.terraformVersion }}
+                - task: AzureCLI@2
+                  displayName: Terraform destroy (this environment only)
+                  inputs:
+                    azureSubscription: ${{ parameters.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    workingDirectory: $(Pipeline.Workspace)/infra/${{ parameters.infraPath }}
+                    inlineScript: |
+                      set -euo pipefail
+                      git config --global url."https://x-access-token:${MODULE_TOKEN}@github.com/".insteadOf "https://github.com/"
+                      terraform init -input=false \
+                        -backend-config="resource_group_name=$(TF_STATE_RG)" \
+                        -backend-config="storage_account_name=$(TF_STATE_SA)" \
+                        -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+                        -backend-config="use_azuread_auth=true" \
+                        -backend-config="key=$APP/$ENV_NAME.tfstate"
+                      terraform destroy -auto-approve -input=false \
+                        -var "app_name=$APP" \
+                        -var "env=$ENV_NAME" \
+                        -var "location=${{ parameters.location }}" \
+                        -var 'enabled_resources=[]' \
+                        -var "aks_oidc_issuer_url=$(AKS_OIDC_ISSUER_URL)"
+                  env:
+                    MODULE_TOKEN: $(MODULE_TOKEN)
+                    ARM_USE_OIDC: "true"
+                    ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+                    ARM_TENANT_ID: $(AZURE_TENANT_ID)
+                    ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+                    ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID: $(AZURE_SERVICE_CONNECTION_ID)
+                    ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+                    ARM_OIDC_REQUEST_URL: $(System.OidcRequestUri)

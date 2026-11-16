@@ -164,7 +164,8 @@ stages:
                     id="$(curl -fsS "${auth[@]}" "$api/pipelines?api-version=7.1" | jq -r --arg n "$name" '.value[] | select(.name==$n) | .id')"
                     [ -n "$id" ] || { echo "##vso[task.logissue type=error]pipeline $name not found; ci was NOT updated"; exit 1; }
                     body="$(jq -cn --arg r "$RESOURCES" --arg p "$PORT" --arg t "$(SHA)" --arg s "$SECRET_NAMES" \
-                      '{templateParameters:{env:"ci", resources:$r, port:$p, imageTag:$t, secretNames:$s}}')"
+                      'def v: if . == "" then " " else . end;   # the caller trims; empty values are rejected
+                       {templateParameters:{env:"ci", resources:($r|v), port:$p, imageTag:$t, secretNames:($s|v)}}')"
                     run="$(curl -fsS "${auth[@]}" -X POST "$api/pipelines/$id/runs?api-version=7.1" -d "$body" | jq -r '._links.web.href')"
                     summary="$(Agent.TempDirectory)/handover.md"
                     {

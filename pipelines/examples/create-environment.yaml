@@ -1,0 +1,37 @@
+# Example: an app's pipelines/create-environment.yaml (Azure DevOps).
+# Pipeline definition `<app>-create-environment` (provisioning Terraform, A2).
+# Queued by platform-api (scaffold_service creates ci; create_environment,
+# update_service), by build-and-deploy when the descriptor changes ci's
+# resources, or by hand ("Run pipeline"). Runtime parameter names are the
+# contract those callers use.
+trigger: none
+pr: none
+
+parameters:
+  - { name: env, displayName: "Environment name (2-8 lowercase letters/digits, e.g. qa)", type: string }
+  - { name: resources, displayName: "Types the env should have: storage,keyvault,sql,servicebus,redis", type: string, default: " " }
+  - { name: port, displayName: "Container port", type: string, default: "8080" }
+  - { name: imageTag, displayName: "Exact image tag (an <app>-src commit SHA)", type: string, default: " " }
+  - { name: imageFrom, displayName: "...or copy the image from this existing env (e.g. ci)", type: string, default: " " }
+  - { name: confirmRemove, displayName: "Pending-removal types to DELETE now, with their data", type: string, default: " " }
+  - { name: secretNames, displayName: "Named secrets (from descriptor.yaml)", type: string, default: " " }
+
+resources:
+  repositories:
+    - repository: platform
+      type: github
+      endpoint: github.com_EclecticCurmudgeon
+      name: EclecticCurmudgeon/launchpad-platform-infra
+      ref: refs/tags/v0.9.0
+
+extends:
+  template: pipelines/templates/create-environment.yml@platform
+  parameters:
+    appName: orders-service
+    env: ${{ parameters.env }}
+    resources: ${{ trim(parameters.resources) }}
+    port: ${{ parameters.port }}
+    imageTag: ${{ trim(parameters.imageTag) }}
+    imageFrom: ${{ trim(parameters.imageFrom) }}
+    confirmRemove: ${{ trim(parameters.confirmRemove) }}
+    secretNames: ${{ trim(parameters.secretNames) }}
