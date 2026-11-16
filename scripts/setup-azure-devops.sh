@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# ---------------------------------------------------------------------------
+# setup-azure-devops.sh
+#
+# One-time Azure DevOps setup for platform evolution Phase 3 (prerequisite
+# P12). Repositories stay on GitHub; Azure DevOps only runs pipelines.
+# Idempotent: safe to re-run; every step checks before it creates.
+#
+#   1. Checks the organization accepts your Entra sign-in (it must be
+#      connected to the Launchpad tenant; see P12 step 1 if not).
+#   2. Checks the project has a GitHub service connection (created by
+#      installing the "Azure Pipelines" GitHub App; P12 step 2, browser only).
+#   3. Creates an Azure Resource Manager service connection that uses
+#      workload identity federation (no secret) with the EXISTING
+#      launchpad-app-workflows identity, and adds the matching federated
+#      credential to that identity (additive; nothing is rotated or removed).
+#   4. Adds the EXISTING launchpad-cluster-apply service principal to the
+#      organization and to the project's Project Administrators group, so the
+#      platform's Terraform can create each app's pipeline definitions.
+#   5. Prints the values to hand back.
+#
+# Usage (run as an organization owner, after `az login` to the Launchpad
+# tenant and subscription):
+#   bash scripts/setup-azure-devops.sh                 # dry run: report only
+#   bash scripts/setup-azure-devops.sh --apply         # make the changes
+#
+# Overrides: ADO_ORG (default grot-launchpad), ADO_PROJECT (grot-launchpad),
+#   ADO_CONNECTION (launchpad-azure), PIPELINE_IDENTITY
+#   (launchpad-app-workflows), TERRAFORM_IDENTITY (launchpad-cluster-apply).
+# Needs: az (logged in), jq, curl.
+# ---------------------------------------------------------------------------
+set -euo pipefail
+
+ORG="${ADO_ORG:-grot-launchpad}"
+PROJECT="${ADO_PROJECT:-grot-launchpad}"
+CONNECTION="${ADO_CONNECTION:-launchpad-azure}"
+PIPELINE_IDENTITY="${PIPELINE_IDENTITY:-launchpad-app-workflows}"
+TERRAFORM_IDENTITY="${TERRAFORM_IDENTITY:-launchpad-cluster-apply}"
+APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
+
+ADO="https://dev.azure.com/$ORG"
+VSAEX="https://vsaex.dev.azure.com/$ORG"
+VSSPS="https://vssps.dev.azure.com/$ORG"
+ADO_RESOURCE="499b84ac-1321-427f-aa17-267ca6975798" # Azure DevOps (fixed app ID)
+
+say()  { printf '\n== %s\n' "$*"; }
+ok()   { printf '   ok: %s\n' "$*"; }
+todo() { printf '   %s: %s\n' "$([ $APPLY = 1 ] && echo doing || echo would)" "$*"; }
+die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
+
+TOKEN="$(az account get-access-token --resource "$ADO_RESOURCE" --query accessToken -o tsv)"
+api() { # api METHOD URL [json-body]  -> body on stdout; fails on HTTP >= 400
+  local out code
+  out="$(mktemp)"
+  code="$(curl -sS -o "$out" -w '%{http_code}' -X "$1" "$2" \
+    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    ${3:+--data "$3"})"
+  if [ "$code" -ge 300 ]; then
+    echo "HTTP $code from $1 $2" >&2; head -c 600 "$out" >&2; echo >&2; rm -f "$out"; return 1
+  fi
+  cat "$out"; rm -f "$out"
+}
+
+TENANT_ID="$(az account show --query tenantId -o tsv)"
+SUB_ID="$(az account show --query id -o tsv)"
+SUB_NAME="$(az account show --query name -o tsv)"
+
+# --- 1. Organization reachable with an Entra token --------------------------
+say "1. Organization $ORG accepts your Entra sign-in"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$ADO/_apis/projects?api-version=7.1")"
+if [ "$code" != 200 ]; then
+  die "Azure DevOps answered HTTP $code (302 = it doesn't accept tokens from this tenant).
+Connect the organization to your Entra tenant first (prerequisite P12 step 1):
+  $ADO/_settings/organizationAad  ->  Connect directory  ->  the Launchpad tenant
+then sign out of Azure DevOps, sign back in with your Entra account, and re-run."
+fi
+PROJECT_ID="$(api GET "$ADO/_apis/projects/$PROJECT?api-version=7.1" | jq -r .id)" \
+  || die "project '$PROJECT' not found in $ORG"
+ok "project $PROJECT ($PROJECT_ID); subscription '$SUB_NAME'"
+
+# --- 2. GitHub service connection (manual: GitHub App install) -------------
+say "2. GitHub service connection (pipelines read the GitHub repos through it)"
+GH_EP="$(api GET "$ADO/$PROJECT/_apis/serviceendpoint/endpoints?type=github&api-version=7.1" \
+  | jq -r '[.value[] | "\(.name) (\(.authorization.scheme))"] | join(", ")')"
+if [ -n "$GH_EP" ]; then
+  ok "found: $GH_EP"
+else
+  printf '   missing (browser step, not scripted): install https://github.com/apps/azure-pipelines\n'
+  printf '   on EclecticCurmudgeon with access to ALL repositories, then pick\n'
+  printf '   organization %s / project %s when GitHub hands you to Azure DevOps.\n' "$ORG" "$PROJECT"
+  GH_EP="(missing)"
+fi
+
+# --- 3. Service connection (workload identity federation) -------------------
+say "3. Service connection $CONNECTION -> $PIPELINE_IDENTITY (workload identity federation)"
+PIPE_APP_ID="$(az ad app list --display-name "$PIPELINE_IDENTITY" --query '[0].appId' -o tsv)"
+[ -n "$PIPE_APP_ID" ] || die "no app registration named $PIPELINE_IDENTITY"
+EP="$(api GET "$ADO/$PROJECT/_apis/serviceendpoint/endpoints?endpointNames=$CONNECTION&api-version=7.1" | jq -c '.value[0] // empty')"
+if [ -z "$EP" ]; then
+  todo "create service connection $CONNECTION (subscription scope, no secret)"
+  if [ $APPLY = 1 ]; then
+    body="$(jq -cn --arg n "$CONNECTION" --arg t "$TENANT_ID" --arg a "$PIPE_APP_ID" \
+      --arg s "$SUB_ID" --arg sn "$SUB_NAME" --arg p "$PROJECT_ID" --arg pn "$PROJECT" '{
+        name:$n, type:"AzureRM", url:"https://management.azure.com/",
+        authorization:{scheme:"WorkloadIdentityFederation", parameters:{tenantid:$t, serviceprincipalid:$a}},
+        data:{subscriptionId:$s, subscriptionName:$sn, environment:"AzureCloud", scopeLevel:"Subscription", creationMode:"Manual"},
+        isShared:false, isReady:true,
+        serviceEndpointProjectReferences:[{projectReference:{id:$p, name:$pn}, name:$n}]}')"
+    EP="$(api POST "$ADO/_apis/serviceendpoint/endpoints?api-version=7.1" "$body")"
+    ok "created"
+  fi
+else
+  ok "exists ($(jq -r .authorization.scheme <<<"$EP"))"
+fi
+if [ -n "$EP" ]; then
+  ISSUER="$(jq -r '.authorization.parameters.workloadIdentityFederationIssuer // empty' <<<"$EP")"
+  SUBJECT="$(jq -r '.authorization.parameters.workloadIdentityFederationSubject // empty' <<<"$EP")"
+  [ -n "$ISSUER" ] && [ -n "$SUBJECT" ] || die "service connection has no federation issuer/subject (is it workload identity federation?)"
+  FIC_NAME="ado-$ORG-$PROJECT-$CONNECTION"
+  if az ad app federated-credential list --id "$PIPE_APP_ID" --query "[?subject=='$SUBJECT'] | length(@)" -o tsv | grep -qx 0; then
+    todo "add federated credential $FIC_NAME to $PIPELINE_IDENTITY (subject $SUBJECT)"
+    [ $APPLY = 1 ] && az ad app federated-credential create --id "$PIPE_APP_ID" --parameters \
+      "$(jq -cn --arg n "$FIC_NAME" --arg i "$ISSUER" --arg s "$SUBJECT" \
+        '{name:$n, issuer:$i, subject:$s, audiences:["api://AzureADTokenExchange"]}')" -o none && ok "added"
+  else
+    ok "federated credential for this connection already on $PIPELINE_IDENTITY"
+  fi
+fi
+
+# --- 4. Terraform identity in the organization and project ------------------
+say "4. $TERRAFORM_IDENTITY in the organization (Basic) and Project Administrators"
+TF_SP_OID="$(az ad sp list --display-name "$TERRAFORM_IDENTITY" --query '[0].id' -o tsv)"
+[ -n "$TF_SP_OID" ] || die "no service principal named $TERRAFORM_IDENTITY"
+ENT="$(api GET "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
+  | jq -c --arg o "$TF_SP_OID" '[.items[]? // .members[]? | select(.servicePrincipal.originId==$o)][0] // empty')"
+if [ -z "$ENT" ]; then
+  todo "add $TERRAFORM_IDENTITY to the organization with Basic access"
+  if [ $APPLY = 1 ]; then
+    ENT="$(api POST "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
+      "$(jq -cn --arg o "$TF_SP_OID" '{accessLevel:{accountLicenseType:"express"},
+        servicePrincipal:{origin:"aad", originId:$o, subjectKind:"servicePrincipal"}}')" \
+      | jq -c '.operationResult.result // .servicePrincipalEntitlement // .')"
+    ok "added"
+  fi
+else
+  ok "already in the organization"
+fi
+if [ -n "$ENT" ]; then
+  MEMBER="$(jq -r '.servicePrincipal.descriptor // empty' <<<"$ENT")"
+  SCOPE="$(api GET "$VSSPS/_apis/graph/descriptors/$PROJECT_ID?api-version=7.1-preview.1" | jq -r .value)"
+  GROUP="$(api GET "$VSSPS/_apis/graph/groups?scopeDescriptor=$SCOPE&api-version=7.1-preview.1" \
+    | jq -r '.value[] | select(.displayName=="Project Administrators") | .descriptor')"
+  [ -n "$MEMBER" ] && [ -n "$GROUP" ] || die "couldn't resolve descriptors for the membership step"
+  if curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+      "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" | grep -qx 200; then
+    ok "already a Project Administrator"
+  else
+    todo "add $TERRAFORM_IDENTITY to $PROJECT/Project Administrators"
+    [ $APPLY = 1 ] && api PUT "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" >/dev/null && ok "added"
+  fi
+fi
+
+# --- 5. Values to hand back -------------------------------------------------
+say "5. Values for the platform (not secrets)"
+cat <<EOF
+   organization        $ADO
+   project             $PROJECT ($PROJECT_ID)
+   service connection  $CONNECTION -> $PIPELINE_IDENTITY ($PIPE_APP_ID)
+   terraform identity  $TERRAFORM_IDENTITY (Project Administrators)
+   github connection   $GH_EP
+   pipeline templates  launchpad-platform-infra/pipelines/templates (GitHub, by release tag)
+EOF
+[ $APPLY = 1 ] || printf '\nDry run only. Re-run with --apply to make the changes above.\n'
