@@ -3,18 +3,20 @@
 # setup-azure-devops.sh
 #
 # One-time Azure DevOps setup for platform evolution Phase 3 (prerequisite
-# P12). Idempotent: safe to re-run; every step checks before it creates.
+# P12). Repositories stay on GitHub; Azure DevOps only runs pipelines.
+# Idempotent: safe to re-run; every step checks before it creates.
 #
 #   1. Checks the organization accepts your Entra sign-in (it must be
 #      connected to the Launchpad tenant; see P12 step 1 if not).
-#   2. Creates the `shared-templates` repo in the project if missing.
+#   2. Checks the project has a GitHub service connection (created by
+#      installing the "Azure Pipelines" GitHub App; P12 step 2, browser only).
 #   3. Creates an Azure Resource Manager service connection that uses
 #      workload identity federation (no secret) with the EXISTING
 #      launchpad-app-workflows identity, and adds the matching federated
 #      credential to that identity (additive; nothing is rotated or removed).
 #   4. Adds the EXISTING launchpad-cluster-apply service principal to the
 #      organization and to the project's Project Administrators group, so the
-#      platform's Terraform can create app repos, pipelines and policies.
+#      platform's Terraform can create each app's pipeline definitions.
 #   5. Prints the values to hand back.
 #
 # Usage (run as an organization owner, after `az login` to the Launchpad
@@ -76,14 +78,17 @@ PROJECT_ID="$(api GET "$ADO/_apis/projects/$PROJECT?api-version=7.1" | jq -r .id
   || die "project '$PROJECT' not found in $ORG"
 ok "project $PROJECT ($PROJECT_ID); subscription '$SUB_NAME'"
 
-# --- 2. shared-templates repo -----------------------------------------------
-say "2. Repo shared-templates"
-if api GET "$ADO/$PROJECT/_apis/git/repositories/shared-templates?api-version=7.1" >/dev/null 2>&1; then
-  ok "exists"
+# --- 2. GitHub service connection (manual: GitHub App install) -------------
+say "2. GitHub service connection (pipelines read the GitHub repos through it)"
+GH_EP="$(api GET "$ADO/$PROJECT/_apis/serviceendpoint/endpoints?type=github&api-version=7.1" \
+  | jq -r '[.value[] | "\(.name) (\(.authorization.scheme))"] | join(", ")')"
+if [ -n "$GH_EP" ]; then
+  ok "found: $GH_EP"
 else
-  todo "create repo shared-templates"
-  [ $APPLY = 1 ] && api POST "$ADO/$PROJECT/_apis/git/repositories?api-version=7.1" \
-    "$(jq -cn --arg n shared-templates --arg p "$PROJECT_ID" '{name:$n, project:{id:$p}}')" >/dev/null && ok "created"
+  printf '   missing (browser step, not scripted): install https://github.com/apps/azure-pipelines\n'
+  printf '   on EclecticCurmudgeon with access to ALL repositories, then pick\n'
+  printf '   organization %s / project %s when GitHub hands you to Azure DevOps.\n' "$ORG" "$PROJECT"
+  GH_EP="(missing)"
 fi
 
 # --- 3. Service connection (workload identity federation) -------------------
@@ -162,6 +167,7 @@ cat <<EOF
    project             $PROJECT ($PROJECT_ID)
    service connection  $CONNECTION -> $PIPELINE_IDENTITY ($PIPE_APP_ID)
    terraform identity  $TERRAFORM_IDENTITY (Project Administrators)
-   templates repo      $ADO/$PROJECT/_git/shared-templates
+   github connection   $GH_EP
+   pipeline templates  launchpad-platform-infra/pipelines/templates (GitHub, by release tag)
 EOF
 [ $APPLY = 1 ] || printf '\nDry run only. Re-run with --apply to make the changes above.\n'
