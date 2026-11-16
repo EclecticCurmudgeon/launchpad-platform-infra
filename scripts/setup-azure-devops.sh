@@ -24,6 +24,9 @@
 #   bash scripts/setup-azure-devops.sh                 # dry run: report only
 #   bash scripts/setup-azure-devops.sh --apply         # make the changes
 #
+# If step 1 reports HTTP 302 although the organization is connected (seen
+# with personal Microsoft accounts), use a short-lived personal access token,
+# set only in your shell:  set -x ADO_PAT <token>   (fish)
 # Overrides: ADO_ORG (default grot-launchpad), ADO_PROJECT (grot-launchpad),
 #   ADO_CONNECTION (launchpad-azure), PIPELINE_IDENTITY
 #   (launchpad-app-workflows), TERRAFORM_IDENTITY (launchpad-cluster-apply).
@@ -48,12 +51,20 @@ ok()   { printf '   ok: %s\n' "$*"; }
 todo() { printf '   %s: %s\n' "$([ $APPLY = 1 ] && echo doing || echo would)" "$*"; }
 die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
-TOKEN="$(az account get-access-token --resource "$ADO_RESOURCE" --query accessToken -o tsv)"
+# Azure DevOps auth: your az sign-in by default. Accounts that Azure DevOps
+# won't accept from the CLI (e.g. a personal Microsoft account that is a guest
+# in the tenant) can set ADO_PAT in their own shell instead; it is only sent
+# as a header and never printed. az is still used for the Entra/Azure steps.
+if [ -n "${ADO_PAT:-}" ]; then
+  AUTH="Authorization: Basic $(printf ':%s' "$ADO_PAT" | base64 | tr -d '\n')"
+else
+  AUTH="Authorization: Bearer $(az account get-access-token --resource "$ADO_RESOURCE" --query accessToken -o tsv)"
+fi
 api() { # api METHOD URL [json-body]  -> body on stdout; fails on HTTP >= 400
   local out code
   out="$(mktemp)"
   code="$(curl -sS -o "$out" -w '%{http_code}' -X "$1" "$2" \
-    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -H "$AUTH" -H 'Content-Type: application/json' \
     ${3:+--data "$3"})"
   if [ "$code" -ge 300 ]; then
     echo "HTTP $code from $1 $2" >&2; head -c 600 "$out" >&2; echo >&2; rm -f "$out"; return 1
@@ -67,9 +78,9 @@ SUB_NAME="$(az account show --query name -o tsv)"
 
 # --- 1. Organization reachable with an Entra token --------------------------
 say "1. Organization $ORG accepts your Entra sign-in"
-code="$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$ADO/_apis/projects?api-version=7.1")"
+code="$(curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" "$ADO/_apis/projects?api-version=7.1")"
 if [ "$code" != 200 ]; then
-  die "Azure DevOps answered HTTP $code (302 = it doesn't accept tokens from this tenant).
+  die "Azure DevOps answered HTTP $code (302 = it doesn't accept this sign-in; if the organization is already connected, set ADO_PAT, see the header).
 Connect the organization to your Entra tenant first (prerequisite P12 step 1):
   $ADO/_settings/organizationAad  ->  Connect directory  ->  the Launchpad tenant
 then sign out of Azure DevOps, sign back in with your Entra account, and re-run."
@@ -151,7 +162,7 @@ if [ -n "$ENT" ]; then
   GROUP="$(api GET "$VSSPS/_apis/graph/groups?scopeDescriptor=$SCOPE&api-version=7.1-preview.1" \
     | jq -r '.value[] | select(.displayName=="Project Administrators") | .descriptor')"
   [ -n "$MEMBER" ] && [ -n "$GROUP" ] || die "couldn't resolve descriptors for the membership step"
-  if curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" \
+  if curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" \
       "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" | grep -qx 200; then
     ok "already a Project Administrator"
   else
