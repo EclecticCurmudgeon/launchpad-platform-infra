@@ -260,6 +260,7 @@ jobs:
             -backend-config="resource_group_name=${{ vars.TF_STATE_RG }}" \
             -backend-config="storage_account_name=${{ vars.TF_STATE_SA }}" \
             -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
+            -backend-config="use_azuread_auth=true" \
             -backend-config="key=$APP/$ENV_NAME.tfstate"
           tf apply -auto-approve -input=false "${var_file[@]}" \
             -var "app_name=$APP" \
