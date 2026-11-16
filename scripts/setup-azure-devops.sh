@@ -22,15 +22,15 @@
 #   bash scripts/setup-azure-devops.sh                 # dry run: report only
 #   bash scripts/setup-azure-devops.sh --apply         # make the changes
 #
-# Overrides: ADO_ORG (default Randygignac), ADO_PROJECT (launchpad),
+# Overrides: ADO_ORG (default grot-launchpad), ADO_PROJECT (grot-launchpad),
 #   ADO_CONNECTION (launchpad-azure), PIPELINE_IDENTITY
 #   (launchpad-app-workflows), TERRAFORM_IDENTITY (launchpad-cluster-apply).
 # Needs: az (logged in), jq, curl.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-ORG="${ADO_ORG:-Randygignac}"
-PROJECT="${ADO_PROJECT:-launchpad}"
+ORG="${ADO_ORG:-grot-launchpad}"
+PROJECT="${ADO_PROJECT:-grot-launchpad}"
 CONNECTION="${ADO_CONNECTION:-launchpad-azure}"
 PIPELINE_IDENTITY="${PIPELINE_IDENTITY:-launchpad-app-workflows}"
 TERRAFORM_IDENTITY="${TERRAFORM_IDENTITY:-launchpad-cluster-apply}"

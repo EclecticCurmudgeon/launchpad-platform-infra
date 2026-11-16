@@ -306,7 +306,7 @@ after the apply, a member who isn't you can sign in to the portal.
 ## P12. Azure DevOps setup (evolution Phase 3)
 
 **Why.** Phase 3 moves app repos and pipelines to Azure DevOps
-(`https://dev.azure.com/Randygignac`, project `launchpad`). Pipelines sign in
+(`https://dev.azure.com/grot-launchpad`, project `grot-launchpad`). Pipelines sign in
 to Azure through a service connection that uses workload identity federation
 with the existing `launchpad-app-workflows` identity (no secret), and the
 platform's Terraform creates app repos, pipelines and branch policies as the
@@ -317,7 +317,7 @@ you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
 
 **Steps:**
 1. Connect the organization to the Launchpad Entra tenant (owner only, UI):
-   `https://dev.azure.com/Randygignac/_settings/organizationAad` →
+   `https://dev.azure.com/grot-launchpad/_settings/organizationAad` →
    **Connect directory** → the tenant you `az login` to → **Connect**. Then
    sign out of Azure DevOps and sign back in with your Entra account (your
    personal Microsoft account loses access unless it's also invited).
@@ -335,6 +335,6 @@ you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
 lines. In Azure DevOps, Project settings → Service connections →
 `launchpad-azure` → **Verify** succeeds.
 **Stored:** the directory link and identities in Azure DevOps organization
-settings; the service connection in project `launchpad`; the federated
-credential `ado-Randygignac-launchpad-launchpad-azure` on the
+settings; the service connection in project `grot-launchpad`; the federated
+credential `ado-grot-launchpad-grot-launchpad-launchpad-azure` on the
 `launchpad-app-workflows` app registration.
