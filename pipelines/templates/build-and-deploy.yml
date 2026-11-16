@@ -1,0 +1,199 @@
+# ---------------------------------------------------------------------------
+# build-and-deploy.yml (Azure DevOps template; port of
+# .github/workflows/wf-build-and-deploy.yml)
+#
+# Build once: builds the image <app>-src:<commit> in ACR, then deploys it to
+# the app's `ci` environment by bumping manifests/<app>/ci/values.yaml in
+# launchpad-gitops (if ci exists yet; on a brand-new app, create-environment ci
+# picks the image up instead). Other environments only change by promotion.
+# If this commit's descriptor.yaml changes ci's resource types, the deploy is
+# handed to the app's create-environment pipeline instead.
+# A run with the `commit` parameter deploys that commit of main; its image is
+# built only if ACR doesn't have it yet.
+#
+# Used from the app repo (pipelines/build.yaml) with `extends:`; see
+# pipelines/README.md for the variable contract and an example caller.
+# Process pages: docs/processes/continuous-deployment.md, update-an-app.md, deploy.md.
+# ---------------------------------------------------------------------------
+parameters:
+  - name: appName
+    type: string
+  - name: commit
+    type: string
+    default: ""
+  # Defaults to today's image name; changes only with repo consolidation (D3).
+  - name: imageRepository
+    type: string
+    default: ""
+  - name: azureServiceConnection
+    type: string
+    default: launchpad-azure
+  - name: githubOwner
+    type: string
+    default: EclecticCurmudgeon
+
+variables:
+  - group: launchpad-platform          # ACR_NAME, AZURE_SUBSCRIPTION_ID, ...
+  - group: launchpad-platform-secrets  # Key Vault-linked: gitops-writer-app-id, gitops-writer-private-key
+  - name: IMAGE_REPO
+    value: ${{ coalesce(parameters.imageRepository, format('{0}-src', parameters.appName)) }}
+  - name: REQUESTED_COMMIT
+    value: ${{ parameters.commit }}
+
+stages:
+  - stage: build
+    jobs:
+      - job: build
+        pool:
+          vmImage: ubuntu-latest
+        steps:
+          - checkout: self
+            fetchDepth: 0 # the on-main check needs history
+          # SHA = the commit being deployed, and so the image tag.
+          - bash: |
+              set -euo pipefail
+              sha="${REQUESTED_COMMIT:-$(Build.SourceVersion)}"
+              if [ -n "$REQUESTED_COMMIT" ]; then
+                git fetch -q origin main
+                git merge-base --is-ancestor "$sha" origin/main \
+                  || { echo "##vso[task.logissue type=error]$sha is not on main"; exit 1; }
+                git checkout -q "$sha"
+              fi
+              echo "##vso[task.setvariable variable=SHA;isOutput=true]$sha"
+            name: commit
+            displayName: Resolve the commit (must be on main)
+          # No login retry needed: the service connection's one federated
+          # credential exists long before any app (fixes ledger 58 by design).
+          - task: AzureCLI@2
+            displayName: Build and push via ACR Tasks (unless already built)
+            inputs:
+              azureSubscription: ${{ parameters.azureServiceConnection }}
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                sha="$(commit.SHA)"
+                summary="$(Agent.TempDirectory)/build.md"
+                if az acr repository show-tags -n "$(ACR_NAME)" --repository "$(IMAGE_REPO)" -o tsv 2>/dev/null | grep -qx "$sha"; then
+                  echo "Image $(IMAGE_REPO):$sha is already in ACR; not rebuilding." | tee "$summary"
+                else
+                  tags=(--image "$(IMAGE_REPO):$sha")
+                  # :latest follows main's newest commit, not a redeploy of an older one.
+                  [ -n "$REQUESTED_COMMIT" ] || tags+=(--image "$(IMAGE_REPO):latest")
+                  az acr build --registry "$(ACR_NAME)" "${tags[@]}" .
+                  echo "Built $(ACR_NAME).azurecr.io/$(IMAGE_REPO):$sha" > "$summary"
+                fi
+                echo "##vso[task.uploadsummary]$summary"
+
+  - stage: deploy_ci
+    dependsOn: build
+    variables:
+      SHA: $[ stageDependencies.build.build.outputs['commit.SHA'] ]
+    jobs:
+      # A deployment job on environment <app>-ci: the environment's exclusive
+      # lock check (created by the provisioning Terraform) serializes runs per
+      # app environment, like the GitHub `concurrency: env-<app>-ci` group.
+      - deployment: deploy_ci
+        environment: ${{ parameters.appName }}-ci
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                  fetchDepth: 0
+                  path: src
+                # The caller declares this repo as resource `platform` (same
+                # tag as the template), so helper scripts match the template.
+                - checkout: platform
+                  fetchDepth: 1
+                  path: platform
+                - bash: git -C "$(Pipeline.Workspace)/src" checkout -q "$(SHA)"
+                  displayName: Check out the deployed commit's descriptor
+                # Not an Azure step: the secrets come from the Key Vault-linked
+                # variable group, mapped into env (never passed as arguments).
+                - bash: |
+                    set -euo pipefail
+                    token="$(bash "$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh" \
+                      "$(gitops-writer-app-id)" "${{ parameters.githubOwner }}" launchpad-gitops)"
+                    echo "##vso[task.setvariable variable=GITOPS_TOKEN;issecret=true]$token"
+                  displayName: Mint gitops write token
+                  env:
+                    GITHUB_APP_PRIVATE_KEY: $(gitops-writer-private-key)
+                - bash: |
+                    set -euo pipefail
+                    git clone -q "https://x-access-token:${GITOPS_TOKEN}@github.com/${{ parameters.githubOwner }}/launchpad-gitops.git" "$(Pipeline.Workspace)/gitops"
+                  displayName: Clone launchpad-gitops
+                  env:
+                    GITOPS_TOKEN: $(GITOPS_TOKEN)
+
+                # Same resource types as ci has (minus any pending removal) ->
+                # just bump the tag. Otherwise ci's infrastructure changes first.
+                - bash: |
+                    set -euo pipefail
+                    src="$(Pipeline.Workspace)/src/descriptor.yaml"
+                    inst="$(Pipeline.Workspace)/gitops/manifests/${{ parameters.appName }}/ci/instance.yaml"
+                    want="$(yq -o=json -I=0 '(.resources // []) | sort' "$src")"
+                    want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$src")"
+                    echo "##vso[task.setvariable variable=RESOURCES]$(jq -r 'join(",")' <<<"$want")"
+                    echo "##vso[task.setvariable variable=SECRET_NAMES]$(jq -r 'join(",")' <<<"$want_secrets")"
+                    echo "##vso[task.setvariable variable=PORT]$(yq '.port // 8080' "$src")"
+                    changed=false
+                    if [ -f "$inst" ]; then
+                      have="$(yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "$inst")"
+                      have_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$inst")"
+                      # Named secrets also need create-environment (vault placeholders).
+                      if [ "$want" != "$have" ] || [ "$want_secrets" != "$have_secrets" ]; then
+                        changed=true
+                        echo "descriptor resources $want / secrets $want_secrets differ from ci's $have / $have_secrets"
+                      fi
+                    fi
+                    echo "##vso[task.setvariable variable=CHANGED]$changed"
+                  displayName: Compare descriptor with ci
+
+                # Hand over to the app's create-environment pipeline (queued
+                # with the build identity; the provisioning Terraform grants
+                # it Queue builds on that pipeline). Replaces the GitHub
+                # env-dispatcher App.
+                - bash: |
+                    set -euo pipefail
+                    api="$(System.CollectionUri)$(System.TeamProject)/_apis"
+                    auth=(-H "Authorization: Bearer $SYSTEM_ACCESSTOKEN" -H "Content-Type: application/json")
+                    name="${{ parameters.appName }}-create-environment"
+                    id="$(curl -fsS "${auth[@]}" "$api/pipelines?api-version=7.1" | jq -r --arg n "$name" '.value[] | select(.name==$n) | .id')"
+                    [ -n "$id" ] || { echo "##vso[task.logissue type=error]pipeline $name not found; ci was NOT updated"; exit 1; }
+                    body="$(jq -cn --arg r "$RESOURCES" --arg p "$PORT" --arg t "$(SHA)" --arg s "$SECRET_NAMES" \
+                      '{templateParameters:{env:"ci", resources:$r, port:$p, imageTag:$t, secretNames:$s}}')"
+                    run="$(curl -fsS "${auth[@]}" -X POST "$api/pipelines/$id/runs?api-version=7.1" -d "$body" | jq -r '._links.web.href')"
+                    summary="$(Agent.TempDirectory)/handover.md"
+                    {
+                      echo "### ${{ parameters.appName }}-ci: resources changing to [$RESOURCES]"
+                      echo "Handed to [create-environment ci]($run) with image $(SHA)."
+                      echo "Removed types stay until confirmed (update_service confirmRemove)."
+                    } > "$summary"
+                    echo "##vso[task.uploadsummary]$summary"
+                  displayName: Update ci's resources, then deploy (create-environment ci)
+                  condition: and(succeeded(), eq(variables.CHANGED, 'true'))
+                  env:
+                    SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+
+                - bash: |
+                    set -euo pipefail
+                    cd "$(Pipeline.Workspace)/gitops"
+                    dst="manifests/${{ parameters.appName }}/ci/values.yaml"
+                    if [ ! -f "$dst" ]; then
+                      echo "No ci environment yet; create-environment ci will deploy this image."; exit 0
+                    fi
+                    yq -i ".components[0].image.tag = \"$(SHA)\"" "$dst"
+                    git config user.name "launchpad-gitops-writer[bot]"
+                    git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+                    git add "$dst"
+                    if git diff --cached --quiet; then echo "ci already runs $(SHA)."; exit 0; fi
+                    git commit -q -m "${{ parameters.appName }}-ci: deploy $(SHA)"
+                    for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done
+                    summary="$(Agent.TempDirectory)/deploy.md"
+                    echo "### Deployed ${{ parameters.appName }}-ci: $(SHA)" > "$summary"
+                    echo "##vso[task.uploadsummary]$summary"
+                  displayName: Bump ci to this build
+                  condition: and(succeeded(), ne(variables.CHANGED, 'true'))

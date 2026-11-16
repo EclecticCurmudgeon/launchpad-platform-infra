@@ -1,0 +1,29 @@
+# Example: an app repo's pipelines/build.yaml (Azure DevOps). The app
+# templates will ship this file (Phase 3 step A3); the provisioning Terraform
+# creates the pipeline definition `<app>-build` pointing at it (step A2).
+# Thin caller: the logic lives in launchpad-platform-infra's
+# pipelines/templates/build-and-deploy.yml at a release tag.
+trigger:
+  branches:
+    include: [main]
+pr: none
+
+parameters:
+  - name: commit
+    displayName: Deploy this commit of main to ci (default latest main; built only if not in ACR yet)
+    type: string
+    default: " " # Azure DevOps rejects empty string defaults in the run form
+
+resources:
+  repositories:
+    - repository: platform               # alias the templates rely on
+      type: github
+      endpoint: github.com_EclecticCurmudgeon
+      name: EclecticCurmudgeon/launchpad-platform-infra
+      ref: refs/tags/v0.9.0              # bump-platform-ref.sh moves this
+
+extends:
+  template: pipelines/templates/build-and-deploy.yml@platform
+  parameters:
+    appName: orders-service
+    commit: ${{ trim(parameters.commit) }}
