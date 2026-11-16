@@ -45,6 +45,7 @@ flowchart LR
 | P9 | Anthropic API key | done (2026-11-01) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
 | P11 | Entra group `launchpad-platform-admins` | not yet (Phase 8) |
+| P12 | Azure DevOps organization connected to Entra, service connection, Terraform identity | not yet (evolution Phase 3) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
@@ -301,3 +302,39 @@ after the apply, a member who isn't you can sign in to the portal.
 **Stored:** the group in Entra; its id in the GitHub variable
 `PLATFORM_ADMINS_GROUP_ID` (Terraform `platform_admins_group_id`), the API's
 `PLATFORM_API_ALLOWED_GROUPS`, oauth2-proxy `allowed_groups`, ArgoCD's RBAC policy.
+
+## P12. Azure DevOps setup (evolution Phase 3)
+
+**Why.** Phase 3 moves app repos and pipelines to Azure DevOps
+(`https://dev.azure.com/Randygignac`, project `launchpad`). Pipelines sign in
+to Azure through a service connection that uses workload identity federation
+with the existing `launchpad-app-workflows` identity (no secret), and the
+platform's Terraform creates app repos, pipelines and branch policies as the
+existing `launchpad-cluster-apply` service principal. Both need the
+organization to accept Entra identities from the Launchpad tenant. Connecting
+a directory and granting organization access need an organization owner, so
+you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
+
+**Steps:**
+1. Connect the organization to the Launchpad Entra tenant (owner only, UI):
+   `https://dev.azure.com/Randygignac/_settings/organizationAad` →
+   **Connect directory** → the tenant you `az login` to → **Connect**. Then
+   sign out of Azure DevOps and sign back in with your Entra account (your
+   personal Microsoft account loses access unless it's also invited).
+2. Dry run, then apply, from `launchpad-platform-infra` (fish and bash):
+   ```fish
+   bash scripts/setup-azure-devops.sh
+   bash scripts/setup-azure-devops.sh --apply
+   ```
+   It creates the `shared-templates` repo, the `launchpad-azure` service
+   connection plus its federated credential on `launchpad-app-workflows`
+   (additive), and adds `launchpad-cluster-apply` to the organization (Basic)
+   and to **Project Administrators**. Re-running is safe.
+
+**Verify:** a second `bash scripts/setup-azure-devops.sh` prints only `ok:`
+lines. In Azure DevOps, Project settings → Service connections →
+`launchpad-azure` → **Verify** succeeds.
+**Stored:** the directory link and identities in Azure DevOps organization
+settings; the service connection in project `launchpad`; the federated
+credential `ado-Randygignac-launchpad-launchpad-azure` on the
+`launchpad-app-workflows` app registration.
