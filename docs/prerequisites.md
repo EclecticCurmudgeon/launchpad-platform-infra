@@ -334,6 +334,15 @@ you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
    bash scripts/setup-azure-devops.sh
    bash scripts/setup-azure-devops.sh --apply
    ```
+   If step 1 of the script reports HTTP 302 although the organization is
+   connected (Azure DevOps rejects command-line tokens for personal Microsoft
+   accounts that are guests in the tenant), create a personal access token at
+   `https://dev.azure.com/grot-launchpad/_usersSettings/tokens` with a 1-day
+   expiry and the scopes **Project and Team: Read**, **Service Connections:
+   Read, query & manage**, **Member Entitlement Management: Read & write** and
+   **Graph: Read & manage**, then run the script with it set only in your shell
+   (`set -x ADO_PAT …` in fish; `set -e ADO_PAT` afterwards) and revoke the
+   token when done. It is never written to a file.
    It checks the GitHub connection from step 2, creates the `launchpad-azure` service
    connection plus its federated credential on `launchpad-app-workflows`
    (additive), and adds `launchpad-cluster-apply` to the organization (Basic)
