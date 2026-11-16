@@ -16,7 +16,8 @@
 #
 # What it ensures:
 #   1. Terraform state: resource groups, storage accounts, containers
-#      (cluster state + generated apps' state)
+#      (cluster state + generated apps' state), hardened: TLS 1.2, blob
+#      versioning, blob/container soft delete (30 days), CanNotDelete lock
 #   2. launchpad-cluster-apply: app + SP + GitHub OIDC credential for
 #      launchpad-platform-infra main; Contributor + User Access Administrator
 #      (subscription), Storage Blob Data Contributor (cluster state account),
@@ -89,6 +90,18 @@ for pair in "$TF_RG:$TF_SA:$TF_CONTAINER" "$APP_RG:$APP_SA:$APP_CONTAINER"; do
   ensure "container $sa/$container" \
     "[ \"\$(az storage container exists --account-name $sa -n $container --auth-mode key --query exists -o tsv)\" = true ]" \
     "az storage container create --account-name $sa -n $container --auth-mode key"
+  # Hardening (evolution S2): state must be recoverable and never deletable by
+  # accident. Shared-key access stays on until every backend uses Entra auth
+  # (app workflows still read the account key; see docs/evolution/05 S2).
+  ensure "$sa: minimum TLS 1.2" \
+    "[ \"\$(az storage account show -g $rg -n $sa --query minimumTlsVersion -o tsv)\" = TLS1_2 ]" \
+    "az storage account update -g $rg -n $sa --min-tls-version TLS1_2"
+  ensure "$sa: blob versioning, blob and container soft delete (30 days)" \
+    "[ \"\$(az storage account blob-service-properties show -g $rg --account-name $sa --query '[isVersioningEnabled, deleteRetentionPolicy.enabled, containerDeleteRetentionPolicy.enabled]' -o tsv | tr -d '[:space:]')\" = truetruetrue ]" \
+    "az storage account blob-service-properties update -g $rg --account-name $sa --enable-versioning true --enable-delete-retention true --delete-retention-days 30 --enable-container-delete-retention true --container-delete-retention-days 30"
+  ensure "$rg: delete lock" \
+    "az lock show -g $rg -n ${PREFIX}-state-no-delete" \
+    "az lock create -g $rg -n ${PREFIX}-state-no-delete --lock-type CanNotDelete --notes 'Terraform state: remove only with owner approval'"
 done
 
 # ensure_app <display-name>: prints the appId
