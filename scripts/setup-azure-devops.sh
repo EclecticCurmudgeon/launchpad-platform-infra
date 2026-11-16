@@ -142,22 +142,24 @@ fi
 say "4. $TERRAFORM_IDENTITY in the organization (Basic) and Project Administrators"
 TF_SP_OID="$(az ad sp list --display-name "$TERRAFORM_IDENTITY" --query '[0].id' -o tsv)"
 [ -n "$TF_SP_OID" ] || die "no service principal named $TERRAFORM_IDENTITY"
-ENT="$(api GET "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
-  | jq -c --arg o "$TF_SP_OID" '[.items[]? // .members[]? | select(.servicePrincipal.originId==$o)][0] // empty')"
+# Membership check via the Graph list (the entitlements API has no list GET).
+ENT="$(api GET "$VSSPS/_apis/graph/serviceprincipals?api-version=7.1-preview.1" \
+  | jq -c --arg o "$TF_SP_OID" '[.value[]? | select(.originId==$o)][0] // empty')"
 if [ -z "$ENT" ]; then
   todo "add $TERRAFORM_IDENTITY to the organization with Basic access"
   if [ $APPLY = 1 ]; then
-    ENT="$(api POST "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
+    RAW="$(api POST "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
       "$(jq -cn --arg o "$TF_SP_OID" '{accessLevel:{accountLicenseType:"express"},
-        servicePrincipal:{origin:"aad", originId:$o, subjectKind:"servicePrincipal"}}')" \
-      | jq -c '.operationResult.result // .servicePrincipalEntitlement // .')"
+        servicePrincipal:{origin:"aad", originId:$o, subjectKind:"servicePrincipal"}}')")"
+    [ "$(jq -r '.isSuccess' <<<"$RAW")" != false ] || die "adding $TERRAFORM_IDENTITY failed: $(jq -c '.operationResult.errors // .' <<<"$RAW")"
+    ENT="$(jq -c '.servicePrincipalEntitlement // .operationResult.result // .' <<<"$RAW")"
     ok "added"
   fi
 else
   ok "already in the organization"
 fi
 if [ -n "$ENT" ]; then
-  MEMBER="$(jq -r '.servicePrincipal.descriptor // empty' <<<"$ENT")"
+  MEMBER="$(jq -r '.servicePrincipal.descriptor // .descriptor // empty' <<<"$ENT")"
   SCOPE="$(api GET "$VSSPS/_apis/graph/descriptors/$PROJECT_ID?api-version=7.1-preview.1" | jq -r .value)"
   GROUP="$(api GET "$VSSPS/_apis/graph/groups?scopeDescriptor=$SCOPE&api-version=7.1-preview.1" \
     | jq -r '.value[] | select(.displayName=="Project Administrators") | .descriptor')"
