@@ -61,11 +61,13 @@ else
   AUTH="Authorization: Bearer $(az account get-access-token --resource "$ADO_RESOURCE" --query accessToken -o tsv)"
 fi
 api() { # api METHOD URL [json-body]  -> body on stdout; fails on HTTP >= 400
-  local out code
+  local out code body=()
   out="$(mktemp)"
+  # Non-GET calls always carry a body (possibly empty): a PUT without
+  # Content-Length gets HTTP 411 from the Graph memberships API.
+  [ "$1" = GET ] || body=(--data "${3:-}")
   code="$(curl -sS -o "$out" -w '%{http_code}' -X "$1" "$2" \
-    -H "$AUTH" -H 'Content-Type: application/json' \
-    ${3:+--data "$3"})"
+    -H "$AUTH" -H 'Content-Type: application/json' "${body[@]}")"
   if [ "$code" -ge 300 ]; then
     echo "HTTP $code from $1 $2" >&2; head -c 600 "$out" >&2; echo >&2; rm -f "$out"; return 1
   fi
@@ -169,7 +171,11 @@ if [ -n "$ENT" ]; then
     ok "already a Project Administrator"
   else
     todo "add $TERRAFORM_IDENTITY to $PROJECT/Project Administrators"
-    [ $APPLY = 1 ] && api PUT "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" >/dev/null && ok "added"
+    if [ $APPLY = 1 ]; then
+      api PUT "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" >/dev/null \
+        || die "couldn't add $TERRAFORM_IDENTITY to Project Administrators"
+      ok "added"
+    fi
   fi
 fi
 
