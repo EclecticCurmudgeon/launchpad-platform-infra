@@ -89,3 +89,20 @@ resource "time_sleep" "wait_for_ci_kv_rbac" {
   depends_on      = [azurerm_role_assignment.ci_platform_kv_secrets_officer]
   create_duration = "30s"
 }
+
+# Azure DevOps pipelines (pipelines/templates/*) run as launchpad-app-workflows
+# through the launchpad-azure service connection, and read the GitHub App keys
+# (gitops-writer-*, module-reader-*) from this vault via the Key Vault-linked
+# variable group launchpad-platform-secrets. Linking and refreshing that
+# variable group needs Get + List on secrets: "Key Vault Secrets User".
+# The GitHub workflows don't need this (they read the keys from repo secrets).
+data "azuread_service_principal" "app_workflows" {
+  client_id = data.azuread_application.app_workflows.client_id
+}
+
+resource "azurerm_role_assignment" "app_workflows_platform_kv_reader" {
+  scope                = module.platform_keyvault.id
+  role_definition_name = "Key Vault Secrets User"
+  principal_id         = data.azuread_service_principal.app_workflows.object_id
+  principal_type       = "ServicePrincipal"
+}
