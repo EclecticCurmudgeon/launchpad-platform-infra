@@ -40,6 +40,15 @@ git tag v0.3.0; and git push origin v0.3.0
 ./scripts/bump-platform-ref.sh v0.3.0 --push   # push them
 ```
 
+While platform work is integrated on `develop` (before the big merge to
+`main`), the templates' new pins are only on their `develop`; read them from
+there (fish):
+
+```fish
+set -x TEMPLATE_REF develop
+./scripts/bump-platform-ref.sh v0.3.0
+```
+
 ## Automated vs manual
 
 The bump of existing apps is scripted; choosing and pushing the tag is a
@@ -55,6 +64,7 @@ deliberate manual step. Pushing the generated repos needs your `gh` login.
 
 | Symptom | Fix |
 |---|---|
+| "… doesn't pin vX yet" while the pin PR is merged into `develop` | set `TEMPLATE_REF=develop` (the script reads the templates' `main` by default) |
 | "Tag … doesn't exist" | push the tag first (`git push origin <tag>`) |
 | A caller fails "workflow was not found" after a bump | the tag lacks that `wf-*.yml`; release from a commit that has it |
 | `uses:` and `platform_ref` differ | re-run the script; it sets both |
