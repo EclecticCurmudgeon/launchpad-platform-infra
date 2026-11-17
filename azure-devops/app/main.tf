@@ -102,7 +102,7 @@ resource "azuredevops_check_exclusive_lock" "app" {
   project_id           = data.azuredevops_project.this.id
   target_resource_id   = azuredevops_environment.app[each.key].id
   target_resource_type = "environment"
-  timeout              = 43200 # minutes a run may wait for the lock
+  timeout              = 1440 # minutes a queued run waits for the lock (1 day)
 }
 
 resource "azuredevops_pipeline_authorization" "shared" {
