@@ -28,6 +28,12 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 ## Non-negotiable working rules
 
 * **Never `git push`** unless the user explicitly asks. Commit locally.
+* **Branches (since 2026-11-17):** every repo has a `develop` integration branch.
+  Feature branches open PRs **into `develop`**; Claude reviews and merges its own
+  PRs there. `main` changes only through one large develop → main PR the owner
+  merges. Never push directly to `develop` or `main`. Things that read `main`
+  (new apps from the templates, `bump-platform-ref.sh` unless `TEMPLATE_REF` is
+  set, ArgoCD and workflow writes to `launchpad-gitops`) don't see `develop`.
 * **Automation first.** Prefer Terraform / CI / code over manual `az`/`kubectl`. If a manual step is unavoidable, isolate and document why.
 * **User's shell is fish.** Give fish-valid commands (`set -x`, `(cmd)` substitution, no `VAR=x cmd`). Give both bash and fish when unsure.
 * **When asking the user to do something, name the exact repo, location, and command.** Never be vague.
