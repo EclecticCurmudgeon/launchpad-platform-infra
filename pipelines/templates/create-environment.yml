@@ -1,0 +1,353 @@
+# ---------------------------------------------------------------------------
+# create-environment.yml (Azure DevOps template; port of
+# .github/workflows/wf-create-environment.yml)
+#
+# Creates or updates one environment of an app: its Azure resources (own
+# resource group, identity, storage/vault; Terraform state <app>/<env>.tfstate),
+# then its deployment (manifests/<app>/<env>/ in launchpad-gitops, which
+# ArgoCD deploys at https://<app>-<env>.<base_domain>). Idempotent: running it
+# again reconciles. Process page: docs/processes/create-environment.md.
+#
+# `resources` is what the environment SHOULD have (the descriptor). Additions
+# are applied at once; a resource the environment has but `resources` lacks
+# is kept and recorded as `pendingRemoval` in instance.yaml until a run lists
+# it in `confirmRemove` (on the environment's current image). Removing
+# destroys its data. Process page: docs/processes/update-an-app.md.
+#
+# Runs in the app's infra pipeline (`self` = the infra repo or the
+# consolidated repo's root; set `infraPath`). Tools come from the `platform`
+# checkout at the template's own tag, so there is no platform_ref input.
+# ---------------------------------------------------------------------------
+parameters:
+  - name: appName
+    type: string
+  - name: env
+    type: string
+  - name: resources
+    type: string
+    default: ""
+  - name: confirmRemove
+    type: string
+    default: ""
+  - name: secretNames
+    type: string
+    default: ""
+  - name: port
+    type: string
+    default: "8080"
+  - name: imageTag
+    type: string
+    default: ""
+  - name: imageFrom
+    type: string
+    default: ""
+  # Empty = `location` in environments/<env>.tfvars, then APP_LOCATION, then
+  # the Terraform default (eastus).
+  - name: location
+    type: string
+    default: ""
+  - name: imageRepository
+    type: string
+    default: ""
+  # Where the Terraform root lives inside `self` ("." today; "infrastructure"
+  # in a consolidated repo).
+  - name: infraPath
+    type: string
+    default: "."
+  - name: azureServiceConnection
+    type: string
+    default: launchpad-azure
+  - name: githubOwner
+    type: string
+    default: EclecticCurmudgeon
+  - name: baseDomain
+    type: string
+    default: launchpad.grot.io
+  # >= 1.10: the azurerm backend can refresh Azure DevOps' OIDC token
+  # (ado_pipeline_service_connection_id); 1.9.8 can't. State written by 1.10
+  # needs >= 1.10 to read, including a rollback to the GitHub workflows.
+  - name: terraformVersion
+    type: string
+    default: "1.10.5"
+
+stages:
+  - stage: create
+    displayName: ${{ parameters.appName }}-${{ parameters.env }}
+    variables:
+      - group: launchpad-platform          # ACR_NAME, AZURE_*, TF_STATE_*, APP_LOCATION, PLATFORM_API_PRINCIPAL_ID, AKS_OIDC_ISSUER_URL, AZURE_SERVICE_CONNECTION_ID
+      - group: launchpad-platform-secrets  # Key Vault: module-reader-*, gitops-writer-*
+      - name: APP
+        value: ${{ parameters.appName }}
+      - name: ENV_NAME
+        value: ${{ parameters.env }}
+      - name: IMAGE_REPO
+        value: ${{ coalesce(parameters.imageRepository, format('{0}-src', parameters.appName)) }}
+      - name: WANT
+        value: ${{ parameters.resources }}
+      - name: CONFIRM
+        value: ${{ parameters.confirmRemove }}
+      - name: SECRET_NAMES
+        value: ${{ parameters.secretNames }}
+      - name: PORT
+        value: ${{ parameters.port }}
+      - name: LOCATION_INPUT
+        value: ${{ parameters.location }}
+    jobs:
+      # The environment's exclusive-lock check serializes runs per app
+      # environment (GitHub: concurrency env-<app>-<env>).
+      - deployment: create
+        environment: ${{ parameters.appName }}-${{ parameters.env }}
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - bash: |
+                    set -euo pipefail
+                    err() { echo "##vso[task.logissue type=error]$1"; exit 1; }
+                    [[ "$ENV_NAME" =~ ^[a-z][a-z0-9]{1,7}$ ]] || err "env must match ^[a-z][a-z0-9]{1,7}$ (got '$ENV_NAME')"
+                    [[ "$APP" =~ ^[a-z][a-z0-9-]*$ ]] || err "invalid app name '$APP'"
+                    [ -z "$IMAGE_TAG" ] || [ -z "$IMAGE_FROM" ] || err "give imageTag or imageFrom, not both"
+                    [ -n "$IMAGE_TAG" ] || [ -n "$IMAGE_FROM" ] || err "give imageTag (e.g. the <app>-src commit) or imageFrom (an existing env)"
+                    [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || err "port must be a number (got '$PORT')"
+                  displayName: Validate inputs
+                  env:
+                    IMAGE_TAG: ${{ parameters.imageTag }}
+                    IMAGE_FROM: ${{ parameters.imageFrom }}
+
+                - checkout: self
+                  path: infra
+                - checkout: platform
+                  fetchDepth: 1
+                  path: platform
+
+                - bash: |
+                    set -euo pipefail
+                    gat="$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh"
+                    m="$(GITHUB_APP_PRIVATE_KEY="$MODULE_KEY" bash "$gat" "$(module-reader-app-id)" "${{ parameters.githubOwner }}" launchpad-platform-infra)"
+                    g="$(GITHUB_APP_PRIVATE_KEY="$GITOPS_KEY" bash "$gat" "$(gitops-writer-app-id)" "${{ parameters.githubOwner }}" launchpad-gitops)"
+                    echo "##vso[task.setvariable variable=MODULE_TOKEN;issecret=true]$m"
+                    echo "##vso[task.setvariable variable=GITOPS_TOKEN;issecret=true]$g"
+                  displayName: Mint module-read and gitops write tokens
+                  env:
+                    MODULE_KEY: $(module-reader-private-key)
+                    GITOPS_KEY: $(gitops-writer-private-key)
+
+                - bash: |
+                    set -euo pipefail
+                    git clone -q "https://x-access-token:${GITOPS_TOKEN}@github.com/${{ parameters.githubOwner }}/launchpad-gitops.git" "$(Pipeline.Workspace)/gitops"
+                  displayName: Clone launchpad-gitops
+                  env:
+                    GITOPS_TOKEN: $(GITOPS_TOKEN)
+
+                - bash: |
+                    set -euo pipefail
+                    tag="$IMAGE_TAG"
+                    if [ -n "$IMAGE_FROM" ]; then
+                      src="$(Pipeline.Workspace)/gitops/manifests/$APP/$IMAGE_FROM/values.yaml"
+                      [ -f "$src" ] || { echo "##vso[task.logissue type=error]environment '$IMAGE_FROM' doesn't exist ($src)"; exit 1; }
+                      tag="$(yq '.components[0].image.tag' "$src")"
+                    fi
+                    echo "##vso[task.setvariable variable=TAG]$tag"
+                    echo "Image tag: $tag"
+                  displayName: Resolve image tag
+                  env:
+                    IMAGE_TAG: ${{ parameters.imageTag }}
+                    IMAGE_FROM: ${{ parameters.imageFrom }}
+
+                # Expand now, contract only when confirmed (docs/processes/update-an-app.md).
+                - bash: |
+                    set -euo pipefail
+                    cd "$(Pipeline.Workspace)"
+                    inst="gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+                    vals="gitops/manifests/$APP/$ENV_NAME/values.yaml"
+                    applied="[]"; current=""
+                    [ -f "$inst" ] && applied="$(yq -o=json -I=0 '.resources // []' "$inst")"
+                    [ -f "$vals" ] && current="$(yq '.components[0].image.tag' "$vals")"
+                    csv() { jq -cn --arg r "$1" '$r | split(",") | map(select(length > 0)) | unique'; }
+                    want="$(csv "$WANT")"; confirm="$(csv "$CONFIRM")"
+                    removed="$(jq -cn --argjson a "$applied" --argjson w "$want" '$a - $w')"
+                    bad="$(jq -rn --argjson c "$confirm" --argjson r "$removed" '$c - $r | join(",")')"
+                    [ -z "$bad" ] || { echo "##vso[task.logissue type=error]confirmRemove lists '$bad', which this run wouldn't remove from $APP-$ENV_NAME (has: $(jq -r 'join(",")' <<<"$applied"))"; exit 1; }
+                    if [ "$confirm" != "[]" ] && [ "$TAG" != "$current" ]; then
+                      echo "##vso[task.logissue type=error]removals run only on $APP-$ENV_NAME's current image ($current), so code that still uses them is never deployed alongside; got $TAG"; exit 1
+                    fi
+                    pending="$(jq -cn --argjson r "$removed" --argjson c "$confirm" '$r - $c')"
+                    effective="$(jq -cn --argjson w "$want" --argjson p "$pending" '$w + $p | unique')"
+                    echo "##vso[task.setvariable variable=EFFECTIVE]$(jq -r 'join(",")' <<<"$effective")"
+                    echo "##vso[task.setvariable variable=PENDING]$(jq -r 'join(",")' <<<"$pending")"
+                    echo "##vso[task.setvariable variable=REMOVING]$(jq -r 'join(",")' <<<"$confirm")"
+                    echo "applied: $applied  want: $want  -> effective: $effective  pending removal: $pending  removing now: $confirm"
+                    [ "$confirm" = "[]" ] || echo "##vso[task.logissue type=warning]removing $(jq -r 'join(",")' <<<"$confirm") from $APP-$ENV_NAME: their data is deleted"
+                  displayName: Decide resources (additions now, removals only when confirmed)
+
+                - bash: bash "$(Pipeline.Workspace)/platform/pipelines/scripts/install-terraform.sh" "${{ parameters.terraformVersion }}"
+                  displayName: Install Terraform ${{ parameters.terraformVersion }}
+
+                # Every Azure step uses the one service connection: no per-repo
+                # credential, so no propagation retries (ledger 58).
+                - task: AzureCLI@2
+                  displayName: Wait for the image, then Terraform apply (this environment only)
+                  inputs:
+                    azureSubscription: ${{ parameters.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    workingDirectory: $(Pipeline.Workspace)/infra/${{ parameters.infraPath }}
+                    inlineScript: |
+                      set -euo pipefail
+                      # A new app's first image may still be building when ci is created.
+                      for i in $(seq 1 60); do
+                        if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -qx "$TAG"; then
+                          echo "Found $IMAGE_REPO:$TAG"; break
+                        fi
+                        [ "$i" -lt 60 ] || { echo "##vso[task.logissue type=error]image $IMAGE_REPO:$TAG never appeared in ACR"; exit 1; }
+                        echo "waiting for $IMAGE_REPO:$TAG ($i/60)"; sleep 15
+                      done
+                      git config --global url."https://x-access-token:${MODULE_TOKEN}@github.com/".insteadOf "https://github.com/"
+                      resources_json="$(jq -cn --arg r "$EFFECTIVE" '$r | split(",") | map(select(length > 0))')"
+                      var_file=()
+                      [ -f "environments/$ENV_NAME.tfvars" ] && var_file=(-var-file="environments/$ENV_NAME.tfvars")
+                      # Region, most specific first (a -var after the var file
+                      # would override the file, ledger 55).
+                      if [ -n "$LOCATION_INPUT" ]; then
+                        var_file+=(-var "location=$LOCATION_INPUT")
+                      elif ! { [ -f "environments/$ENV_NAME.tfvars" ] && grep -qE '^[[:space:]]*location[[:space:]]*=' "environments/$ENV_NAME.tfvars"; } \
+                           && [ -n "$(APP_LOCATION)" ]; then
+                        var_file+=(-var "location=$(APP_LOCATION)")
+                      fi
+                      terraform init -input=false \
+                        -backend-config="resource_group_name=$(TF_STATE_RG)" \
+                        -backend-config="storage_account_name=$(TF_STATE_SA)" \
+                        -backend-config="container_name=$(TF_STATE_CONTAINER)" \
+                        -backend-config="use_azuread_auth=true" \
+                        -backend-config="key=$APP/$ENV_NAME.tfstate"
+                      terraform apply -auto-approve -input=false "${var_file[@]}" \
+                        -var "app_name=$APP" \
+                        -var "env=$ENV_NAME" \
+                        -var "enabled_resources=$resources_json" \
+                        -var "secret_names=$(jq -cn --arg s "$SECRET_NAMES" '$s | split(",") | map(select(length > 0))')" \
+                        -var "platform_api_principal_id=$(PLATFORM_API_PRINCIPAL_ID)" \
+                        -var "aks_oidc_issuer_url=$(AKS_OIDC_ISSUER_URL)"
+                      terraform output -json > "$(Agent.TempDirectory)/tf-outputs.json"
+                  env:
+                    MODULE_TOKEN: $(MODULE_TOKEN)
+                    # Backend and provider: OIDC through the service
+                    # connection, refreshed from Azure DevOps as needed.
+                    ARM_USE_OIDC: "true"
+                    ARM_CLIENT_ID: $(AZURE_CLIENT_ID)
+                    ARM_TENANT_ID: $(AZURE_TENANT_ID)
+                    ARM_SUBSCRIPTION_ID: $(AZURE_SUBSCRIPTION_ID)
+                    ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID: $(AZURE_SERVICE_CONNECTION_ID)
+                    ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
+                    ARM_OIDC_REQUEST_URL: $(System.OidcRequestUri)
+
+                # Azure RBAC can't grant access inside a database: create a
+                # user for this environment's managed identity with T-SQL as
+                # the server's Entra admin (this identity), `WITH SID = <client
+                # id>, TYPE = E` (no directory lookup). Idempotent.
+                - task: AzureCLI@2
+                  name: sql
+                  displayName: SQL database user for this environment
+                  inputs:
+                    azureSubscription: ${{ parameters.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      o="$(Agent.TempDirectory)/tf-outputs.json"
+                      server="$(jq -r '.sql_server_name.value // empty' "$o")"
+                      if [ -z "$server" ]; then echo "No SQL in this environment."; exit 0; fi
+                      fqdn="$(jq -r .sql_server_fqdn.value "$o")"
+                      db="$(jq -r .sql_database_name.value "$o")"
+                      user="$(jq -r .identity_name.value "$o")"
+                      client_id="$(jq -r .identity_client_id.value "$o")"
+                      rg="$(jq -r .resource_group_name.value "$o")"
+                      ip="$(curl -4 -fsS https://api.ipify.org)"
+                      rule="ado-$(Build.BuildId)"
+                      echo "##vso[task.setvariable variable=SQL_RULE]$rule"
+                      echo "##vso[task.setvariable variable=SQL_SERVER]$server"
+                      echo "##vso[task.setvariable variable=SQL_RG]$rg"
+                      az sql server firewall-rule create -g "$rg" -s "$server" -n "$rule" --start-ip-address "$ip" --end-ip-address "$ip" -o none
+                      # go-sqlcmd release, pinned and checksum-verified (ledger 48).
+                      curl -fsSL -o /tmp/sqlcmd.tar.bz2 "https://github.com/microsoft/go-sqlcmd/releases/download/${SQLCMD_VERSION}/sqlcmd-linux-amd64.tar.bz2"
+                      echo "${SQLCMD_SHA256}  /tmp/sqlcmd.tar.bz2" | sha256sum -c --quiet
+                      sudo tar -xjf /tmp/sqlcmd.tar.bz2 -C /usr/local/bin sqlcmd
+                      sql="IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'$user')
+                      BEGIN
+                        DECLARE @sid NVARCHAR(MAX) = CONVERT(VARCHAR(MAX), CONVERT(VARBINARY(16), CONVERT(UNIQUEIDENTIFIER, '$client_id')), 1);
+                        EXEC (N'CREATE USER [$user] WITH SID = ' + @sid + N', TYPE = E;');
+                      END;
+                      ALTER ROLE db_datareader ADD MEMBER [$user];
+                      ALTER ROLE db_datawriter ADD MEMBER [$user];
+                      ALTER ROLE db_ddladmin ADD MEMBER [$user];"
+                      # A paused serverless database takes a moment to resume.
+                      for attempt in 1 2 3 4 5; do
+                        if sqlcmd -S "$fqdn" -d "$db" --authentication-method ActiveDirectoryAzCli -b -Q "$sql"; then
+                          echo "Database user $user ready in $db."; exit 0
+                        fi
+                        echo "##vso[task.logissue type=warning]sqlcmd attempt $attempt failed; retrying in 20 s"; sleep 20
+                      done
+                      echo "##vso[task.logissue type=error]could not create the database user"; exit 1
+                  env:
+                    SQLCMD_VERSION: v1.10.0
+                    SQLCMD_SHA256: 92516d98c63d99b0994de5b61350c91f6915f9b76f139a59039fbcb225c2e987
+
+                - task: AzureCLI@2
+                  displayName: Remove the temporary SQL firewall rule
+                  condition: and(always(), ne(variables.SQL_RULE, ''))
+                  inputs:
+                    azureSubscription: ${{ parameters.azureServiceConnection }}
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: az sql server firewall-rule delete -g "$(SQL_RG)" -s "$(SQL_SERVER)" -n "$(SQL_RULE)" -o none
+
+                - task: NodeTool@0
+                  inputs:
+                    versionSpec: "22.x"
+
+                - bash: |
+                    set -euo pipefail
+                    cd "$(Pipeline.Workspace)"
+                    (cd platform/tools/render-values && npm ci --no-audit --no-fund)
+                    jq -n --arg app "$APP" --arg r "$EFFECTIVE" --arg port "$PORT" --arg s "$SECRET_NAMES" \
+                      '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber), secrets: ($s | split(",") | map(select(length > 0)))}' > "$(Agent.TempDirectory)/descriptor.json"
+                    node platform/tools/render-values/cli.mjs \
+                      --app "$APP" --env "$ENV_NAME" \
+                      --descriptor "$(Agent.TempDirectory)/descriptor.json" \
+                      --tf-outputs "$(Agent.TempDirectory)/tf-outputs.json" \
+                      --acr-login-server "$(ACR_NAME).azurecr.io" \
+                      --image-tag "$TAG" \
+                      --tenant-id "$(AZURE_TENANT_ID)" \
+                      --base-domain "${{ parameters.baseDomain }}" \
+                      --settings "infra/${{ parameters.infraPath }}/environments/$ENV_NAME.k8s.yaml" \
+                      --out-dir "gitops/manifests/$APP/$ENV_NAME"
+                    # Kept-but-unwanted resources, waiting for confirmRemove.
+                    yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
+                      "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+                  displayName: Render deployment values
+
+                - bash: |
+                    set -euo pipefail
+                    cd "$(Pipeline.Workspace)/gitops"
+                    url="https://$APP-$ENV_NAME.${{ parameters.baseDomain }}"
+                    git config user.name "launchpad-gitops-writer[bot]"
+                    git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+                    git add "manifests/$APP/$ENV_NAME"
+                    if git diff --cached --quiet; then
+                      echo "No change for $APP-$ENV_NAME."
+                    else
+                      git commit -q -m "$APP-$ENV_NAME: create/update environment (image $TAG)"
+                      for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done
+                    fi
+                    echo "##vso[task.setvariable variable=url;isOutput=true]$url"
+                    summary="$(Agent.TempDirectory)/summary.md"
+                    {
+                      echo "### $APP-$ENV_NAME: $url"
+                      echo "Resources: $EFFECTIVE"
+                      [ -z "$REMOVING" ] || echo "Removed (data deleted): $REMOVING"
+                      [ -z "$PENDING" ] || echo "**Pending removal** (still there; confirm with update_service confirmRemove): $PENDING"
+                    } > "$summary"
+                    echo "##vso[task.uploadsummary]$summary"
+                  name: commit
+                  displayName: Commit to launchpad-gitops

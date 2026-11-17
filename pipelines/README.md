@@ -24,10 +24,30 @@ Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-pl
 | GitHub workflow | Template | Status |
 |---|---|---|
 | `wf-build-and-deploy.yml` | `templates/build-and-deploy.yml` | ported, not yet run |
-| `wf-create-environment.yml` | `templates/create-environment.yml` | to do |
-| `wf-apply-environment-settings.yml` | `templates/apply-environment-settings.yml` | to do |
-| `wf-promote.yml` | `templates/promote.yml` | to do |
-| `wf-destroy-environment.yml` | `templates/destroy-environment.yml` | to do |
+| `wf-create-environment.yml` | `templates/create-environment.yml` | ported, not yet run |
+| `wf-apply-environment-settings.yml` | `templates/apply-environment-settings.yml` | ported, not yet run |
+| `wf-promote.yml` | `templates/promote.yml` | ported, not yet run |
+| `wf-destroy-environment.yml` | `templates/destroy-environment.yml` | ported, not yet run |
+
+What changed in the port, beyond syntax:
+
+* **No `platform_ref` input.** Tools (`tools/render-values`, `pipelines/scripts`)
+  come from `checkout: platform`, which is the template's own tag.
+* **No Azure login retries.** One service connection credential for all apps
+  replaces the per-repo credential and its propagation race (ledger 58).
+* **Terraform 1.10.5** (was 1.9.8): from 1.10 the azurerm backend refreshes
+  Azure DevOps' OIDC token (`ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID` with
+  `System.AccessToken`/`System.OidcRequestUri`); 1.9.8 only takes a static
+  token, which can expire mid-apply. **Cut-over consequence:** once an app's
+  state is written by 1.10, its GitHub workflows need 1.10 too for a rollback.
+* **No env-dispatcher GitHub App.** build-and-deploy queues
+  `<app>-create-environment` with `System.AccessToken`.
+* **`infraPath`** parameter for the Terraform root (`.` today,
+  `infrastructure` if repos are consolidated, D3).
+* Runtime parameters are camelCase (`imageTag`, `secretNames`,
+  `confirmRemove`, `imageFrom`); empty optional values are passed as `" "`
+  and trimmed by the caller (Azure DevOps rejects empty run parameters).
+* sqlcmd signs in with `ActiveDirectoryAzCli` (the AzureCLI task's login).
 
 ## Conventions (how GitHub Actions concepts map)
 
@@ -48,9 +68,13 @@ Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-pl
 
 | Name | Where | Used by |
 |---|---|---|
-| `ACR_NAME`, `AZURE_SUBSCRIPTION_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `APP_LOCATION` | group `launchpad-platform` | all |
-| `gitops-writer-app-id`, `gitops-writer-private-key` | group `launchpad-platform-secrets` (Key Vault) | any template that writes `launchpad-gitops` |
+| `ACR_NAME`, `AZURE_CLIENT_ID` (`launchpad-app-workflows`), `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_SERVICE_CONNECTION_ID` (id of `launchpad-azure`), `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `APP_LOCATION`, `PLATFORM_API_PRINCIPAL_ID`, `AKS_OIDC_ISSUER_URL` | group `launchpad-platform` | Azure / Terraform templates |
+| `gitops-writer-app-id`, `gitops-writer-private-key`, `module-reader-app-id`, `module-reader-private-key` | group `launchpad-platform-secrets` (Key Vault) | GitOps writes; private module reads |
 | `appName` | template parameter (caller) | all |
+
+Today `APP_LOCATION` is per app (a repo variable set at scaffold). Until the
+provisioning adds a per-app variable group, the shared group's value applies;
+`environments/<env>.tfvars` and the `location` run parameter still win.
 
 ## Open items (resolved in A2, need approval where marked)
 
@@ -60,5 +84,10 @@ Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-pl
   environments `<app>-<env>` with exclusive-lock checks, the two variable
   groups and the build identity's Queue builds permission: provisioning
   Terraform.
-* `scripts/github-app-token.sh` has not been exercised live yet; its first
-  real run is the first pipeline run.
+* Environments `<app>-<env>` for environments created later (qa, prod…):
+  Azure DevOps creates an environment on first use **without** checks, so the
+  exclusive lock must be added when the platform creates the environment
+  (API or provisioning), not only for `ci`.
+* To verify on the first live run: `scripts/github-app-token.sh`; the
+  Terraform ADO OIDC variables above (backend and provider); `NodeTool@0` and
+  `yq` on the hosted image.

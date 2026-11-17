@@ -1,0 +1,77 @@
+# ---------------------------------------------------------------------------
+# promote.yml (Azure DevOps template; port of .github/workflows/wf-promote.yml)
+#
+# Promotes an app's image from one environment to another by copying the
+# image tag in launchpad-gitops. Refuses when the two environments' resource
+# types or named secrets differ: that promotion has to apply infrastructure
+# first, which platform-api's `promote` does. No Azure access.
+# Process page: docs/processes/promote.md.
+# ---------------------------------------------------------------------------
+parameters:
+  - name: appName
+    type: string
+  - name: from
+    type: string
+  - name: to
+    type: string
+  - name: githubOwner
+    type: string
+    default: EclecticCurmudgeon
+
+stages:
+  - stage: promote
+    displayName: ${{ parameters.appName }} ${{ parameters.from }} -> ${{ parameters.to }}
+    variables:
+      - group: launchpad-platform-secrets  # Key Vault: gitops-writer-*
+      - name: APP
+        value: ${{ parameters.appName }}
+      - name: FROM
+        value: ${{ parameters.from }}
+      - name: TO
+        value: ${{ parameters.to }}
+    jobs:
+      - deployment: promote
+        environment: ${{ parameters.appName }}-${{ parameters.to }}
+        pool:
+          vmImage: ubuntu-latest
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: platform
+                  fetchDepth: 1
+                  path: platform
+                - bash: |
+                    set -euo pipefail
+                    token="$(bash "$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh" \
+                      "$(gitops-writer-app-id)" "${{ parameters.githubOwner }}" launchpad-gitops)"
+                    echo "##vso[task.setvariable variable=GITOPS_TOKEN;issecret=true]$token"
+                  displayName: Mint gitops write token
+                  env:
+                    GITHUB_APP_PRIVATE_KEY: $(gitops-writer-private-key)
+                - bash: |
+                    set -euo pipefail
+                    git clone -q "https://x-access-token:${GITOPS_TOKEN}@github.com/${{ parameters.githubOwner }}/launchpad-gitops.git" "$(Pipeline.Workspace)/gitops"
+                    cd "$(Pipeline.Workspace)/gitops"
+                    err() { echo "##vso[task.logissue type=error]$1"; exit 1; }
+                    src="manifests/$APP/$FROM/values.yaml"; dst="manifests/$APP/$TO/values.yaml"
+                    [ -f "$src" ] || err "$APP-$FROM doesn't exist"
+                    [ -f "$dst" ] || err "$APP-$TO doesn't exist; create it first (create-environment)"
+                    # Resource types (applied minus pending removal) and named secrets.
+                    want() { yq -o=json -I=0 '{"resources": (((.resources // []) - (.pendingRemoval // [])) | sort), "secrets": ((.secrets // []) | sort)}' "manifests/$APP/$1/instance.yaml"; }
+                    [ "$(want "$FROM")" = "$(want "$TO")" ] || err "$APP-$FROM has $(want "$FROM"), $APP-$TO has $(want "$TO"). This promotion changes $APP-$TO's resources or secrets, so run it with platform-api's promote (MCP tool promote), which applies them first."
+                    tag="$(yq '.components[0].image.tag' "$src")"
+                    old="$(yq '.components[0].image.tag' "$dst")"
+                    if [ "$tag" = "$old" ]; then echo "$APP-$TO already runs $tag."; exit 0; fi
+                    yq -i ".components[0].image.tag = \"$tag\"" "$dst"
+                    git config user.name "launchpad-gitops-writer[bot]"
+                    git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
+                    git add "$dst"
+                    git commit -q -m "$APP: promote $FROM -> $TO ($old -> $tag)"
+                    for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done
+                    summary="$(Agent.TempDirectory)/summary.md"
+                    echo "### Promoted $APP $FROM → $TO: $tag" > "$summary"
+                    echo "##vso[task.uploadsummary]$summary"
+                  displayName: Copy the image tag
+                  env:
+                    GITOPS_TOKEN: $(GITOPS_TOKEN)
