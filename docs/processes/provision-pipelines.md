@@ -69,7 +69,7 @@ workflow from `scaffold_service`, `create_environment` and
 
 | Symptom | Fix |
 |---|---|
-| Azure login fails `AADSTS700213` (no matching federated identity) | the workflow ran from a branch `launchpad-cluster-apply` doesn't trust; run it from `main` |
+| Azure login fails `AADSTS700213` (no matching federated identity) | the workflow ran from a branch `launchpad-cluster-apply` doesn't trust; run it from `main` or `develop` (`bootstrap-platform.sh` section 2) |
 | A run stops at "This pipeline needs permission to access a resource" | the resource isn't in `shared_resources` / the environment list; re-run target=app (with `add_env` for a new environment) |
 | `VS800075` / environment `<app>-<env>` not found | the environment wasn't provisioned: re-run target=app with `add_env=<env>` before create-environment |
 | Variable group shows no secrets / "Key Vault access denied" | `launchpad-app-workflows` needs Key Vault Secrets User on the platform vault (`cluster/keyvault.tf`) |

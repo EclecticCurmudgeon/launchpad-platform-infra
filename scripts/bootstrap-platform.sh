@@ -138,11 +138,16 @@ if [ -n "$CA_APP" ]; then
   ensure "service principal" "az ad sp show --id $CA_APP" "az ad sp create --id $CA_APP"
   CA_SP="$(az ad sp show --id "$CA_APP" --query id -o tsv 2>/dev/null || true)"
   repo_json="$(gh api "repos/$INFRA_REPO")"
-  subject="repo:${OWNER}@$(jq -r .owner.id <<<"$repo_json")/launchpad-platform-infra@$(jq -r .id <<<"$repo_json"):ref:refs/heads/main"
-  fic="$(jq -cn --arg s "$subject" '{name:"gh-launchpad-platform-infra-main", issuer:"https://token.actions.githubusercontent.com", subject:$s, audiences:["api://AzureADTokenExchange"]}')"
-  ensure "GitHub OIDC credential ($subject)" \
-    "az ad app federated-credential list --id $CA_APP --query \"[?subject=='$subject'] | [0].name\" -o tsv | grep -q ." \
-    "az ad app federated-credential create --id $CA_APP --parameters '$fic'"
+  # main runs the cluster workflows; develop (the integration branch, owner
+  # only like main) runs provision-pipelines and other platform workflows
+  # while work is tested before the merge to main (approved 2026-11-17).
+  for branch in main develop; do
+    subject="repo:${OWNER}@$(jq -r .owner.id <<<"$repo_json")/launchpad-platform-infra@$(jq -r .id <<<"$repo_json"):ref:refs/heads/$branch"
+    fic="$(jq -cn --arg s "$subject" --arg n "gh-launchpad-platform-infra-$branch" '{name:$n, issuer:"https://token.actions.githubusercontent.com", subject:$s, audiences:["api://AzureADTokenExchange"]}')"
+    ensure "GitHub OIDC credential ($subject)" \
+      "az ad app federated-credential list --id $CA_APP --query \"[?subject=='$subject'] | [0].name\" -o tsv | grep -q ." \
+      "az ad app federated-credential create --id $CA_APP --parameters '$fic'"
+  done
 fi
 if [ -n "$CA_SP" ]; then
   ensure_role "$CA_SP" "Contributor" "/subscriptions/$SUB_ID" "cluster-apply"
