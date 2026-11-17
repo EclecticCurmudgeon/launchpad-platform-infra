@@ -174,7 +174,7 @@ stages:
                       code="$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" -X "$1" "$2" "${data[@]}")"
                       # 203 + an HTML sign-in page = the token was missing or rejected.
                       if [ "$code" -ge 400 ] || [ "$code" = 203 ] || ! jq -e . "$out" >/dev/null 2>&1; then
-                        echo "##vso[task.logissue type=error]$1 $2 -> HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null || head -c 300 "$out" | tr -d '\n')"
+                        echo "##vso[task.logissue type=error]$1 $2 -> HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null || head -c 300 "$out" | tr -d '\n')" >&2
                         return 1
                       fi
                       cat "$out"
