@@ -1,0 +1,140 @@
+# ---------------------------------------------------------------------------
+# Provision Azure DevOps pipelines (evolution Phase 3, step A2)
+#
+# target=platform: the shared variable groups (azure-devops/platform).
+# target=app:      one app's pipeline definitions, environments with
+#                  exclusive locks, and resource authorizations
+#                  (azure-devops/app, state key azure-devops/apps/<app>.tfstate).
+# action=plan shows the change only; apply applies it; destroy removes the
+# app's Azure DevOps resources (decommission).
+#
+# The app's environments are its resource groups <app>-<env>-rg plus
+# add_env (an environment about to be created), so re-running is always
+# safe and environments that were destroyed drop out.
+#
+# Runs as launchpad-cluster-apply (GitHub OIDC): it is in the Azure DevOps
+# organization (Project Administrators, prerequisite P12) and can read the
+# state account.
+# Process page: docs/processes/provision-pipelines.md.
+# ---------------------------------------------------------------------------
+name: Provision Azure DevOps pipelines
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "platform (variable groups) or app (one app's pipelines)"
+        required: true
+        type: choice
+        options: [app, platform]
+      app:
+        description: "App name (target=app)"
+        required: false
+        default: ""
+      add_env:
+        description: "Also provision this environment (one being created now, e.g. qa)"
+        required: false
+        default: ""
+      action:
+        description: "plan, apply, or destroy (target=app: remove the app's pipelines)"
+        required: true
+        type: choice
+        options: [apply, plan, destroy]
+
+concurrency:
+  group: provision-pipelines-${{ inputs.target }}-${{ inputs.app }}
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  provision:
+    name: ${{ inputs.action }} ${{ inputs.target }} ${{ inputs.app }}
+    runs-on: ubuntu-latest
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_USE_OIDC: true
+      ARM_USE_CLI: false
+      TARGET: ${{ inputs.target }}
+      APP: ${{ inputs.app }}
+      ADD_ENV: ${{ inputs.add_env }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Check inputs
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = app ]; then
+            [[ "$APP" =~ ^[a-z][a-z0-9-]{1,30}[a-z0-9]$ ]] || { echo "::error::target=app needs a valid app name (got '$APP')."; exit 1; }
+            [ -z "$ADD_ENV" ] || [[ "$ADD_ENV" =~ ^[a-z0-9]{2,8}$ ]] || { echo "::error::add_env must be 2-8 lowercase letters/digits."; exit 1; }
+          else
+            [ "$ACTION" != destroy ] || { echo "::error::destroy is for target=app only."; exit 1; }
+          fi
+
+      - uses: actions/checkout@v7
+
+      - name: Log in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.10.5"
+          terraform_wrapper: false
+
+      - name: Inputs for the Terraform root
+        run: |
+          set -euo pipefail
+          if [ "$TARGET" = platform ]; then
+            echo "TF_DIR=azure-devops/platform" >> "$GITHUB_ENV"
+            echo "TF_KEY=azure-devops/platform.tfstate" >> "$GITHUB_ENV"
+            jq -n --arg rg '${{ vars.TF_BACKEND_RESOURCE_GROUP }}' --arg sa '${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}' --arg c '${{ vars.TF_BACKEND_CONTAINER }}' \
+                  --arg arg '${{ vars.APP_TF_STATE_RG }}' --arg asa '${{ vars.APP_TF_STATE_SA }}' --arg ac '${{ vars.APP_TF_STATE_CONTAINER }}' \
+              '{cluster_state:{resource_group_name:$rg,storage_account_name:$sa,container_name:$c},
+                app_state:{resource_group_name:$arg,storage_account_name:$asa,container_name:$ac}}' \
+              > azure-devops/platform/ci.auto.tfvars.json
+          else
+            echo "TF_DIR=azure-devops/app" >> "$GITHUB_ENV"
+            echo "TF_KEY=azure-devops/apps/$APP.tfstate" >> "$GITHUB_ENV"
+            envs="$(az group list --query '[].name' -o tsv | sed -nE "s/^${APP}-([a-z0-9]{2,8})-rg\$/\1/p")"
+            [ -z "$ADD_ENV" ] || envs="$(printf '%s\n%s\n' "$envs" "$ADD_ENV")"
+            [ -n "$(echo "$envs" | tr -d '[:space:]')" ] || envs="ci" # a new app's first environment
+            jq -n --arg app "$APP" --arg envs "$envs" \
+              '{app_name:$app, environments:($envs | split("\n") | map(select(length > 0)) | unique)}' \
+              > azure-devops/app/ci.auto.tfvars.json
+            echo "Environments: $(jq -c .environments azure-devops/app/ci.auto.tfvars.json)"
+          fi
+
+      - name: Terraform init
+        run: |
+          terraform -chdir="$TF_DIR" init -input=false \
+            -backend-config="resource_group_name=${{ vars.TF_BACKEND_RESOURCE_GROUP }}" \
+            -backend-config="storage_account_name=${{ vars.TF_BACKEND_STORAGE_ACCOUNT }}" \
+            -backend-config="container_name=${{ vars.TF_BACKEND_CONTAINER }}" \
+            -backend-config="key=$TF_KEY" \
+            -backend-config="use_azuread_auth=true"
+
+      - name: Terraform ${{ inputs.action }}
+        run: |
+          set -euo pipefail
+          case "$ACTION" in
+            plan)    terraform -chdir="$TF_DIR" plan -input=false -no-color | tee plan.txt ;;
+            apply)   terraform -chdir="$TF_DIR" apply -input=false -auto-approve -no-color | tee plan.txt ;;
+            destroy) terraform -chdir="$TF_DIR" destroy -input=false -auto-approve -no-color | tee plan.txt ;;
+          esac
+          {
+            echo "### $ACTION $TARGET $APP"
+            echo '```'
+            grep -E '^  # |^Plan:|^Apply complete|^Destroy complete|^No changes' plan.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Outputs
+        if: inputs.action == 'apply'
+        run: terraform -chdir="$TF_DIR" output -json | jq '.' | tee -a "$GITHUB_STEP_SUMMARY"
