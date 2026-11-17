@@ -8,8 +8,11 @@
 #     repo is entirely template-owned except the environments/*.tfvars
 #     overrides, which are never touched), so it also gets new resource
 #     types, provider upgrades and current docs.
-#   <app>-src: only .github/workflows/build-push.yml is re-synced from
-#     launchpad-dotnet-app-template; the app's own code is never touched.
+#   <app>-src: only .github/workflows/build-push.yml and pipelines/ are
+#     re-synced from launchpad-dotnet-app-template; the app's own code is
+#     never touched.
+#   pipelines/*.yaml (Azure DevOps callers) get the app's name in place of
+#     the templates' replace-me-app-name.
 # Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=)
 # on the branch read: main, or TEMPLATE_REF (e.g. develop, while platform work
 # is integrated there before the big merge to main).
@@ -63,6 +66,13 @@ else
 fi
 [ -z "$repos" ] && { echo "No generated repos found."; exit 0; }
 
+# sync_pipelines <template-dir> <repo-dir> <app>: Azure DevOps callers.
+sync_pipelines() {
+  [ -d "$1/pipelines" ] || return 0
+  rm -rf "$2/pipelines"; cp -r "$1/pipelines" "$2/pipelines"
+  find "$2/pipelines" -type f -name '*.yaml' -exec sed -i "s/replace-me-app-name/$3/g" {} +
+}
+
 changed=0
 for repo in $repos; do
   dir="$WORK/$repo"
@@ -80,10 +90,12 @@ for repo in $repos; do
       cp "$INFRA_T/README.md" "$dir/README.md"
       rm -rf "$dir/docs"; cp -r "$INFRA_T/docs" "$dir/docs"
       mkdir -p "$dir/environments"; cp "$INFRA_T/environments/README.md" "$dir/environments/README.md"
+      sync_pipelines "$INFRA_T" "$dir" "${repo%-infra}"
       ;;
     *-src)
       mkdir -p "$dir/.github/workflows"
       cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/build-push.yml"
+      sync_pipelines "$SRC_T" "$dir" "${repo%-src}"
       ;;
   esac
   if [ -z "$(git -C "$dir" status --porcelain)" ]; then
