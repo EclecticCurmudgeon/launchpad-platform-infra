@@ -74,3 +74,4 @@ workflow from `scaffold_service`, `create_environment` and
 | `VS800075` / environment `<app>-<env>` not found | the environment wasn't provisioned: re-run target=app with `add_env=<env>` before create-environment |
 | Variable group shows no secrets / "Key Vault access denied" | `launchpad-app-workflows` needs Key Vault Secrets User on the platform vault (`cluster/keyvault.tf`) |
 | `<app>-build` can't queue `<app>-create-environment` (403) | the project build service lacks Queue builds on that pipeline; grant it (to be added to `azure-devops/app` if seen) |
+| `TF400898: An Internal Error Occurred` on `azuredevops_pipeline_authorization` | parallel authorizations of the same resource collide; the workflow applies the app root with `-parallelism=1`. Re-run if it still appears |
