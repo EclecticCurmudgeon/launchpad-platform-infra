@@ -16,7 +16,10 @@
 #      credential to that identity (additive; nothing is rotated or removed).
 #   4. Adds the EXISTING launchpad-cluster-apply service principal to the
 #      organization and to the project's Project Administrators group, so the
-#      platform's Terraform can create each app's pipeline definitions.
+#      platform's Terraform can create each app's pipeline definitions; and
+#      the EXISTING launchpad-orchestrator (platform-api) to the organization
+#      and the project's Readers group, so platform-api can run app pipelines
+#      (step A5; its Queue/View builds permission is Terraform's).
 #   5. Prints the values to hand back.
 #
 # Usage (run as an organization owner, after `az login` to the Launchpad
@@ -29,7 +32,8 @@
 # set only in your shell:  set -x ADO_PAT <token>   (fish)
 # Overrides: ADO_ORG (default grot-launchpad), ADO_PROJECT (grot-launchpad),
 #   ADO_CONNECTION (launchpad-azure), PIPELINE_IDENTITY
-#   (launchpad-app-workflows), TERRAFORM_IDENTITY (launchpad-cluster-apply).
+#   (launchpad-app-workflows), TERRAFORM_IDENTITY (launchpad-cluster-apply),
+#   PLATFORM_API_IDENTITY (launchpad-orchestrator).
 # Needs: az (logged in), jq, curl.
 # ---------------------------------------------------------------------------
 set -euo pipefail
@@ -39,6 +43,7 @@ PROJECT="${ADO_PROJECT:-grot-launchpad}"
 CONNECTION="${ADO_CONNECTION:-launchpad-azure}"
 PIPELINE_IDENTITY="${PIPELINE_IDENTITY:-launchpad-app-workflows}"
 TERRAFORM_IDENTITY="${TERRAFORM_IDENTITY:-launchpad-cluster-apply}"
+PLATFORM_API_IDENTITY="${PLATFORM_API_IDENTITY:-launchpad-orchestrator}"
 APPLY=0; [ "${1:-}" = "--apply" ] && APPLY=1
 
 ADO="https://dev.azure.com/$ORG"
@@ -140,44 +145,55 @@ if [ -n "$EP" ]; then
   fi
 fi
 
-# --- 4. Terraform identity in the organization and project ------------------
-say "4. $TERRAFORM_IDENTITY in the organization (Basic) and Project Administrators"
-TF_SP_OID="$(az ad sp list --display-name "$TERRAFORM_IDENTITY" --query '[0].id' -o tsv)"
-[ -n "$TF_SP_OID" ] || die "no service principal named $TERRAFORM_IDENTITY"
-# Membership check via the Graph list (the entitlements API has no list GET).
-ENT="$(api GET "$VSSPS/_apis/graph/serviceprincipals?api-version=7.1-preview.1" \
-  | jq -c --arg o "$TF_SP_OID" '[.value[]? | select(.originId==$o)][0] // empty')"
-if [ -z "$ENT" ]; then
-  todo "add $TERRAFORM_IDENTITY to the organization with Basic access"
-  if [ $APPLY = 1 ]; then
-    RAW="$(api POST "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
-      "$(jq -cn --arg o "$TF_SP_OID" '{accessLevel:{accountLicenseType:"express"},
-        servicePrincipal:{origin:"aad", originId:$o, subjectKind:"servicePrincipal"}}')")"
-    [ "$(jq -r '.isSuccess' <<<"$RAW")" != false ] || die "adding $TERRAFORM_IDENTITY failed: $(jq -c '.operationResult.errors // .' <<<"$RAW")"
-    ENT="$(jq -c '.servicePrincipalEntitlement // .operationResult.result // .' <<<"$RAW")"
-    ok "added"
-  fi
-else
-  ok "already in the organization"
-fi
-if [ -n "$ENT" ]; then
-  MEMBER="$(jq -r '.servicePrincipal.descriptor // .descriptor // empty' <<<"$ENT")"
-  SCOPE="$(api GET "$VSSPS/_apis/graph/descriptors/$PROJECT_ID?api-version=7.1-preview.1" | jq -r .value)"
-  GROUP="$(api GET "$VSSPS/_apis/graph/groups?scopeDescriptor=$SCOPE&api-version=7.1-preview.1" \
-    | jq -r '.value[] | select(.displayName=="Project Administrators") | .descriptor')"
-  [ -n "$MEMBER" ] && [ -n "$GROUP" ] || die "couldn't resolve descriptors for the membership step"
-  if curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" \
-      "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" | grep -qx 200; then
-    ok "already a Project Administrator"
-  else
-    todo "add $TERRAFORM_IDENTITY to $PROJECT/Project Administrators"
+# --- 4. Platform identities in the organization and project -----------------
+# org_member IDENTITY GROUP: adds an existing service principal to the
+# organization (Basic access) and to one of the project's groups.
+org_member() {
+  local name="$1" group_name="$2" oid ent member scope group
+  say "4. $name in the organization (Basic) and $PROJECT/$group_name"
+  oid="$(az ad sp list --display-name "$name" --query '[0].id' -o tsv)"
+  [ -n "$oid" ] || die "no service principal named $name"
+  # Membership check via the Graph list (the entitlements API has no list GET).
+  ent="$(api GET "$VSSPS/_apis/graph/serviceprincipals?api-version=7.1-preview.1" \
+    | jq -c --arg o "$oid" '[.value[]? | select(.originId==$o)][0] // empty')"
+  if [ -z "$ent" ]; then
+    todo "add $name to the organization with Basic access"
     if [ $APPLY = 1 ]; then
-      api PUT "$VSSPS/_apis/graph/memberships/$MEMBER/$GROUP?api-version=7.1-preview.1" >/dev/null \
-        || die "couldn't add $TERRAFORM_IDENTITY to Project Administrators"
+      local raw
+      raw="$(api POST "$VSAEX/_apis/serviceprincipalentitlements?api-version=7.1-preview.1" \
+        "$(jq -cn --arg o "$oid" '{accessLevel:{accountLicenseType:"express"},
+          servicePrincipal:{origin:"aad", originId:$o, subjectKind:"servicePrincipal"}}')")"
+      [ "$(jq -r '.isSuccess' <<<"$raw")" != false ] || die "adding $name failed: $(jq -c '.operationResult.errors // .' <<<"$raw")"
+      ent="$(jq -c '.servicePrincipalEntitlement // .operationResult.result // .' <<<"$raw")"
+      ok "added"
+    fi
+  else
+    ok "already in the organization"
+  fi
+  [ -n "$ent" ] || return 0
+  member="$(jq -r '.servicePrincipal.descriptor // .descriptor // empty' <<<"$ent")"
+  scope="$(api GET "$VSSPS/_apis/graph/descriptors/$PROJECT_ID?api-version=7.1-preview.1" | jq -r .value)"
+  group="$(api GET "$VSSPS/_apis/graph/groups?scopeDescriptor=$scope&api-version=7.1-preview.1" \
+    | jq -r --arg g "$group_name" '.value[] | select(.displayName==$g) | .descriptor')"
+  [ -n "$member" ] && [ -n "$group" ] || die "couldn't resolve descriptors for the membership step"
+  if curl -s -o /dev/null -w '%{http_code}' -H "$AUTH" \
+      "$VSSPS/_apis/graph/memberships/$member/$group?api-version=7.1-preview.1" | grep -qx 200; then
+    ok "already in $group_name"
+  else
+    todo "add $name to $PROJECT/$group_name"
+    if [ $APPLY = 1 ]; then
+      api PUT "$VSSPS/_apis/graph/memberships/$member/$group?api-version=7.1-preview.1" >/dev/null \
+        || die "couldn't add $name to $group_name"
       ok "added"
     fi
   fi
-fi
+}
+# Terraform creates each app's pipeline definitions.
+org_member "$TERRAFORM_IDENTITY" "Project Administrators"
+# platform-api runs app pipelines and reads their logs (step A5). Readers
+# only: Queue/View builds on the pipelines come from Terraform
+# (azure-devops/platform, azuredevops_build_folder_permissions.platform_api).
+org_member "$PLATFORM_API_IDENTITY" "Readers"
 
 # --- 5. Values to hand back -------------------------------------------------
 say "5. Values for the platform (not secrets)"
@@ -186,6 +202,7 @@ cat <<EOF
    project             $PROJECT ($PROJECT_ID)
    service connection  $CONNECTION -> $PIPELINE_IDENTITY ($PIPE_APP_ID)
    terraform identity  $TERRAFORM_IDENTITY (Project Administrators)
+   platform-api        $PLATFORM_API_IDENTITY (Readers; Queue/View builds via Terraform)
    github connection   $GH_EP
    pipeline templates  launchpad-platform-infra/pipelines/templates (GitHub, by release tag)
 EOF

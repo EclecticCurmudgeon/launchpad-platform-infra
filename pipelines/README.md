@@ -93,14 +93,16 @@ provisioning adds a per-app variable group, the shared group's value applies;
   The cut-over (A6) removes the app's GitHub workflows; the test removed
   `build-push.yml` to isolate Azure DevOps.
 * Once an app's state is written by Terraform 1.11 (Azure DevOps), the
-  GitHub workflows (1.9.8) can't use it: `decommission_service` must destroy
-  environments through Azure DevOps for such apps (A5).
+  GitHub workflows (1.9.8) can't use it. Done in A5: platform-api runs an
+  app's operations (including `decommission_service`'s destroys) where its
+  pipelines are: Azure DevOps once `<app>-create-environment` exists and
+  `<app>-infra` has the filled-in caller.
 * `<app>-apply-settings` doesn't yet run on a push that changes
   `environments/*.k8s.yaml` (the GitHub workflow does); needed before the
   cut-over (A6).
-* platform-api (A5) must rewrite `replace-me-app-name` in `pipelines/*.yaml`
-  when it scaffolds an app, as it does for `descriptor.yaml`
-  (`bump-platform-ref.sh` already does it on re-sync).
+* Done in A5: `scaffold_service` writes the callers with the app name filled
+  in (from the templates at `TEMPLATE_REF`), in both modes;
+  `bump-platform-ref.sh` does it on re-sync.
 * Verified live: `scripts/github-app-token.sh`, the Terraform Azure DevOps OIDC
   settings (backend and provider, 1.11.4), `yq`/`UseNode@1` on the hosted image,
   the Key Vault-linked variable group.
