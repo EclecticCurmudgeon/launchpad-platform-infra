@@ -120,3 +120,23 @@ resource "azuredevops_pipeline_authorization" "environment" {
   type        = "environment"
   pipeline_id = azuredevops_build_definition.app[each.value.pipeline].id
 }
+
+# <app>-build hands a descriptor change over to <app>-create-environment by
+# queuing it with System.AccessToken, i.e. as the project's build service
+# account. Without this: "TF215106: Access denied. ... Build Service needs
+# Queue builds permissions for build pipeline ...-create-environment" (HTTP
+# 500, first live handover). Granted on that one pipeline only.
+data "azuredevops_identity_user" "build_service" {
+  name = "${var.project} Build Service (${element(split("/", trimsuffix(var.org_service_url, "/")), -1)})"
+}
+
+resource "azuredevops_build_definition_permissions" "build_queues_create_environment" {
+  project_id          = data.azuredevops_project.this.id
+  principal           = data.azuredevops_identity_user.build_service.subject_descriptor
+  build_definition_id = azuredevops_build_definition.app["create-environment"].id
+
+  permissions = {
+    ViewBuilds  = "Allow"
+    QueueBuilds = "Allow"
+  }
+}
