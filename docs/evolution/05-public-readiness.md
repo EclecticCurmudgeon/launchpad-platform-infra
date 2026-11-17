@@ -58,7 +58,7 @@ account in `launchpad-tfstate-rg`:
 | Blob soft delete | off | on, 30 days |
 | Container soft delete | off | on |
 | Minimum TLS | 1.0 | 1.2 |
-| Shared key access | allowed (default) | disabled (Terraform already uses Entra auth) |
+| Shared key access | allowed (default) | disabled (every backend uses Entra auth since v0.8.2; `bootstrap-platform.sh` enforces it, 2026-11-17) |
 | Network default action | Allow | keep Allow (GitHub-hosted runners have no fixed IPs) but rely on Entra-only data access |
 | Delete lock | none | `CanNotDelete` lock on the resource group |
 
