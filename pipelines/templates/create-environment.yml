@@ -241,6 +241,9 @@ stages:
                     ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID: $(AZURE_SERVICE_CONNECTION_ID)
                     ARM_OIDC_REQUEST_TOKEN: $(System.AccessToken)
                     ARM_OIDC_REQUEST_URL: $(System.OidcRequestUri)
+                    # Explicit: variables named *SECRET* didn't reach scripts
+                    # through the automatic mapping (first live run).
+                    SECRET_NAMES: ${{ parameters.secretNames }}
 
                 # Azure RBAC can't grant access inside a database: create a
                 # user for this environment's managed identity with T-SQL as
@@ -326,6 +329,8 @@ stages:
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
                       "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
                   displayName: Render deployment values
+                  env:
+                    SECRET_NAMES: ${{ parameters.secretNames }}
 
                 - bash: |
                     set -euo pipefail

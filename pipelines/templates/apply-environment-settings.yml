@@ -79,7 +79,9 @@ stages:
                     echo "##vso[task.setvariable variable=PORT]$(yq '.components[0].port // 8080' "$dir/values.yaml")"
                     echo "##vso[task.setvariable variable=RESOURCES]$(yq -o=json -I=0 '.resources // []' "$dir/instance.yaml" | jq -r 'join(",")')"
                     echo "##vso[task.setvariable variable=PENDING]$(yq -o=json -I=0 '.pendingRemoval // []' "$dir/instance.yaml" | jq -r 'join(",")')"
-                    echo "##vso[task.setvariable variable=SECRETS]$(yq -o=json -I=0 '.secrets // []' "$dir/instance.yaml" | jq -r 'join(",")')"
+                    # A file, not a variable: variables named *SECRET* didn't reach
+                    # scripts through the automatic mapping (first live run).
+                    yq -o=json -I=0 '.secrets // []' "$dir/instance.yaml" | jq -r 'join(",")' > "$(Agent.TempDirectory)/secret-names.txt"
                     settings="$(Pipeline.Workspace)/infra/${{ parameters.infraPath }}/environments/$ENV_NAME.k8s.yaml"
                     if [ -f "$settings" ]; then echo "Settings: environments/$ENV_NAME.k8s.yaml"
                     else echo "No environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."; fi
@@ -117,7 +119,7 @@ stages:
                     set -euo pipefail
                     cd "$(Pipeline.Workspace)"
                     (cd platform/tools/render-values && npm ci --no-audit --no-fund)
-                    jq -n --arg app "$APP" --arg r "$RESOURCES" --arg port "$PORT" --arg s "$SECRETS" \
+                    jq -n --arg app "$APP" --arg r "$RESOURCES" --arg port "$PORT" --arg s "$(cat "$(Agent.TempDirectory)/secret-names.txt")" \
                       '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber), secrets: ($s | split(",") | map(select(length > 0)))}' > "$(Agent.TempDirectory)/descriptor.json"
                     node platform/tools/render-values/cli.mjs \
                       --app "$APP" --env "$ENV_NAME" \
