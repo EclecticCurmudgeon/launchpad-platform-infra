@@ -63,12 +63,12 @@ parameters:
   - name: baseDomain
     type: string
     default: launchpad.grot.io
-  # >= 1.10: the azurerm backend can refresh Azure DevOps' OIDC token
-  # (ado_pipeline_service_connection_id); 1.9.8 can't. State written by 1.10
-  # needs >= 1.10 to read, including a rollback to the GitHub workflows.
+  # >= 1.11.2: the azurerm backend takes Azure DevOps' OIDC token
+  # (ado_pipeline_service_connection_id); 1.10.5 fails with HTTP 405. State
+  # written by 1.11 needs >= 1.11 to read, including a rollback to GitHub.
   - name: terraformVersion
     type: string
-    default: "1.10.5"
+    default: "1.11.4"
 
 stages:
   - stage: create
@@ -302,9 +302,9 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: az sql server firewall-rule delete -g "$(SQL_RG)" -s "$(SQL_SERVER)" -n "$(SQL_RULE)" -o none
 
-                - task: NodeTool@0
+                - task: UseNode@1
                   inputs:
-                    versionSpec: "22.x"
+                    version: "22.x"
 
                 - bash: |
                     set -euo pipefail
