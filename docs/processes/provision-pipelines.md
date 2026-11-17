@@ -73,5 +73,5 @@ workflow from `scaffold_service`, `create_environment` and
 | A run stops at "This pipeline needs permission to access a resource" | the resource isn't in `shared_resources` / the environment list; re-run target=app (with `add_env` for a new environment) |
 | `VS800075` / environment `<app>-<env>` not found | the environment wasn't provisioned: re-run target=app with `add_env=<env>` before create-environment |
 | Variable group shows no secrets / "Key Vault access denied" | `launchpad-app-workflows` needs Key Vault Secrets User on the platform vault (`cluster/keyvault.tf`) |
-| `<app>-build` can't queue `<app>-create-environment` (403) | the project build service lacks Queue builds on that pipeline; grant it (to be added to `azure-devops/app` if seen) |
+| `<app>-build` can't queue `<app>-create-environment`: HTTP 500 `TF215106 ... needs Queue builds` / `Edit queue build configuration` | the app root grants both to the build service on that pipeline; re-run target=app (ledger 67) |
 | `TF400898: An Internal Error Occurred` on `azuredevops_pipeline_authorization` | parallel authorizations of the same resource collide; the workflow applies the app root with `-parallelism=1`. Re-run if it still appears |

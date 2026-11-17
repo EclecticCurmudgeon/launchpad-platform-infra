@@ -7,7 +7,7 @@ counterpart of `.github/workflows/wf-*.yml`: app repos keep only thin caller
 files (`pipelines/*.yaml`) that `extends:` a template here at a release tag,
 exactly as today's callers `uses: wf-*@vX.Y.Z`.
 
-Status: **A1 + A2 written, not yet run live.** The pipeline
+Status: **A1 + A2 run live end to end on a throwaway app (2026-11-17, `v0.9.0-rc.7`).** The pipeline
 definitions, environments and variable groups come from the provisioning
 Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-plan.md).
 
@@ -23,11 +23,11 @@ Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-pl
 
 | GitHub workflow | Template | Status |
 |---|---|---|
-| `wf-build-and-deploy.yml` | `templates/build-and-deploy.yml` | ported, not yet run |
-| `wf-create-environment.yml` | `templates/create-environment.yml` | ported, not yet run |
-| `wf-apply-environment-settings.yml` | `templates/apply-environment-settings.yml` | ported, not yet run |
-| `wf-promote.yml` | `templates/promote.yml` | ported, not yet run |
-| `wf-destroy-environment.yml` | `templates/destroy-environment.yml` | ported, not yet run |
+| `wf-build-and-deploy.yml` | `templates/build-and-deploy.yml` | run live (adotest, 2026-11-17) |
+| `wf-create-environment.yml` | `templates/create-environment.yml` | run live (adotest, 2026-11-17) |
+| `wf-apply-environment-settings.yml` | `templates/apply-environment-settings.yml` | run live (adotest, 2026-11-17) |
+| `wf-promote.yml` | `templates/promote.yml` | run live (adotest, 2026-11-17) |
+| `wf-destroy-environment.yml` | `templates/destroy-environment.yml` | run live (adotest, 2026-11-17) |
 
 What changed in the port, beyond syntax:
 
@@ -81,19 +81,26 @@ provisioning adds a per-app variable group, the shared group's value applies;
 
 * Done: Key Vault Secrets User for `launchpad-app-workflows` on the platform
   vault (`cluster/keyvault.tf`, applied 2026-11-17).
-* Done (A2, not yet run live): pipeline definitions, environments
+* Done (A2, run live 2026-11-17): pipeline definitions, environments
   `<app>-<env>` with exclusive locks (provisioned per environment, including
   ones created later, via `add_env`), the two variable groups, and per-pipeline
   authorizations: `azure-devops/` + `provision-pipelines.yml`
   ([process page](../docs/processes/provision-pipelines.md)).
-* Queue builds for the project build service on `<app>-create-environment`:
-  the default project permission is expected to allow it; add it to
-  `azure-devops/app` if the first handover returns 403.
+* Done: Queue builds + Edit queue build configuration for the build service
+  on `<app>-create-environment` (`azure-devops/app`, ledger 67).
+* GitHub and Azure DevOps both react to a push while both exist: two
+  create-environment runs for one state (the state lock serializes them).
+  The cut-over (A6) removes the app's GitHub workflows; the test removed
+  `build-push.yml` to isolate Azure DevOps.
+* Once an app's state is written by Terraform 1.11 (Azure DevOps), the
+  GitHub workflows (1.9.8) can't use it: `decommission_service` must destroy
+  environments through Azure DevOps for such apps (A5).
 * `<app>-apply-settings` doesn't yet run on a push that changes
   `environments/*.k8s.yaml` (the GitHub workflow does); needed before the
   cut-over (A6).
 * platform-api (A5) must rewrite `replace-me-app-name` in `pipelines/*.yaml`
   when it scaffolds an app, as it does for `descriptor.yaml`
   (`bump-platform-ref.sh` already does it on re-sync).
-* To verify on the first live run: `scripts/github-app-token.sh`; the
-  Terraform ADO OIDC variables above (backend and provider); `yq` on the hosted image.
+* Verified live: `scripts/github-app-token.sh`, the Terraform Azure DevOps OIDC
+  settings (backend and provider, 1.11.4), `yq`/`UseNode@1` on the hosted image,
+  the Key Vault-linked variable group.
