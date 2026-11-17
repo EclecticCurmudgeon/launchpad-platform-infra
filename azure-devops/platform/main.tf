@@ -95,3 +95,27 @@ resource "azuredevops_variable_group" "platform_secrets" {
     }
   }
 }
+
+# platform-api (identity launchpad-orchestrator) runs app pipelines and reads
+# their status and logs (evolution step A5, launchpad-platform-api
+# src/azureDevOps). It joins the organization as a project Reader through
+# scripts/setup-azure-devops.sh (an organization owner's step, P12); this
+# grants it, on every pipeline of the project (folder \), only: view runs,
+# queue runs. It can't edit pipelines, approve checks or touch service
+# connections. Off until that script step has run (the lookup needs the
+# identity in the organization).
+data "azuredevops_service_principal" "platform_api" {
+  count        = var.platform_api_pipeline_access ? 1 : 0
+  display_name = "${var.prefix}-orchestrator"
+}
+
+resource "azuredevops_build_folder_permissions" "platform_api" {
+  count      = var.platform_api_pipeline_access ? 1 : 0
+  project_id = data.azuredevops_project.this.id
+  path       = "\\"
+  principal  = data.azuredevops_service_principal.platform_api[0].descriptor
+  permissions = {
+    ViewBuilds  = "Allow"
+    QueueBuilds = "Allow"
+  }
+}

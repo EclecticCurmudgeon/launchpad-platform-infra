@@ -47,3 +47,9 @@ variable "app_location" {
   type        = string
   default     = "eastus"
 }
+
+variable "platform_api_pipeline_access" {
+  description = "Grant launchpad-orchestrator (platform-api) View/Queue builds on the project's pipelines. Needs it in the organization first (scripts/setup-azure-devops.sh, step 4)."
+  type        = bool
+  default     = true
+}

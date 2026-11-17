@@ -53,9 +53,12 @@ the definitions themselves can be created first.
 Automated: everything above. Manual, once (prerequisite P12): the
 organization's Entra connection, the GitHub App installation, both service
 connections, and `launchpad-cluster-apply` in the organization
-(`scripts/setup-azure-devops.sh`). Planned (step A5): platform-api runs this
-workflow from `scaffold_service`, `create_environment` and
-`decommission_service`.
+(`scripts/setup-azure-devops.sh`). platform-api (step A5) runs this workflow
+itself: `scaffold_service` with `NEW_APP_PIPELINES=azure-devops` (before the
+first push, `add_env=ci`), `create_environment` / `promote` for an
+environment Azure DevOps doesn't have yet (`add_env`), and
+`decommission_service` (`action=destroy`, after the environments). It
+dispatches it at `PLATFORM_INFRA_REF` (default `main`) with its GitHub token.
 
 ## Where things live
 
