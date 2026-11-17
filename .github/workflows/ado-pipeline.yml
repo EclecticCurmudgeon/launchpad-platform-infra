@@ -1,0 +1,107 @@
+# ---------------------------------------------------------------------------
+# Azure DevOps pipeline: run or inspect (evolution Phase 3)
+#
+# Queues an app pipeline in grot-launchpad (e.g. adotest-create-environment
+# with {"env":"qa"}) and waits for it, or inspects an existing run
+# (run_id): stages, failed tasks with their log tails, pending checks and
+# approvals. Runs as launchpad-cluster-apply (GitHub OIDC; in the
+# organization as a project administrator), which is also how operators
+# without Azure DevOps sign-in can see a run. platform-api gets its own
+# client for this in step A5.
+# Process page: docs/processes/provision-pipelines.md.
+# ---------------------------------------------------------------------------
+name: Azure DevOps pipeline (run or inspect)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pipeline:
+        description: "Pipeline name to run (e.g. adotest-create-environment); empty to inspect run_id"
+        required: false
+        default: ""
+      parameters:
+        description: 'Runtime parameters as JSON (e.g. {"env":"qa","imageFrom":"ci"})'
+        required: false
+        default: "{}"
+      run_id:
+        description: "Inspect this existing run (build id) instead of queuing one"
+        required: false
+        default: ""
+      wait_minutes:
+        description: "Minutes to wait for the run to finish (0 = don't wait)"
+        required: false
+        default: "45"
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    env:
+      ORG: https://dev.azure.com/grot-launchpad
+      PROJECT: grot-launchpad
+      PIPELINE: ${{ inputs.pipeline }}
+      PARAMS: ${{ inputs.parameters }}
+      RUN_ID: ${{ inputs.run_id }}
+      WAIT_MINUTES: ${{ inputs.wait_minutes }}
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Run or inspect
+        run: |
+          set -euo pipefail
+          token="$(az account get-access-token --resource 499b84ac-1321-427f-aa17-267ca6975798 --query accessToken -o tsv)"
+          echo "::add-mask::$token"
+          api="$ORG/$PROJECT/_apis"
+          ado() { curl -fsS -H "Authorization: Bearer $token" -H "Content-Type: application/json" "$@"; }
+
+          if [ -z "$RUN_ID" ]; then
+            [ -n "$PIPELINE" ] || { echo "::error::give pipeline or run_id"; exit 1; }
+            jq -e 'type == "object"' <<<"$PARAMS" >/dev/null || { echo "::error::parameters must be a JSON object"; exit 1; }
+            id="$(ado "$api/pipelines?api-version=7.1&\$top=1000" | jq -r --arg n "$PIPELINE" '.value[] | select(.name==$n) | .id')"
+            [ -n "$id" ] || { echo "::error::pipeline $PIPELINE not found"; exit 1; }
+            body="$(jq -cn --argjson p "$PARAMS" '{templateParameters:$p}')"
+            RUN_ID="$(ado -X POST "$api/pipelines/$id/runs?api-version=7.1" -d "$body" | jq -r .id)"
+            echo "Queued $PIPELINE run $RUN_ID: $ORG/$PROJECT/_build/results?buildId=$RUN_ID"
+          fi
+
+          deadline=$(( $(date +%s) + WAIT_MINUTES * 60 ))
+          while :; do
+            build="$(ado "$api/build/builds/$RUN_ID?api-version=7.1")"
+            status="$(jq -r .status <<<"$build")"
+            [ "$status" = completed ] && break
+            [ "$(date +%s)" -lt "$deadline" ] || break
+            sleep 20
+          done
+
+          timeline="$(ado "$api/build/builds/$RUN_ID/timeline?api-version=7.1")"
+          {
+            echo "### $(jq -r '.definition.name + " run " + (.id|tostring) + ": " + .status + " " + (.result // "")' <<<"$build")"
+            echo "$ORG/$PROJECT/_build/results?buildId=$RUN_ID"
+            echo
+            echo "| Type | Name | State | Result |"
+            echo "|---|---|---|---|"
+            jq -r '.records | sort_by(.order // 0) | .[] | select(.type=="Stage" or .type=="Job" or .type=="Checkpoint" or (.type|startswith("Checkpoint")))
+                   | "| \(.type) | \(.name) | \(.state) | \(.result // "") |"' <<<"$timeline"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Pending checks/approvals and their messages.
+          jq -r '.records[] | select(.type|startswith("Checkpoint")) | select(.state != "completed") | "pending: \(.type) \(.name)"' <<<"$timeline"
+          jq -r '.records[] | select((.issues // []) | length > 0) | .name as $n | .issues[] | "\(.type): [\($n)] \(.message)"' <<<"$timeline" | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Log tails of failed tasks (secrets are masked by Azure DevOps).
+          for url in $(jq -r '.records[] | select(.type=="Task" and .result=="failed") | .log.url // empty' <<<"$timeline"); do
+            echo "::group::log $url"
+            ado "$url" | tail -n 80
+            echo "::endgroup::"
+          done
+
+          result="$(jq -r '.result // ""' <<<"$build")"
+          [ "$status" = completed ] || { echo "::warning::run $RUN_ID still $status"; exit 0; }
+          [ "$result" = succeeded ] || [ "$result" = partiallySucceeded ] || exit 1
