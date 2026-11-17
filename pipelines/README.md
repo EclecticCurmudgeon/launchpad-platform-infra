@@ -79,7 +79,9 @@ provisioning adds a per-app variable group, the shared group's value applies;
 ## Open items (resolved in A2, need approval where marked)
 
 * `launchpad-app-workflows` needs **Get/List secrets on the platform Key
-  Vault** for the linked variable group (IAM change: approval).
+  Vault** for the linked variable group: approved 2026-11-17, granted by
+  `cluster/keyvault.tf` (`app_workflows_platform_kv_reader`, Key Vault
+  Secrets User) on the next cluster apply.
 * Pipeline definitions per app (`<app>-build`, `<app>-create-environment`, …),
   environments `<app>-<env>` with exclusive-lock checks, the two variable
   groups and the build identity's Queue builds permission: provisioning
