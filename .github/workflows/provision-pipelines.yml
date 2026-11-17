@@ -85,7 +85,7 @@ jobs:
 
       - uses: hashicorp/setup-terraform@v4
         with:
-          terraform_version: "1.10.5"
+          terraform_version: "1.11.4"
           terraform_wrapper: false
 
       - name: Inputs for the Terraform root

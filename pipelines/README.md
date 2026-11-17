@@ -35,11 +35,12 @@ What changed in the port, beyond syntax:
   come from `checkout: platform`, which is the template's own tag.
 * **No Azure login retries.** One service connection credential for all apps
   replaces the per-repo credential and its propagation race (ledger 58).
-* **Terraform 1.10.5** (was 1.9.8): from 1.10 the azurerm backend refreshes
-  Azure DevOps' OIDC token (`ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID` with
-  `System.AccessToken`/`System.OidcRequestUri`); 1.9.8 only takes a static
-  token, which can expire mid-apply. **Cut-over consequence:** once an app's
-  state is written by 1.10, its GitHub workflows need 1.10 too for a rollback.
+* **Terraform 1.11.4** (was 1.9.8): the azurerm backend accepts Azure
+  DevOps' OIDC token (`ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID` with
+  `System.AccessToken`/`System.OidcRequestUri`) only from 1.11.2; 1.10.5
+  treated the request URL as GitHub's and failed with HTTP 405 (first live
+  run, 2026-11-17). **Cut-over consequence:** once an app's state is written
+  by 1.11, its GitHub workflows need 1.11 too for a rollback.
 * **No env-dispatcher GitHub App.** build-and-deploy queues
   `<app>-create-environment` with `System.AccessToken`.
 * **`infraPath`** parameter for the Terraform root (`.` today,
@@ -95,5 +96,4 @@ provisioning adds a per-app variable group, the shared group's value applies;
   when it scaffolds an app, as it does for `descriptor.yaml`
   (`bump-platform-ref.sh` already does it on re-sync).
 * To verify on the first live run: `scripts/github-app-token.sh`; the
-  Terraform ADO OIDC variables above (backend and provider); `NodeTool@0` and
-  `yq` on the hosted image.
+  Terraform ADO OIDC variables above (backend and provider); `yq` on the hosted image.

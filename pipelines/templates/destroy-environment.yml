@@ -29,7 +29,7 @@ parameters:
     default: EclecticCurmudgeon
   - name: terraformVersion   # see create-environment.yml
     type: string
-    default: "1.10.5"
+    default: "1.11.4"
 
 stages:
   - stage: destroy
