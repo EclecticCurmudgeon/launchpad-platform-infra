@@ -87,12 +87,18 @@ for pair in "$TF_RG:$TF_SA:$TF_CONTAINER" "$APP_RG:$APP_SA:$APP_CONTAINER"; do
   ensure "storage account $sa" \
     "az storage account show -g $rg -n $sa" \
     "az storage account create -g $rg -n $sa -l $LOCATION --sku Standard_LRS --min-tls-version TLS1_2 --allow-blob-public-access false"
+  # Control-plane (ARM) container calls: they need neither the account key
+  # (shared key is turned off below) nor a data-plane role for whoever runs this.
   ensure "container $sa/$container" \
-    "[ \"\$(az storage container exists --account-name $sa -n $container --auth-mode key --query exists -o tsv)\" = true ]" \
-    "az storage container create --account-name $sa -n $container --auth-mode key"
+    "[ \"\$(az storage container-rm exists -g $rg --storage-account $sa -n $container --query exists -o tsv)\" = true ]" \
+    "az storage container-rm create -g $rg --storage-account $sa -n $container"
   # Hardening (evolution S2): state must be recoverable and never deletable by
-  # accident. Shared-key access stays on until every backend uses Entra auth
-  # (app workflows still read the account key; see docs/evolution/05 S2).
+  # accident, and readable only with Entra auth. Every backend passes
+  # use_azuread_auth=true (cluster workflows, backend.hcl.example, and the app
+  # workflows since v0.8.2), so the account key has no remaining users.
+  ensure "$sa: shared key access off (Entra auth only)" \
+    "[ \"\$(az storage account show -g $rg -n $sa --query allowSharedKeyAccess -o tsv)\" = false ]" \
+    "az storage account update -g $rg -n $sa --allow-shared-key-access false"
   ensure "$sa: minimum TLS 1.2" \
     "[ \"\$(az storage account show -g $rg -n $sa --query minimumTlsVersion -o tsv)\" = TLS1_2 ]" \
     "az storage account update -g $rg -n $sa --min-tls-version TLS1_2"
