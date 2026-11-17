@@ -101,8 +101,10 @@ resource "azuredevops_variable_group" "platform_secrets" {
 # src/azureDevOps). It joins the organization as a project Reader through
 # scripts/setup-azure-devops.sh (an organization owner's step, P12); this
 # grants it, on every pipeline of the project (folder \), only: view runs,
-# queue runs. It can't edit pipelines, approve checks or touch service
-# connections. Off until that script step has run (the lookup needs the
+# queue runs, and "Edit queue build configuration", which Azure DevOps
+# requires to pass runtime parameters when queuing (without it: HTTP 500
+# TF215106, ledger 67/68; it doesn't allow editing the pipeline). It can't
+# edit pipelines, approve checks or touch service connections. Off until that script step has run (the lookup needs the
 # identity in the organization).
 data "azuredevops_service_principal" "platform_api" {
   count        = var.platform_api_pipeline_access ? 1 : 0
@@ -115,7 +117,8 @@ resource "azuredevops_build_folder_permissions" "platform_api" {
   path       = "\\"
   principal  = data.azuredevops_service_principal.platform_api[0].descriptor
   permissions = {
-    ViewBuilds  = "Allow"
-    QueueBuilds = "Allow"
+    ViewBuilds                               = "Allow"
+    QueueBuilds                              = "Allow"
+    EditPipelineQueueConfigurationPermission = "Allow"
   }
 }
