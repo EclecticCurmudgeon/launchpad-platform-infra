@@ -136,9 +136,11 @@ stages:
                     inst="$(Pipeline.Workspace)/gitops/manifests/${{ parameters.appName }}/ci/instance.yaml"
                     want="$(yq -o=json -I=0 '(.resources // []) | sort' "$src")"
                     want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$src")"
-                    echo "##vso[task.setvariable variable=RESOURCES]$(jq -r 'join(",")' <<<"$want")"
-                    echo "##vso[task.setvariable variable=SECRET_NAMES]$(jq -r 'join(",")' <<<"$want_secrets")"
-                    echo "##vso[task.setvariable variable=PORT]$(yq '.port // 8080' "$src")"
+                    # For the handover step, as a file: a pipeline variable set
+                    # here didn't reach that step's environment (first live run).
+                    jq -n --argjson r "$want" --argjson s "$want_secrets" --arg p "$(yq '.port // 8080' "$src")" \
+                      '{resources: ($r | join(",")), secretNames: ($s | join(",")), port: $p}' \
+                      > "$(Agent.TempDirectory)/ci-handover.json"
                     changed=false
                     if [ -f "$inst" ]; then
                       have="$(yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "$inst")"
@@ -163,9 +165,11 @@ stages:
                     name="${{ parameters.appName }}-create-environment"
                     id="$(curl -fsS "${auth[@]}" "$api/pipelines?api-version=7.1" | jq -r --arg n "$name" '.value[] | select(.name==$n) | .id')"
                     [ -n "$id" ] || { echo "##vso[task.logissue type=error]pipeline $name not found; ci was NOT updated"; exit 1; }
-                    body="$(jq -cn --arg r "$RESOURCES" --arg p "$PORT" --arg t "$(SHA)" --arg s "$SECRET_NAMES" \
+                    handover="$(Agent.TempDirectory)/ci-handover.json"
+                    RESOURCES="$(jq -r .resources "$handover")"
+                    body="$(jq -c --arg t "$(SHA)" \
                       'def v: if . == "" then " " else . end;   # the caller trims; empty values are rejected
-                       {templateParameters:{env:"ci", resources:($r|v), port:$p, imageTag:$t, secretNames:($s|v)}}')"
+                       {templateParameters:{env:"ci", resources:(.resources|v), port:.port, imageTag:$t, secretNames:(.secretNames|v)}}' "$handover")"
                     run="$(curl -fsS "${auth[@]}" -X POST "$api/pipelines/$id/runs?api-version=7.1" -d "$body" | jq -r '._links.web.href')"
                     summary="$(Agent.TempDirectory)/handover.md"
                     {
