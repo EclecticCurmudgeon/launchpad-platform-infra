@@ -161,6 +161,8 @@ stages:
                 - bash: |
                     set -euo pipefail
                     api="$(System.CollectionUri)$(System.TeamProject)/_apis"
+                    [ -n "${SYSTEM_ACCESSTOKEN:-}" ] || { echo "##vso[task.logissue type=error]System.AccessToken is empty in this step"; exit 1; }
+                    echo "Build identity token: ${#SYSTEM_ACCESSTOKEN} characters"
                     auth=(-H "Authorization: Bearer $SYSTEM_ACCESSTOKEN" -H "Content-Type: application/json")
                     name="${{ parameters.appName }}-create-environment"
                     # call <method> <url> [body]: prints the response; on an HTTP error
@@ -170,8 +172,9 @@ stages:
                       out="$(mktemp)"
                       [ -z "${3:-}" ] || data=(-d "$3")
                       code="$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" -X "$1" "$2" "${data[@]}")"
-                      if [ "$code" -ge 400 ]; then
-                        echo "##vso[task.logissue type=error]$1 $2 -> HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null || head -c 500 "$out")"
+                      # 203 + an HTML sign-in page = the token was missing or rejected.
+                      if [ "$code" -ge 400 ] || [ "$code" = 203 ] || ! jq -e . "$out" >/dev/null 2>&1; then
+                        echo "##vso[task.logissue type=error]$1 $2 -> HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null || head -c 300 "$out" | tr -d '\n')"
                         return 1
                       fi
                       cat "$out"
