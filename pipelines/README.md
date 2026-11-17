@@ -7,7 +7,7 @@ counterpart of `.github/workflows/wf-*.yml`: app repos keep only thin caller
 files (`pipelines/*.yaml`) that `extends:` a template here at a release tag,
 exactly as today's callers `uses: wf-*@vX.Y.Z`.
 
-Status: **in progress (step A1).** Nothing here runs yet; the pipeline
+Status: **A1 + A2 written, not yet run live.** The pipeline
 definitions, environments and variable groups come from the provisioning
 Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-plan.md).
 
@@ -76,20 +76,24 @@ Today `APP_LOCATION` is per app (a repo variable set at scaffold). Until the
 provisioning adds a per-app variable group, the shared group's value applies;
 `environments/<env>.tfvars` and the `location` run parameter still win.
 
-## Open items (resolved in A2, need approval where marked)
+## Open items
 
-* `launchpad-app-workflows` needs **Get/List secrets on the platform Key
-  Vault** for the linked variable group: approved 2026-11-17, granted by
-  `cluster/keyvault.tf` (`app_workflows_platform_kv_reader`, Key Vault
-  Secrets User) on the next cluster apply.
-* Pipeline definitions per app (`<app>-build`, `<app>-create-environment`, …),
-  environments `<app>-<env>` with exclusive-lock checks, the two variable
-  groups and the build identity's Queue builds permission: provisioning
-  Terraform.
-* Environments `<app>-<env>` for environments created later (qa, prod…):
-  Azure DevOps creates an environment on first use **without** checks, so the
-  exclusive lock must be added when the platform creates the environment
-  (API or provisioning), not only for `ci`.
+* Done: Key Vault Secrets User for `launchpad-app-workflows` on the platform
+  vault (`cluster/keyvault.tf`, applied 2026-11-17).
+* Done (A2, not yet run live): pipeline definitions, environments
+  `<app>-<env>` with exclusive locks (provisioned per environment, including
+  ones created later, via `add_env`), the two variable groups, and per-pipeline
+  authorizations: `azure-devops/` + `provision-pipelines.yml`
+  ([process page](../docs/processes/provision-pipelines.md)).
+* Queue builds for the project build service on `<app>-create-environment`:
+  the default project permission is expected to allow it; add it to
+  `azure-devops/app` if the first handover returns 403.
+* `<app>-apply-settings` doesn't yet run on a push that changes
+  `environments/*.k8s.yaml` (the GitHub workflow does); needed before the
+  cut-over (A6).
+* platform-api (A5) must rewrite `replace-me-app-name` in `pipelines/*.yaml`
+  when it scaffolds an app, as it does for `descriptor.yaml`
+  (`bump-platform-ref.sh` already does it on re-sync).
 * To verify on the first live run: `scripts/github-app-token.sh`; the
   Terraform ADO OIDC variables above (backend and provider); `NodeTool@0` and
   `yq` on the hosted image.
