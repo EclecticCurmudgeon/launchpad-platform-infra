@@ -138,5 +138,8 @@ resource "azuredevops_build_definition_permissions" "build_queues_create_environ
   permissions = {
     ViewBuilds  = "Allow"
     QueueBuilds = "Allow"
+    # Needed to queue with runtime parameters (env, resources, ...): the next
+    # TF215106 once Queue builds was granted.
+    EditPipelineQueueConfigurationPermission = "Allow"
   }
 }
