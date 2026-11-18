@@ -95,6 +95,12 @@ resource "azuredevops_environment" "app" {
   project_id  = data.azuredevops_project.this.id
   name        = "${var.app_name}-${each.key}"
   description = "${var.app_name} ${each.key}. Managed by Terraform (launchpad-platform-infra/azure-devops/app)."
+
+  # Destroy order: pipelines first, then environments. Deleting a pipeline
+  # that deployed to an environment made Azure DevOps re-create that
+  # environment by name if it was already gone (adoa5-ci came back seconds
+  # after destroy, ledger 72). Creation order doesn't matter either way.
+  depends_on = [azuredevops_build_definition.app]
 }
 
 resource "azuredevops_check_exclusive_lock" "app" {
