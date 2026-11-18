@@ -71,7 +71,7 @@ resource "kubernetes_config_map" "platform_api" {
     namespace = kubernetes_namespace.platform.metadata[0].name
   }
 
-  data = {
+  data = merge({
     PORT                         = "3000"
     AZURE_KEY_VAULT_URI          = module.platform_keyvault.uri
     GITHUB_OWNER                 = local.github_owner
@@ -109,7 +109,17 @@ resource "kubernetes_config_map" "platform_api" {
     CHAT_CONTAINER            = azurerm_storage_container.chat.name
     # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
     NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
-  }
+    },
+    # Azure DevOps app pipelines (Phase 3, launchpad-platform-api
+    # docs/azure-devops.md). platform-api signs in to Azure DevOps as
+    # launchpad-orchestrator (workload identity); its access is prerequisite
+    # P12 plus azure-devops/platform. Templates and the platform are read at
+    # main (PLATFORM_INFRA_REF / TEMPLATE_REF defaults).
+    var.azure_devops_org_url == "" ? {} : {
+      AZURE_DEVOPS_ORG_URL = var.azure_devops_org_url
+      AZURE_DEVOPS_PROJECT = var.azure_devops_project
+      NEW_APP_PIPELINES    = var.new_app_pipelines
+  })
 }
 
 # Live sync/health for get_service_status, and the "healthy before deleting"
