@@ -499,6 +499,20 @@ resolve.
 * **Backups.** None in the POC (owner, Phase 4b).
 * **Node pool size.** 2 small nodes (owner: resize only on scheduling
   problems); settings caps (3 pods, 1 CPU / 1Gi) reflect it.
+* **19. Choose pipelines per app (GitHub or Azure DevOps side by side).**
+  Owner (2026-11-18): chosen over a second platform-api pod.
+  * Today: platform-api already runs each *existing* app wherever its
+    pipelines are. Where a *new* app goes is one platform-wide setting
+    (`new_app_pipelines`, [`../processes/app-pipelines-default.md`](../processes/app-pipelines-default.md)).
+  * To do:
+    * `scaffold_service` and the portal's create form get an optional `pipelines`
+      choice (`azure-devops` | `github`). The setting becomes only the default.
+    * Show each app's pipeline system in `list_apps`, `get_service_status` and
+      the portal.
+    * Tests, docs, and a live test with one app of each kind (torn down after).
+* **20. `create_environment` can't target an exact build.** The tool takes
+  `imageFrom` but not `imageTag`, so re-applying ci with a specific commit
+  isn't possible (A5 live test).
 
 **Done** (where)
 
