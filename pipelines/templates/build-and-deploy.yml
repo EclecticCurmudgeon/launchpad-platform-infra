@@ -54,7 +54,9 @@ stages:
               set -euo pipefail
               sha="${REQUESTED_COMMIT:-$(Build.SourceVersion)}"
               if [ -n "$REQUESTED_COMMIT" ]; then
-                git fetch -q origin main
+                # No 'git fetch' here: checkout removes its GitHub credential
+                # when it finishes (fatal: could not read Username, ledger 71),
+                # and its full fetch (fetchDepth 0) already has origin/main.
                 git merge-base --is-ancestor "$sha" origin/main \
                   || { echo "##vso[task.logissue type=error]$sha is not on main"; exit 1; }
                 git checkout -q "$sha"
