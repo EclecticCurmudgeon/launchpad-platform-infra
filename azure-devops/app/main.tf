@@ -88,6 +88,13 @@ resource "azuredevops_build_definition" "app" {
     yml_path              = each.value.yml
     service_connection_id = data.azuredevops_serviceendpoint_github.github.id
   }
+
+  # Environments exist before the pipelines and outlive them on destroy
+  # (Terraform destroys dependents first). Azure DevOps creates any
+  # environment a pipeline's YAML names when it is defined or deleted, so
+  # deleting environments first brought <app>-ci back (ledger 72; the first
+  # fix had this dependency the wrong way round).
+  depends_on = [azuredevops_environment.app]
 }
 
 resource "azuredevops_environment" "app" {
@@ -96,11 +103,6 @@ resource "azuredevops_environment" "app" {
   name        = "${var.app_name}-${each.key}"
   description = "${var.app_name} ${each.key}. Managed by Terraform (launchpad-platform-infra/azure-devops/app)."
 
-  # Destroy order: pipelines first, then environments. Deleting a pipeline
-  # that deployed to an environment made Azure DevOps re-create that
-  # environment by name if it was already gone (adoa5-ci came back seconds
-  # after destroy, ledger 72). Creation order doesn't matter either way.
-  depends_on = [azuredevops_build_definition.app]
 }
 
 resource "azuredevops_check_exclusive_lock" "app" {
