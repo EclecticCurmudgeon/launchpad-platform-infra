@@ -200,7 +200,7 @@ stages:
                       set -euo pipefail
                       # A new app's first image may still be building when ci is created.
                       for i in $(seq 1 60); do
-                        if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -qx "$TAG"; then
+                        if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -x "$TAG" >/dev/null; then
                           echo "Found $IMAGE_REPO:$TAG"; break
                         fi
                         [ "$i" -lt 60 ] || { echo "##vso[task.logissue type=error]image $IMAGE_REPO:$TAG never appeared in ACR"; exit 1; }

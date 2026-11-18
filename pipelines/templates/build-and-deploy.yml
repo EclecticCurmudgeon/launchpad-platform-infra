@@ -74,7 +74,7 @@ stages:
                 set -euo pipefail
                 sha="$(commit.SHA)"
                 summary="$(Agent.TempDirectory)/build.md"
-                if az acr repository show-tags -n "$(ACR_NAME)" --repository "$(IMAGE_REPO)" -o tsv 2>/dev/null | grep -qx "$sha"; then
+                if az acr repository show-tags -n "$(ACR_NAME)" --repository "$(IMAGE_REPO)" -o tsv 2>/dev/null | grep -x "$sha" >/dev/null; then
                   echo "Image $(IMAGE_REPO):$sha is already in ACR; not rebuilding." | tee "$summary"
                 else
                   tags=(--image "$(IMAGE_REPO):$sha")
