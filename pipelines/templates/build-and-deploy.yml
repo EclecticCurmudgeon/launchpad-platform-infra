@@ -54,7 +54,9 @@ stages:
               set -euo pipefail
               sha="${REQUESTED_COMMIT:-$(Build.SourceVersion)}"
               if [ -n "$REQUESTED_COMMIT" ]; then
-                git fetch -q origin main
+                # No 'git fetch' here: checkout removes its GitHub credential
+                # when it finishes (fatal: could not read Username, ledger 71),
+                # and its full fetch (fetchDepth 0) already has origin/main.
                 git merge-base --is-ancestor "$sha" origin/main \
                   || { echo "##vso[task.logissue type=error]$sha is not on main"; exit 1; }
                 git checkout -q "$sha"
@@ -74,7 +76,7 @@ stages:
                 set -euo pipefail
                 sha="$(commit.SHA)"
                 summary="$(Agent.TempDirectory)/build.md"
-                if az acr repository show-tags -n "$(ACR_NAME)" --repository "$(IMAGE_REPO)" -o tsv 2>/dev/null | grep -qx "$sha"; then
+                if az acr repository show-tags -n "$(ACR_NAME)" --repository "$(IMAGE_REPO)" -o tsv 2>/dev/null | grep -x "$sha" >/dev/null; then
                   echo "Image $(IMAGE_REPO):$sha is already in ACR; not rebuilding." | tee "$summary"
                 else
                   tags=(--image "$(IMAGE_REPO):$sha")
@@ -136,9 +138,11 @@ stages:
                     inst="$(Pipeline.Workspace)/gitops/manifests/${{ parameters.appName }}/ci/instance.yaml"
                     want="$(yq -o=json -I=0 '(.resources // []) | sort' "$src")"
                     want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$src")"
-                    echo "##vso[task.setvariable variable=RESOURCES]$(jq -r 'join(",")' <<<"$want")"
-                    echo "##vso[task.setvariable variable=SECRET_NAMES]$(jq -r 'join(",")' <<<"$want_secrets")"
-                    echo "##vso[task.setvariable variable=PORT]$(yq '.port // 8080' "$src")"
+                    # For the handover step, as a file: a pipeline variable set
+                    # here didn't reach that step's environment (first live run).
+                    jq -n --argjson r "$want" --argjson s "$want_secrets" --arg p "$(yq '.port // 8080' "$src")" \
+                      '{resources: ($r | join(",")), secretNames: ($s | join(",")), port: $p}' \
+                      > "$(Agent.TempDirectory)/ci-handover.json"
                     changed=false
                     if [ -f "$inst" ]; then
                       have="$(yq -o=json -I=0 '((.resources // []) - (.pendingRemoval // [])) | sort' "$inst")"
@@ -159,14 +163,32 @@ stages:
                 - bash: |
                     set -euo pipefail
                     api="$(System.CollectionUri)$(System.TeamProject)/_apis"
+                    [ -n "${SYSTEM_ACCESSTOKEN:-}" ] || { echo "##vso[task.logissue type=error]System.AccessToken is empty in this step"; exit 1; }
+                    echo "Build identity token: ${#SYSTEM_ACCESSTOKEN} characters"
                     auth=(-H "Authorization: Bearer $SYSTEM_ACCESSTOKEN" -H "Content-Type: application/json")
                     name="${{ parameters.appName }}-create-environment"
-                    id="$(curl -fsS "${auth[@]}" "$api/pipelines?api-version=7.1" | jq -r --arg n "$name" '.value[] | select(.name==$n) | .id')"
+                    # call <method> <url> [body]: prints the response; on an HTTP error
+                    # shows Azure DevOps' message (curl -f would hide it).
+                    call() {
+                      local out code data=()
+                      out="$(mktemp)"
+                      [ -z "${3:-}" ] || data=(-d "$3")
+                      code="$(curl -sS -o "$out" -w '%{http_code}' "${auth[@]}" -X "$1" "$2" "${data[@]}")"
+                      # 203 + an HTML sign-in page = the token was missing or rejected.
+                      if [ "$code" -ge 400 ] || [ "$code" = 203 ] || ! jq -e . "$out" >/dev/null 2>&1; then
+                        echo "##vso[task.logissue type=error]$1 $2 -> HTTP $code: $(jq -r '.message // empty' "$out" 2>/dev/null || head -c 300 "$out" | tr -d '\n')" >&2
+                        return 1
+                      fi
+                      cat "$out"
+                    }
+                    id="$(call GET "$api/pipelines?api-version=7.1&\$top=1000" | jq -r --arg n "$name" '.value[] | select(.name==$n) | .id')"
                     [ -n "$id" ] || { echo "##vso[task.logissue type=error]pipeline $name not found; ci was NOT updated"; exit 1; }
-                    body="$(jq -cn --arg r "$RESOURCES" --arg p "$PORT" --arg t "$(SHA)" --arg s "$SECRET_NAMES" \
+                    handover="$(Agent.TempDirectory)/ci-handover.json"
+                    RESOURCES="$(jq -r .resources "$handover")"
+                    body="$(jq -c --arg t "$(SHA)" \
                       'def v: if . == "" then " " else . end;   # the caller trims; empty values are rejected
-                       {templateParameters:{env:"ci", resources:($r|v), port:$p, imageTag:$t, secretNames:($s|v)}}')"
-                    run="$(curl -fsS "${auth[@]}" -X POST "$api/pipelines/$id/runs?api-version=7.1" -d "$body" | jq -r '._links.web.href')"
+                       {templateParameters:{env:"ci", resources:(.resources|v), port:.port, imageTag:$t, secretNames:(.secretNames|v)}}' "$handover")"
+                    run="$(call POST "$api/pipelines/$id/runs?api-version=7.1" "$body" | jq -r '._links.web.href')"
                     summary="$(Agent.TempDirectory)/handover.md"
                     {
                       echo "### ${{ parameters.appName }}-ci: resources changing to [$RESOURCES]"

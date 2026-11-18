@@ -63,12 +63,12 @@ parameters:
   - name: baseDomain
     type: string
     default: launchpad.grot.io
-  # >= 1.10: the azurerm backend can refresh Azure DevOps' OIDC token
-  # (ado_pipeline_service_connection_id); 1.9.8 can't. State written by 1.10
-  # needs >= 1.10 to read, including a rollback to the GitHub workflows.
+  # >= 1.11.2: the azurerm backend takes Azure DevOps' OIDC token
+  # (ado_pipeline_service_connection_id); 1.10.5 fails with HTTP 405. State
+  # written by 1.11 needs >= 1.11 to read, including a rollback to GitHub.
   - name: terraformVersion
     type: string
-    default: "1.10.5"
+    default: "1.11.4"
 
 stages:
   - stage: create
@@ -86,8 +86,6 @@ stages:
         value: ${{ parameters.resources }}
       - name: CONFIRM
         value: ${{ parameters.confirmRemove }}
-      - name: SECRET_NAMES
-        value: ${{ parameters.secretNames }}
       - name: PORT
         value: ${{ parameters.port }}
       - name: LOCATION_INPUT
@@ -111,10 +109,14 @@ stages:
                     [ -z "$IMAGE_TAG" ] || [ -z "$IMAGE_FROM" ] || err "give imageTag or imageFrom, not both"
                     [ -n "$IMAGE_TAG" ] || [ -n "$IMAGE_FROM" ] || err "give imageTag (e.g. the <app>-src commit) or imageFrom (an existing env)"
                     [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || err "port must be a number (got '$PORT')"
+                    # secretNames is inlined into later scripts (as a variable it never
+                    # reached them): only names, commas.
+                    [[ "$VAULT_NAMES" =~ ^[a-z0-9,-]*$ ]] || err "secretNames: lowercase letters, digits, hyphens, commas only"
                   displayName: Validate inputs
                   env:
                     IMAGE_TAG: ${{ parameters.imageTag }}
                     IMAGE_FROM: ${{ parameters.imageFrom }}
+                    VAULT_NAMES: ${{ parameters.secretNames }}
 
                 - checkout: self
                   path: infra
@@ -198,7 +200,7 @@ stages:
                       set -euo pipefail
                       # A new app's first image may still be building when ci is created.
                       for i in $(seq 1 60); do
-                        if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -qx "$TAG"; then
+                        if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -x "$TAG" >/dev/null; then
                           echo "Found $IMAGE_REPO:$TAG"; break
                         fi
                         [ "$i" -lt 60 ] || { echo "##vso[task.logissue type=error]image $IMAGE_REPO:$TAG never appeared in ACR"; exit 1; }
@@ -226,7 +228,7 @@ stages:
                         -var "app_name=$APP" \
                         -var "env=$ENV_NAME" \
                         -var "enabled_resources=$resources_json" \
-                        -var "secret_names=$(jq -cn --arg s "$SECRET_NAMES" '$s | split(",") | map(select(length > 0))')" \
+                        -var "secret_names=$(jq -cn --arg s '${{ parameters.secretNames }}' '$s | split(",") | map(select(length > 0))')" \
                         -var "platform_api_principal_id=$(PLATFORM_API_PRINCIPAL_ID)" \
                         -var "aks_oidc_issuer_url=$(AKS_OIDC_ISSUER_URL)"
                       terraform output -json > "$(Agent.TempDirectory)/tf-outputs.json"
@@ -302,15 +304,15 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: az sql server firewall-rule delete -g "$(SQL_RG)" -s "$(SQL_SERVER)" -n "$(SQL_RULE)" -o none
 
-                - task: NodeTool@0
+                - task: UseNode@1
                   inputs:
-                    versionSpec: "22.x"
+                    version: "22.x"
 
                 - bash: |
                     set -euo pipefail
                     cd "$(Pipeline.Workspace)"
                     (cd platform/tools/render-values && npm ci --no-audit --no-fund)
-                    jq -n --arg app "$APP" --arg r "$EFFECTIVE" --arg port "$PORT" --arg s "$SECRET_NAMES" \
+                    jq -n --arg app "$APP" --arg r "$EFFECTIVE" --arg port "$PORT" --arg s '${{ parameters.secretNames }}' \
                       '{app: $app, resources: ($r | split(",") | map(select(length > 0))), port: ($port | tonumber), secrets: ($s | split(",") | map(select(length > 0)))}' > "$(Agent.TempDirectory)/descriptor.json"
                     node platform/tools/render-values/cli.mjs \
                       --app "$APP" --env "$ENV_NAME" \

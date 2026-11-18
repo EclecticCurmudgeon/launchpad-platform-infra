@@ -28,6 +28,11 @@ Read these in order the first time through:
 3. **[`chart.md`](./chart.md)** — the shared Helm chart every app deploys
    with, its `values.yaml` schema in full, and how to publish it.
 
+**Reusing a pattern elsewhere?** [`patterns/`](./patterns/README.md) explains
+Launchpad's patterns in project-independent terms, starting with
+[layered Terraform](./patterns/terraform.md) (bootstrap, platform root,
+versioned modules, state per app environment, keyless auth).
+
 ## How the three fit together
 
 ```

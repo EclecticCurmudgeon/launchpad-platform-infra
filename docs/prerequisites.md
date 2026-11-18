@@ -346,7 +346,11 @@ you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
    It checks the GitHub connection from step 2, creates the `launchpad-azure` service
    connection plus its federated credential on `launchpad-app-workflows`
    (additive), and adds `launchpad-cluster-apply` to the organization (Basic)
-   and to **Project Administrators**. Re-running is safe.
+   and to **Project Administrators**, and `launchpad-orchestrator` (platform-api,
+   step A5) to the organization (Basic) and to **Readers**; Terraform
+   (`azure-devops/platform`) then grants it only View builds, Queue builds and
+   Edit queue build configuration (needed to pass runtime parameters, ledger 68)
+   on the project's pipelines. Re-running is safe.
 
 **Verify:** a second `bash scripts/setup-azure-devops.sh` prints only `ok:`
 lines (including `found:` for the GitHub connection). In Azure DevOps, Project settings → Service connections →

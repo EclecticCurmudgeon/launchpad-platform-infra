@@ -33,6 +33,7 @@ and troubleshooting. One-time manual steps are collected in
 | [Platform admins](./platform-admins.md) | `add-platform-admin.sh` or the Entra group | yes, after P11 |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 | [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
+| [Provision Azure DevOps pipelines](./provision-pipelines.md) | you now; platform-api from A5 | Terraform via workflow |
 
 
 

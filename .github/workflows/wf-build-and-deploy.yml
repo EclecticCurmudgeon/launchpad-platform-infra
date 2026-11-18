@@ -88,7 +88,7 @@ jobs:
           REPO: ${{ github.event.repository.name }}
         run: |
           set -euo pipefail
-          if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$REPO" -o tsv 2>/dev/null | grep -qx "$SHA"; then
+          if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$REPO" -o tsv 2>/dev/null | grep -x "$SHA" >/dev/null; then
             echo "Image $REPO:$SHA is already in ACR; not rebuilding." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

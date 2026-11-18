@@ -8,14 +8,20 @@
 #     repo is entirely template-owned except the environments/*.tfvars
 #     overrides, which are never touched), so it also gets new resource
 #     types, provider upgrades and current docs.
-#   <app>-src: only .github/workflows/build-push.yml is re-synced from
-#     launchpad-dotnet-app-template; the app's own code is never touched.
-# Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=).
+#   <app>-src: only .github/workflows/build-push.yml and pipelines/ are
+#     re-synced from launchpad-dotnet-app-template; the app's own code is
+#     never touched.
+#   pipelines/*.yaml (Azure DevOps callers) get the app's name in place of
+#     the templates' replace-me-app-name.
+# Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=)
+# on the branch read: main, or TEMPLATE_REF (e.g. develop, while platform work
+# is integrated there before the big merge to main).
 # Process page: docs/processes/release-platform.md.
 #
 #   ./scripts/bump-platform-ref.sh v0.3.0            # prepare commits, show diffs
 #   ./scripts/bump-platform-ref.sh v0.3.0 --push     # ...and push them
 #   ./scripts/bump-platform-ref.sh v0.3.0 --repo orders-service-infra
+#   TEMPLATE_REF=develop ./scripts/bump-platform-ref.sh v0.3.0   # templates' develop
 #
 # Without --push nothing leaves your machine: each repo is cloned into
 # $WORK (default: a temp dir) and committed there. The tag must already
@@ -37,16 +43,17 @@ done
 
 OWNER="${GITHUB_OWNER:-EclecticCurmudgeon}"
 WORK="${WORK:-$(mktemp -d)}"
+TEMPLATE_REF="${TEMPLATE_REF:-main}"
 
 gh api "repos/$OWNER/launchpad-platform-infra/git/ref/tags/$TAG" >/dev/null 2>&1 \
   || { echo "Tag $TAG doesn't exist on $OWNER/launchpad-platform-infra; create and push it first." >&2; exit 1; }
 
-# The templates at their current main, which must already pin <tag>.
+# The templates at TEMPLATE_REF (default main), which must already pin <tag>.
 for t in launchpad-app-infra-template launchpad-dotnet-app-template; do
   rm -rf "$WORK/.template-$t"
-  gh repo clone "$OWNER/$t" "$WORK/.template-$t" -- -q
+  gh repo clone "$OWNER/$t" "$WORK/.template-$t" -- -q --branch "$TEMPLATE_REF"
   grep -rqs -- "@$TAG" "$WORK/.template-$t/.github/workflows" \
-    || { echo "$t doesn't pin $TAG yet; update and push the template first." >&2; exit 1; }
+    || { echo "$t ($TEMPLATE_REF) doesn't pin $TAG yet; update and push the template first." >&2; exit 1; }
 done
 INFRA_T="$WORK/.template-launchpad-app-infra-template"
 SRC_T="$WORK/.template-launchpad-dotnet-app-template"
@@ -58,6 +65,13 @@ else
   repos="$(gh repo list "$OWNER" --limit 500 --json name -q '.[].name' | grep -E -- '-(src|infra)$' | grep -v '^launchpad-' || true)"
 fi
 [ -z "$repos" ] && { echo "No generated repos found."; exit 0; }
+
+# sync_pipelines <template-dir> <repo-dir> <app>: Azure DevOps callers.
+sync_pipelines() {
+  [ -d "$1/pipelines" ] || return 0
+  rm -rf "$2/pipelines"; cp -r "$1/pipelines" "$2/pipelines"
+  find "$2/pipelines" -type f -name '*.yaml' -exec sed -i "s/replace-me-app-name/$3/g" {} +
+}
 
 changed=0
 for repo in $repos; do
@@ -76,10 +90,12 @@ for repo in $repos; do
       cp "$INFRA_T/README.md" "$dir/README.md"
       rm -rf "$dir/docs"; cp -r "$INFRA_T/docs" "$dir/docs"
       mkdir -p "$dir/environments"; cp "$INFRA_T/environments/README.md" "$dir/environments/README.md"
+      sync_pipelines "$INFRA_T" "$dir" "${repo%-infra}"
       ;;
     *-src)
       mkdir -p "$dir/.github/workflows"
       cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/build-push.yml"
+      sync_pipelines "$SRC_T" "$dir" "${repo%-src}"
       ;;
   esac
   if [ -z "$(git -C "$dir" status --porcelain)" ]; then
