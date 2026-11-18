@@ -1,11 +1,36 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-10-28 (Claude Code handoff; see the update block directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-18 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-10-28 (read this first; older sections below are chronological)
+## Update 2026-11-18: v0.9.0 released (read this first)
+
+* **Platform v0.9.0** (tag on `launchpad-platform-infra` `main`). It adds Azure DevOps app
+  pipelines, with repos staying on GitHub:
+  * shared templates in `pipelines/templates/`;
+  * per-app provisioning (`azure-devops/app`, `provision-pipelines.yml`);
+  * app template callers (`pipelines/*.yaml`);
+  * the platform-api client (A5): each app's operations run wherever its pipelines are.
+* **Live tests:** `adotest` (A2, ledger 61–67) and `adoa5` (A5, ledger 68–72). Each was
+  run end to end and then torn down: scaffold, qa, promote, settings, update_service,
+  deploy, activity, decommission.
+* **develop → main merged in all repos.** Both templates pin `v0.9.0` on `main` and `develop`.
+  platform-api's `main` is deployed to the cluster.
+* **Cluster platform-api has the Azure DevOps settings** (`cluster/platform-api.tf`,
+  variables `azure_devops_org_url`, `azure_devops_project` and `new_app_pipelines`;
+  applied 2026-11-18). From the pod, it signs in to Azure DevOps with workload identity.
+  **New apps get Azure DevOps pipelines** (`new_app_pipelines = "azure-devops"`, the
+  default, owner's choice). How to switch new apps to GitHub:
+  [`docs/processes/app-pipelines-default.md`](../processes/app-pipelines-default.md).
+* **No apps deployed.** event-service and orders-service were bumped to v0.9.0 and
+  verified healthy, then decommissioned. ACR images were deleted. Their emptied state
+  blobs were kept, like every decommission's.
+* **Phase 3 is complete apart from the optional A4.** Next is a plan for running GitHub
+  and Azure DevOps side by side for new apps (owner's request, 2026-11-18).
+
+## Update 2026-10-28 (older sections below are chronological)
 
 Since the notes below were written:
 

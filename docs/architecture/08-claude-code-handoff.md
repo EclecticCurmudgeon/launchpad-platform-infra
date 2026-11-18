@@ -33,6 +33,16 @@ engagement) and §9 (the open issue).
 
 ## 1. State in 90 seconds
 
+> **Current (2026-11-18): platform v0.9.0.** Apps pin the tag and the templates' `main`
+> pins it. v0.9.0 adds Azure DevOps app pipelines with repos staying on GitHub
+> (evolution Phase 3 A1–A3 and A5; [`../evolution/06-implementation-plan.md`](../evolution/06-implementation-plan.md)).
+> platform-api in the cluster has the Azure DevOps settings (`cluster/platform-api.tf`),
+> and new apps get Azure DevOps pipelines by default; switching to GitHub:
+> [`../processes/app-pipelines-default.md`](../processes/app-pipelines-default.md). No apps are deployed: event-service and
+> orders-service were moved to v0.9.0, verified healthy, then decommissioned.
+> Recent gotchas are ledger 61–72 (§11). The rest of this section is the original
+> 2026-10-28 snapshot.
+
 **What this is.** "Launchpad": a proof of concept of an *agentic internal
 developer platform* on Azure + GitHub. An MCP-capable agent calls one tool,
 `scaffold_service`, with an app name and the Azure resources it needs
@@ -489,6 +499,20 @@ resolve.
 * **Backups.** None in the POC (owner, Phase 4b).
 * **Node pool size.** 2 small nodes (owner: resize only on scheduling
   problems); settings caps (3 pods, 1 CPU / 1Gi) reflect it.
+* **19. Choose pipelines per app (GitHub or Azure DevOps side by side).**
+  Owner (2026-11-18): chosen over a second platform-api pod.
+  * Today: platform-api already runs each *existing* app wherever its
+    pipelines are. Where a *new* app goes is one platform-wide setting
+    (`new_app_pipelines`, [`../processes/app-pipelines-default.md`](../processes/app-pipelines-default.md)).
+  * To do:
+    * `scaffold_service` and the portal's create form get an optional `pipelines`
+      choice (`azure-devops` | `github`). The setting becomes only the default.
+    * Show each app's pipeline system in `list_apps`, `get_service_status` and
+      the portal.
+    * Tests, docs, and a live test with one app of each kind (torn down after).
+* **20. `create_environment` can't target an exact build.** The tool takes
+  `imageFrom` but not `imageTag`, so re-applying ci with a specific commit
+  isn't possible (A5 live test).
 
 **Done** (where)
 
@@ -589,7 +613,9 @@ resolve.
 | 69 | Templates / pins | Azure DevOps callers copied from the templates' `develop` still pinned `v0.8.2`, which has no `pipelines/templates/`: queuing failed with HTTP 400 "Could not find /pipelines/templates/create-environment.yml … GitHub reported Not Found". Hand-pinning the app doesn't stick: a resumed scaffold re-copies the callers | Pin the templates' `develop` at a tag that has the templates (`v0.9.0-rc.7`, template PRs #4); new tags must reach the templates before apps are scaffolded in Azure DevOps mode |
 | 70 | Pipeline scripts | `install-terraform.sh` failed intermittently with exit **141**: `terraform version \| head -1` under `pipefail`; `head` exits after one line and `terraform` dies of SIGPIPE if it is still writing. `az … \| grep -qx` checks had the same latent flaw (a found tag reported missing) | Never end a `pipefail` pipe with an early-exit reader: use `sed -n 1p`, or `grep -x … >/dev/null` (reads all input). Fixed in `pipelines/` and `wf-*.yml` |
 | 71 | Azure DevOps pipelines | `deploy` (build of a requested commit) failed at *Resolve the commit* with exit 128 `fatal: could not read Username for 'https://github.com'`: the step ran `git fetch origin main`, but `checkout` removes its GitHub credential when it finishes (`persistCredentials` defaults to false) | Don't fetch after checkout; `fetchDepth: 0` already fetches every branch, so `origin/main` exists. If a later step must reach GitHub, set `persistCredentials: true` on that checkout. Found in the A5 live test |
-| 72 | Azure DevOps / decommission | After `provision-pipelines destroy`, environment `<app>-ci` existed again (new id, created by `launchpad-cluster-apply`) ~2 s after Terraform deleted it: it had deleted environments **before** pipelines, and the re-creation coincided with deleting `<app>-build`, the only pipeline with a deployment job on ci (qa, not deployed by a build pipeline, stayed gone). Cause inferred from timing | `azuredevops_environment.app` `depends_on` the build definitions, so pipelines are destroyed first. Delete a stray one: Project → Environments → `<app>-ci` → Delete. Found in the A5 live test |
+| 72 | Azure DevOps / decommission | After `provision-pipelines destroy`, environment `<app>-ci` existed again (new id, created by `launchpad-cluster-apply`) ~2 s after Terraform deleted it: it had deleted environments **before** pipelines, and the re-creation coincided with deleting `<app>-build`, the only pipeline with a deployment job on ci (qa, not deployed by a build pipeline, stayed gone). Cause inferred from timing | `azuredevops_build_definition.app` `depends_on` the environments, so destroy removes the pipelines first. A first fix had the dependency the wrong way round; it still let `adolive-ci` come back, 2026-11-18. Delete a stray one: Project → Environments → `<app>-ci` → Delete. Found in the A5 live test |
+| 73 | Azure DevOps (free tier) | A brand-new app's `<app>-create-environment ci` failed "image … never appeared in ACR" after 17 min: the organization runs **one job at a time**, scaffold had queued the first build and create-environment together, and create-environment got the agent while the build sat `notStarted` (it ran in 2 min once the agent was free). Earlier tests missed it because their image already existed | platform-api scaffold (Azure DevOps mode) waits for the first build before queuing ci. Anything else that queues two dependent runs must serialize them too, or buy parallel jobs. Found in the live cluster test (`adolive`), 2026-11-18 |
+| 74 | Azure DevOps / scaffold | A stray environment `replace-me-app-name-ci` appeared while `adolive`'s pipelines were provisioned: `<app>-src` still had the template's unfilled `pipelines/build.yaml` (`appName: replace-me-app-name`), and **defining a pipeline makes Azure DevOps create the environments its YAML names** | platform-api scaffold (Azure DevOps mode) commits the filled callers to both repos before `provision-pipelines`; nothing runs on those pushes because `<app>-build` doesn't exist yet. Delete a stray one: Project → Environments |
 
 ---
 
