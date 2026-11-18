@@ -9,4 +9,4 @@ curl -fsSL -o "$tmp/$zip" "$base/$zip"
 curl -fsSL -o "$tmp/sums" "$base/terraform_${v}_SHA256SUMS"
 (cd "$tmp" && grep " $zip\$" sums | sha256sum -c --quiet)
 sudo unzip -oq "$tmp/$zip" -d /usr/local/bin terraform
-terraform version | head -1
+terraform version | sed -n 1p   # not head: it exits early and SIGPIPEs terraform under pipefail (exit 141)

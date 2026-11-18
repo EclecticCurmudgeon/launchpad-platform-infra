@@ -209,7 +209,7 @@ jobs:
         run: |
           set -euo pipefail
           for i in $(seq 1 60); do
-            if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$APP-src" -o tsv 2>/dev/null | grep -qx "${{ steps.image.outputs.tag }}"; then
+            if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$APP-src" -o tsv 2>/dev/null | grep -x "${{ steps.image.outputs.tag }}" >/dev/null; then
               echo "Found $APP-src:${{ steps.image.outputs.tag }}"; exit 0
             fi
             echo "waiting for $APP-src:${{ steps.image.outputs.tag }} ($i/60)"; sleep 15
