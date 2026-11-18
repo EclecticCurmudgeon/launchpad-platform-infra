@@ -33,6 +33,15 @@ engagement) and §9 (the open issue).
 
 ## 1. State in 90 seconds
 
+> **Current (2026-11-18): platform v0.9.0.** Apps pin the tag and the templates' `main`
+> pins it. v0.9.0 adds Azure DevOps app pipelines with repos staying on GitHub
+> (evolution Phase 3 A1–A3 and A5; [`../evolution/06-implementation-plan.md`](../evolution/06-implementation-plan.md)).
+> platform-api in the cluster runs the A5 code but has no Azure DevOps settings yet,
+> so every app still uses GitHub Actions. No apps are deployed: event-service and
+> orders-service were moved to v0.9.0, verified healthy, then decommissioned.
+> Recent gotchas are ledger 61–72 (§11). The rest of this section is the original
+> 2026-10-28 snapshot.
+
 **What this is.** "Launchpad": a proof of concept of an *agentic internal
 developer platform* on Azure + GitHub. An MCP-capable agent calls one tool,
 `scaffold_service`, with an app name and the Azure resources it needs

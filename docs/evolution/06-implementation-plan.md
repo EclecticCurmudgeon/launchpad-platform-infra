@@ -50,14 +50,14 @@ credentials or repository settings and therefore wait for the owner.
 Blocked on prerequisite P12 (organization connected to Entra, service
 connections, Terraform identity in the organization).
 
-| # | Work | Approval |
-|---|---|---|
-| A1 | Pipeline templates in `launchpad-platform-infra/pipelines/templates/`, ported from `wf-*` | PR review |
-| A2 | Pipeline provisioning Terraform (pipeline definitions, service connection permissions) + platform workflow, tested on a throwaway app | **yes** (first run against the organization) |
-| A3 | App templates gain `pipelines/*.yaml` next to the existing workflows | PR review |
-| A4 | Optional (D3): consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review |
-| A5 | API: Azure DevOps client (run pipeline, status, logs, activity); scaffold dispatches pipeline provisioning | PR review |
-| A6 | Cut over `event-service`, then `orders-service`; remove their GitHub workflows | **yes** per app (old credential removal) |
+| # | Work | Approval | Status (2026-11-18) |
+|---|---|---|---|
+| A1 | Pipeline templates in `launchpad-platform-infra/pipelines/templates/`, ported from `wf-*` | PR review | done (v0.9.0) |
+| A2 | Pipeline provisioning Terraform (pipeline definitions, service connection permissions) + platform workflow, tested on a throwaway app | **yes** (first run against the organization) | done; live test on `adotest` (ledger 61–67) |
+| A3 | App templates gain `pipelines/*.yaml` next to the existing workflows | PR review | done (templates pin v0.9.0) |
+| A4 | Optional (D3): consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review | not started (optional, D3) |
+| A5 | API: Azure DevOps client (run pipeline, status, logs, activity); scaffold dispatches pipeline provisioning | PR review | done; live test on `adoa5` (ledger 68–72) |
+| A6 | Cut over `event-service`, then `orders-service`; remove their GitHub workflows | **yes** per app (old credential removal) | open: both apps were decommissioned 2026-11-18, so no cut-over is left. What remains: platform-api's Azure DevOps settings in the cluster and `NEW_APP_PIPELINES=azure-devops` for new apps (owner decision) |
 
 ## Phase 6 and 7: verification and handoff
 
