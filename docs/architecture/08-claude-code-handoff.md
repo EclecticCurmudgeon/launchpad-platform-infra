@@ -37,7 +37,8 @@ engagement) and §9 (the open issue).
 > pins it. v0.9.0 adds Azure DevOps app pipelines with repos staying on GitHub
 > (evolution Phase 3 A1–A3 and A5; [`../evolution/06-implementation-plan.md`](../evolution/06-implementation-plan.md)).
 > platform-api in the cluster has the Azure DevOps settings (`cluster/platform-api.tf`),
-> but new apps stay on GitHub Actions (`new_app_pipelines = "github"`, owner's choice). No apps are deployed: event-service and
+> and new apps get Azure DevOps pipelines by default; switching to GitHub:
+> [`../processes/app-pipelines-default.md`](../processes/app-pipelines-default.md). No apps are deployed: event-service and
 > orders-service were moved to v0.9.0, verified healthy, then decommissioned.
 > Recent gotchas are ledger 61–72 (§11). The rest of this section is the original
 > 2026-10-28 snapshot.
