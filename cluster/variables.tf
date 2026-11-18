@@ -158,3 +158,31 @@ variable "platform_admins_group_id" {
   type        = string
   default     = ""
 }
+
+# Azure DevOps app pipelines (evolution Phase 3, A5/A6). platform-api runs
+# each app's operations where its pipelines are; new apps stay on GitHub
+# Actions unless new_app_pipelines = "azure-devops" (owner's choice,
+# 2026-11-18: github). The organization and
+# project match azure-devops/platform and azure-devops/app. Empty
+# azure_devops_org_url turns Azure DevOps off in platform-api.
+variable "azure_devops_org_url" {
+  description = "Azure DevOps organization URL for app pipelines (empty: Azure DevOps off)."
+  type        = string
+  default     = "https://dev.azure.com/grot-launchpad"
+}
+
+variable "azure_devops_project" {
+  description = "Azure DevOps project that runs the app pipelines."
+  type        = string
+  default     = "grot-launchpad"
+}
+
+variable "new_app_pipelines" {
+  description = "Where scaffold_service puts a new app's pipelines: azure-devops or github."
+  type        = string
+  default     = "github"
+  validation {
+    condition     = contains(["azure-devops", "github"], var.new_app_pipelines)
+    error_message = "new_app_pipelines must be azure-devops or github."
+  }
+}
