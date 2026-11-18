@@ -21,16 +21,14 @@ milestone.
 * **Cluster platform-api has the Azure DevOps settings** (`cluster/platform-api.tf`,
   variables `azure_devops_org_url`, `azure_devops_project` and `new_app_pipelines`;
   applied 2026-11-18). From the pod, it signs in to Azure DevOps with workload identity.
-  **New apps stay on GitHub Actions** (`new_app_pipelines = "github"`, owner's choice).
-  An app gets Azure DevOps pipelines only when that variable is `azure-devops`.
+  **New apps get Azure DevOps pipelines** (`new_app_pipelines = "azure-devops"`, the
+  default, owner's choice). How to switch new apps to GitHub:
+  [`docs/processes/app-pipelines-default.md`](../processes/app-pipelines-default.md).
 * **No apps deployed.** event-service and orders-service were bumped to v0.9.0 and
   verified healthy, then decommissioned. ACR images were deleted. Their emptied state
   blobs were kept, like every decommission's.
-* **Phase 3 is complete apart from the optional A4.** Switching new apps to Azure DevOps
-  later takes three steps:
-  1. set `new_app_pipelines = "azure-devops"`;
-  2. plan and apply the cluster;
-  3. `kubectl rollout restart deploy/platform-api -n launchpad-platform`.
+* **Phase 3 is complete apart from the optional A4.** Next is a plan for running GitHub
+  and Azure DevOps side by side for new apps (owner's request, 2026-11-18).
 
 ## Update 2026-10-28 (older sections below are chronological)
 
