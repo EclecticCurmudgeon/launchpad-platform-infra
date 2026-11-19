@@ -186,3 +186,16 @@ variable "new_app_pipelines" {
     error_message = "new_app_pipelines must be azure-devops or github."
   }
 }
+
+# The repo layout scaffold_service gives a NEW app that doesn't choose
+# (evolution Phase 2): split = <app>-src + <app>-infra (default), single =
+# one repo <app> with infrastructure/. Existing apps keep theirs.
+variable "new_app_repo_layout" {
+  description = "Repo layout for a new app that doesn't choose: split or single."
+  type        = string
+  default     = "split"
+  validation {
+    condition     = contains(["split", "single"], var.new_app_repo_layout)
+    error_message = "new_app_repo_layout must be split or single."
+  }
+}
