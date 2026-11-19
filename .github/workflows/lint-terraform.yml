@@ -1,0 +1,42 @@
+# ---------------------------------------------------------------------------
+# lint-terraform.yml
+#
+# On every push or PR touching modules/: terraform fmt -check and validate
+# for each shared module (no backend, no Azure access). Evolution Phase 2 T1.
+# ---------------------------------------------------------------------------
+
+name: Lint Terraform
+
+on:
+  push:
+    paths: ["modules/**", ".github/workflows/lint-terraform.yml"]
+  pull_request:
+    paths: ["modules/**", ".github/workflows/lint-terraform.yml"]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [app-environment, storage, keyvault, sql, servicebus, redis]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.9.8" # same as the environment pipelines
+          terraform_wrapper: false
+
+      - name: fmt
+        run: terraform fmt -check -recursive -diff modules/${{ matrix.module }}
+
+      - name: validate
+        working-directory: modules/${{ matrix.module }}
+        run: |
+          terraform init -backend=false -input=false
+          terraform validate
