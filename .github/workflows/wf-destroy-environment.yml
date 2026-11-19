@@ -63,6 +63,16 @@ jobs:
         with:
           path: infra
 
+      # Where the app's Terraform is: infrastructure/ in a single repo, the
+      # repo root in <app>-infra (evolution Phase 2).
+      - name: Find the Terraform folder
+        run: |
+          set -euo pipefail
+          if [ -f infra/infrastructure/main.tf ]; then d=infrastructure; else d=.; fi
+          [ -f "infra/$d/main.tf" ] || { echo "::error::no main.tf in $d"; exit 1; }
+          echo "Terraform folder: $d"
+          echo "INFRA_DIR=$d" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         with:
           repository: ${{ github.repository_owner }}/launchpad-gitops
@@ -125,7 +135,7 @@ jobs:
 
       # Destroy plans from state, so enabled_resources can be empty.
       - name: Terraform destroy (this environment only)
-        working-directory: infra
+        working-directory: infra/${{ env.INFRA_DIR }}
         run: |
           set -euo pipefail
           # A brand-new federated credential can still be unknown to some

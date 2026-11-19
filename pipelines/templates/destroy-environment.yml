@@ -20,7 +20,7 @@ parameters:
     default: eastus
   - name: infraPath
     type: string
-    default: "."
+    default: ""
   - name: azureServiceConnection
     type: string
     default: launchpad-azure
@@ -60,6 +60,8 @@ stages:
                 - checkout: platform
                   fetchDepth: 1
                   path: platform
+                - bash: bash "$(Pipeline.Workspace)/platform/pipelines/scripts/find-infra-dir.sh" "${{ parameters.infraPath }}" "$(Pipeline.Workspace)/infra"
+                  displayName: Find the Terraform folder
                 - bash: |
                     set -euo pipefail
                     gat="$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh"
@@ -92,7 +94,7 @@ stages:
                     azureSubscription: ${{ parameters.azureServiceConnection }}
                     scriptType: bash
                     scriptLocation: inlineScript
-                    workingDirectory: $(Pipeline.Workspace)/infra/${{ parameters.infraPath }}
+                    workingDirectory: $(Pipeline.Workspace)/infra/$(INFRA_DIR)
                     inlineScript: |
                       set -euo pipefail
                       git config --global url."https://x-access-token:${MODULE_TOKEN}@github.com/".insteadOf "https://github.com/"

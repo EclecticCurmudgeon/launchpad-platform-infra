@@ -72,6 +72,16 @@ jobs:
         with:
           path: infra
 
+      # Where the app's Terraform is: infrastructure/ in a single repo, the
+      # repo root in <app>-infra (evolution Phase 2).
+      - name: Find the Terraform folder
+        run: |
+          set -euo pipefail
+          if [ -f infra/infrastructure/main.tf ]; then d=infrastructure; else d=.; fi
+          [ -f "infra/$d/main.tf" ] || { echo "::error::no main.tf in $d"; exit 1; }
+          echo "Terraform folder: $d"
+          echo "INFRA_DIR=$d" >> "$GITHUB_ENV"
+
       - name: Checkout platform tools
         uses: actions/checkout@v7
         with:
@@ -101,10 +111,10 @@ jobs:
             echo "pending=$(yq -o=json -I=0 '.pendingRemoval // []' "$dir/instance.yaml" | jq -r 'join(",")')"
             echo "secrets=$(yq -o=json -I=0 '.secrets // []' "$dir/instance.yaml" | jq -r 'join(",")')"
           } >> "$GITHUB_OUTPUT"
-          if [ -f "infra/environments/$ENV_NAME.k8s.yaml" ]; then
-            echo "Settings: infra/environments/$ENV_NAME.k8s.yaml"
+          if [ -f "infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml" ]; then
+            echo "Settings: infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml"
           else
-            echo "No infra/environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."
+            echo "No infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."
           fi
 
       # Like azure/login (OIDC), but retries while Entra propagates a brand-new
@@ -151,7 +161,7 @@ jobs:
 
       # Outputs only (endpoints, identity, vault name); nothing is applied.
       - name: Read Terraform outputs
-        working-directory: infra
+        working-directory: infra/${{ env.INFRA_DIR }}
         run: |
           set -euo pipefail
           terraform init -input=false \
@@ -185,7 +195,7 @@ jobs:
             --image-tag "${{ steps.cur.outputs.tag }}" \
             --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
             --base-domain "$BASE_DOMAIN" \
-            --settings "infra/environments/$ENV_NAME.k8s.yaml" \
+            --settings "infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml" \
             --out-dir "gitops/manifests/$APP/$ENV_NAME"
           # Keep any pending removal recorded by create-environment.
           yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
