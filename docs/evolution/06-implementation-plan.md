@@ -14,16 +14,13 @@ credentials or repository settings and therefore wait for the owner.
 | N4 | `.gitignore` fixes, remove stale `applicationset.yaml` (S7) | all | PR review |
 | N5 | CI security checks: gitleaks, Dependabot, tflint/checkov, Trivy (S6) | all | PR review |
 
-## Phase 2: Terraform centralization
+## Phase 2: Terraform centralization and repo layout
 
-| # | Work | Repo | Approval |
-|---|---|---|---|
-| T1 | `modules/app-environment` (moved verbatim from the template root), module README with inputs/outputs, `terraform validate` + fmt in CI | platform-infra | PR review |
-| T2 | Plan-only mode for `wf-create-environment` (input `plan_only`) | platform-infra | PR review |
-| T3 | Template root becomes a thin caller + `moved` blocks + `custom.tf` extension point; bump script leaves app-owned files alone | app-infra-template, platform-infra | PR review |
-| T4 | Release `v0.9.0` (tag), docs: module architecture, versioning/upgrade, customization, migration procedure | platform-infra | tag push |
-| T5 | Migrate a throwaway app: plan-only must show moves only, then apply | — | **yes** (state address change) |
-| T6 | Migrate `event-service`, then `orders-service` (one PR each) | app repos | **yes** per app |
+Replanned 2026-11-19 in [07-phase2-plan.md](./07-phase2-plan.md): the shared
+`modules/app-environment`, plus a per-app repo layout (`split` or `single`,
+which absorbs A4 / D3), released as v0.10.0. No apps are deployed, so the
+old T5/T6 state migrations of event-service and orders-service are gone; a
+test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 
 ## Phase 4: GitOps App-of-Apps (can run in parallel with Phase 2)
 
@@ -55,7 +52,7 @@ connections, Terraform identity in the organization).
 | A1 | Pipeline templates in `launchpad-platform-infra/pipelines/templates/`, ported from `wf-*` | PR review | done (v0.9.0) |
 | A2 | Pipeline provisioning Terraform (pipeline definitions, service connection permissions) + platform workflow, tested on a throwaway app | **yes** (first run against the organization) | done; live test on `adotest` (ledger 61–67) |
 | A3 | App templates gain `pipelines/*.yaml` next to the existing workflows | PR review | done (templates pin v0.9.0) |
-| A4 | Optional (D3): consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review | not started (optional, D3) |
+| A4 | Optional (D3): consolidated app template (`src/`, `infrastructure/`, `pipelines/`) | PR review | moved into Phase 2 as the `single` repo layout ([07](./07-phase2-plan.md)) |
 | A5 | API: Azure DevOps client (run pipeline, status, logs, activity); scaffold dispatches pipeline provisioning | PR review | done; live test on `adoa5` (ledger 68–72) |
 | A6 | Cut over `event-service`, then `orders-service`; remove their GitHub workflows | **yes** per app (old credential removal) | done differently: both apps were decommissioned 2026-11-18, so there was nothing to cut over. The cluster's platform-api has the Azure DevOps settings, and new apps default to Azure DevOps (switch: `docs/processes/app-pipelines-default.md`) |
 
