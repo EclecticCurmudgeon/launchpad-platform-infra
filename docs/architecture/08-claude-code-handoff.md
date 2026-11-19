@@ -499,20 +499,14 @@ resolve.
 * **Backups.** None in the POC (owner, Phase 4b).
 * **Node pool size.** 2 small nodes (owner: resize only on scheduling
   problems); settings caps (3 pods, 1 CPU / 1Gi) reflect it.
-* **19. Choose pipelines per app (GitHub or Azure DevOps side by side).**
-  Owner (2026-11-18): chosen over a second platform-api pod.
-  * Today: platform-api already runs each *existing* app wherever its
-    pipelines are. Where a *new* app goes is one platform-wide setting
-    (`new_app_pipelines`, [`../processes/app-pipelines-default.md`](../processes/app-pipelines-default.md)).
-  * To do:
-    * `scaffold_service` and the portal's create form get an optional `pipelines`
-      choice (`azure-devops` | `github`). The setting becomes only the default.
-    * Show each app's pipeline system in `list_apps`, `get_service_status` and
-      the portal.
-    * Tests, docs, and a live test with one app of each kind (torn down after).
-* **20. `create_environment` can't target an exact build.** The tool takes
-  `imageFrom` but not `imageTag`, so re-applying ci with a specific commit
-  isn't possible (A5 live test).
+* **19. Choose pipelines per app: done 2026-11-19** (launchpad-platform-api #8).
+  `scaffold_service` takes `pipelines` (`azure-devops` | `github`), the portal's New
+  app form shows it, and `new_app_pipelines` is only the default. `list_apps`,
+  `get_service_status` and the portal show each app's pipelines. Live-tested
+  with one app of each kind, both torn down (the GitHub one found ledger 75).
+* **20. `create_environment` targets an exact build: done 2026-11-19**
+  (launchpad-platform-api, `imageTag`: a commit of `<app>-src` main, checked
+  and expanded to the full SHA like `deploy`'s `commit`).
 
 **Done** (where)
 
@@ -616,6 +610,7 @@ resolve.
 | 72 | Azure DevOps / decommission | After `provision-pipelines destroy`, environment `<app>-ci` existed again (new id, created by `launchpad-cluster-apply`) ~2 s after Terraform deleted it: it had deleted environments **before** pipelines, and the re-creation coincided with deleting `<app>-build`, the only pipeline with a deployment job on ci (qa, not deployed by a build pipeline, stayed gone). Cause inferred from timing | `azuredevops_build_definition.app` `depends_on` the environments, so destroy removes the pipelines first. A first fix had the dependency the wrong way round; it still let `adolive-ci` come back, 2026-11-18. Delete a stray one: Project → Environments → `<app>-ci` → Delete. Found in the A5 live test |
 | 73 | Azure DevOps (free tier) | A brand-new app's `<app>-create-environment ci` failed "image … never appeared in ACR" after 17 min: the organization runs **one job at a time**, scaffold had queued the first build and create-environment together, and create-environment got the agent while the build sat `notStarted` (it ran in 2 min once the agent was free). Earlier tests missed it because their image already existed | platform-api scaffold (Azure DevOps mode) waits for the first build before queuing ci. Anything else that queues two dependent runs must serialize them too, or buy parallel jobs. Found in the live cluster test (`adolive`), 2026-11-18 |
 | 74 | Azure DevOps / scaffold | A stray environment `replace-me-app-name-ci` appeared while `adolive`'s pipelines were provisioned: `<app>-src` still had the template's unfilled `pipelines/build.yaml` (`appName: replace-me-app-name`), and **defining a pipeline makes Azure DevOps create the environments its YAML names** | platform-api scaffold (Azure DevOps mode) commits the filled callers to both repos before `provision-pipelines`; nothing runs on those pushes because `<app>-build` doesn't exist yet. Delete a stray one: Project → Environments |
+| 75 | GitHub App / scaffold (GitHub pipelines) | `scaffold_service` with GitHub pipelines failed "GitHub App 5554586 has no installation on EclecticCurmudgeon (HTTP 404)": `launchpad-env-dispatcher` was installed on selected repos only, and once every one was deleted (all apps decommissioned) **GitHub removed the installation** (its app API listed none) | Owner reinstalled it on `launchpad-app-infra-template`, which is never deleted (P10 updated). Found in the backlog 19 live test, 2026-11-19 |
 
 ---
 

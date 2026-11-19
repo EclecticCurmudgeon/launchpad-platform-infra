@@ -1,8 +1,8 @@
 # Choose where new apps' pipelines run (Azure DevOps or GitHub)
 
-> **In one sentence:** one Terraform variable decides whether `scaffold_service`
-> gives a **new** app Azure DevOps pipelines (the default) or GitHub Actions
-> workflows. Existing apps keep whatever they have.
+> **In one sentence:** each new app can choose Azure DevOps or GitHub Actions
+> pipelines when it's created; one Terraform variable sets the default for
+> apps that don't choose (Azure DevOps). Existing apps keep whatever they have.
 
 ## Executive summary
 
@@ -11,8 +11,13 @@ destroy environments, apply settings) run in **Azure DevOps** or in **GitHub
 Actions**. platform-api works out which one for each existing app on its own:
 an app is on Azure DevOps when its `<app>-infra` repo has
 `pipelines/create-environment.yaml` and the `<app>-create-environment` pipeline
-exists in Azure DevOps. So the only real choice is where **new** apps go. That
-choice is the `new_app_pipelines` variable in `cluster/variables.tf`:
+exists in Azure DevOps. So the only real choice is where **new** apps go:
+
+* **Per app:** `scaffold_service` takes `pipelines: azure-devops | github`; in the
+  portal it's the **pipelines** dropdown on the New app form. Both kinds run side
+  by side on the same platform-api.
+* **Default**, for an app created without that choice: the `new_app_pipelines`
+  variable in `cluster/variables.tf`:
 
 * `"azure-devops"` (current default, chosen 2026-11-18)
 * `"github"`
@@ -33,7 +38,20 @@ flowchart LR
 
 ## Run it
 
-### Switch new apps to GitHub Actions
+### Choose for one app
+
+Ask for it when creating the app, for example (MCP, through Claude or the portal):
+
+```json
+{ "appName": "my-app", "resources": ["keyvault"], "pipelines": "github" }
+```
+
+The job's first steps say which was used ("pipelines: GitHub Actions"), and
+`list_apps`, `get_service_status` and the portal's app card show it
+afterwards. A scaffold that stopped partway and is run again keeps the
+earlier choice if it was Azure DevOps (its GitHub workflows are already gone).
+
+### Switch the default to GitHub Actions
 
 1. In `launchpad-platform-infra`, edit `cluster/variables.tf`, variable
    `new_app_pipelines`:
@@ -66,7 +84,7 @@ flowchart LR
    # github
    ```
 
-### Switch new apps back to Azure DevOps
+### Switch the default back to Azure DevOps
 
 Do the same steps with `default = "azure-devops"`.
 
@@ -93,7 +111,8 @@ platform-api's identity in the organization). P12 is done.
 
 | What | Where |
 |---|---|
-| The choice | `cluster/variables.tf`: `new_app_pipelines`, `azure_devops_org_url`, `azure_devops_project` |
+| Per-app choice | `scaffold_service` input `pipelines` (launchpad-platform-api `src/mcp/tools/scaffoldService.ts`) |
+| The default | `cluster/variables.tf`: `new_app_pipelines`, `azure_devops_org_url`, `azure_devops_project` |
 | How it reaches platform-api | `cluster/platform-api.tf`, ConfigMap `platform-api-config` (`NEW_APP_PIPELINES`, `AZURE_DEVOPS_*`) |
 | What platform-api does with it | launchpad-platform-api `docs/azure-devops.md` |
 | Azure DevOps pipelines for an app | `provision-pipelines.md` |
@@ -102,7 +121,7 @@ platform-api's identity in the organization). P12 is done.
 
 | Symptom | Fix |
 |---|---|
-| A new app still got the old kind of pipelines | the pod wasn't restarted: `kubectl rollout restart deploy/platform-api -n launchpad-platform` |
+| A new app got the wrong kind of pipelines | pass `pipelines` explicitly; if you changed the default, the pod wasn't restarted: `kubectl rollout restart deploy/platform-api -n launchpad-platform` |
 | The plan wants to remove `AZURE_DEVOPS_*` keys | you planned `main`, which doesn't have the settings yet; plan with `--ref develop` |
 | scaffold fails: templates have no `pipelines/*.yaml` | the templates' `main` predates Azure DevOps callers; they've had them since v0.9.0 |
 | An Azure DevOps operation fails with HTTP 203/401 or `TF215106` | platform-api's access in Azure DevOps (P12, ledger 68): see `provision-pipelines.md` and launchpad-platform-api `docs/azure-devops.md` |
