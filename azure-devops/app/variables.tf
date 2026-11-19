@@ -10,8 +10,18 @@ variable "project" {
   default     = "grot-launchpad"
 }
 
+variable "repo_layout" {
+  description = "Where the app's pipeline callers live on GitHub: split = <app>-src (build) and <app>-infra (the rest); single = one repo <app> (evolution Phase 2)."
+  type        = string
+  default     = "split"
+  validation {
+    condition     = contains(["split", "single"], var.repo_layout)
+    error_message = "repo_layout: split or single."
+  }
+}
+
 variable "app_name" {
-  description = "The app (<app>-src / <app>-infra on GitHub)."
+  description = "The app (<app>-src / <app>-infra, or <app> in the single layout, on GitHub)."
   type        = string
   validation {
     condition     = can(regex("^[a-z][a-z0-9-]{1,30}[a-z0-9]$", var.app_name))
