@@ -33,7 +33,8 @@ and troubleshooting. One-time manual steps are collected in
 | [Platform admins](./platform-admins.md) | `add-platform-admin.sh` or the Entra group | yes, after P11 |
 | [Jobs: following long operations](./jobs.md) | `get_job` | yes |
 | [Release the platform (tag and pin)](./release-platform.md) | you, per release | scripted bump |
-| [Choose where new apps' pipelines run (Azure DevOps or GitHub)](./app-pipelines-default.md) | you, rarely | Terraform variable + cluster apply |
+| [Choose where apps' pipelines run (Azure DevOps or GitHub)](./app-pipelines-default.md) | you, per app at scaffold | `scaffold_service pipelines`; default by Terraform variable |
+| [Choose an app's repo layout (one repo or two)](./app-repo-layout.md) | you, per app at scaffold | `scaffold_service repoLayout`; default by Terraform variable |
 | [Provision Azure DevOps pipelines](./provision-pipelines.md) | you now; platform-api from A5 | Terraform via workflow |
 
 

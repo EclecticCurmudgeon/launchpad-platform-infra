@@ -16,6 +16,7 @@ credentials or repository settings and therefore wait for the owner.
 
 ## Phase 2: Terraform centralization and repo layout
 
+**Status (2026-11-19): built and live-tested (T1–T10), released as v0.10.0.**
 Replanned 2026-11-19 in [07-phase2-plan.md](./07-phase2-plan.md): the shared
 `modules/app-environment`, plus a per-app repo layout (`split` or `single`,
 which absorbs A4 / D3), released as v0.10.0. No apps are deployed, so the

@@ -11,12 +11,15 @@ Terraform modules from `launchpad-platform-infra`. They are **pinned to a
 release tag** (e.g. `v0.3.0`), so a push to the platform's `main` doesn't
 change any app until a release is made. Releasing means: tag the platform,
 move the two templates to the tag (new apps get it), and run
-`bump-platform-ref.sh` to move existing apps (one commit per repo). For
-`<app>-infra` the script re-syncs every template-owned file (`*.tf`,
-workflows), so existing apps also get new resource types and provider
-upgrades; `environments/` is never touched. For `<app>-src` only
-`build-push.yml` is re-synced; app code is never touched.
-One tag pins workflows and modules together (decision D2).
+`bump-platform-ref.sh` to move existing apps (one commit per repo). It
+re-syncs every template-owned file of an app's infrastructure (the thin
+`main.tf` that calls `modules/app-environment`, `variables.tf`, `outputs.tf`,
+`providers.tf`, docs, callers), in both repo layouts (`<app>-infra`, or
+`infrastructure/` of a single repo `<app>`). Never touched: `custom.tf`,
+`environments/`, and the app's code (only its build callers are re-synced).
+GitHub workflows are re-synced only for apps on GitHub Actions; an Azure
+DevOps app keeps none. One tag pins pipeline steps and modules together
+(decision D2).
 
 ## Workflow
 
@@ -57,8 +60,10 @@ deliberate manual step. Pushing the generated repos needs your `gh` login.
 ## Where things live
 
 `scripts/bump-platform-ref.sh`; the pins: `launchpad-app-infra-template`
-(`.github/workflows/*.yml`, `main.tf`), `launchpad-dotnet-app-template`
-(`.github/workflows/build-push.yml`).
+(`main.tf` module source `?ref=`, `.github/workflows/*.yml` `@` and
+`platform_ref`, `pipelines/*.yaml` `ref: refs/tags/…`),
+`launchpad-dotnet-app-template` (`.github/workflows/build-push.yml`,
+`pipelines/build.yaml`).
 
 ## Troubleshooting
 
@@ -68,3 +73,4 @@ deliberate manual step. Pushing the generated repos needs your `gh` login.
 | "Tag … doesn't exist" | push the tag first (`git push origin <tag>`) |
 | A caller fails "workflow was not found" after a bump | the tag lacks that `wf-*.yml`; release from a commit that has it |
 | `uses:` and `platform_ref` differ | re-run the script; it sets both |
+| After a bump, Terraform plans to destroy and re-create an app's resources | the app predates v0.10.0 and its `main.tf` lost the `moved` blocks: restore them from the template (they re-key state to `module.environment`); check first with create-environment `plan_only` |
