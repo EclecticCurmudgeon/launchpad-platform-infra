@@ -86,7 +86,9 @@ jobs:
           done
       - name: Build and push via ACR Tasks (unless already built)
         env:
-          REPO: ${{ github.event.repository.name }}
+          # The image is <app>-src in both repo layouts (the single repo is
+          # named <app>); everything downstream pulls <app>-src.
+          REPO: ${{ vars.APP_NAME }}-src
         run: |
           set -euo pipefail
           if az acr repository show-tags -n "${{ vars.ACR_NAME }}" --repository "$REPO" -o tsv 2>/dev/null | grep -x "$SHA" >/dev/null; then
