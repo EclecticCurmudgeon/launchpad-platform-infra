@@ -38,8 +38,14 @@ sequenceDiagram
 ## Run it
 
 MCP: `create_environment {"appName":"orders-service","env":"qa"}`, then
-`get_job {"jobId":"…"}`. Or from GitHub: `<app>-infra` → Actions → **Create
-environment** (inputs `env`, `resources`, and `image_tag` or `image_from`).
+`get_job {"jobId":"…"}`. The image comes from `imageFrom` (default `ci`), or
+from an exact build with `imageTag` (a commit of `<app>-src` main, short or
+full SHA, that has already been built; `deploy` builds one), e.g.
+`create_environment {"appName":"orders-service","env":"ci","imageTag":"4f2a9c1"}`
+to re-apply ci on a specific build. Directly: `<app>-infra` → Actions →
+**Create environment**, or the `<app>-create-environment` pipeline in Azure
+DevOps (inputs `env`, `resources`, and `image_tag` / `imageTag` or
+`image_from` / `imageFrom`).
 
 Names: 2–8 lowercase letters/digits starting with a letter (`qa`, `staging`,
 `uat2`). Per-environment overrides go in `<app>-infra/environments/<env>.tfvars`

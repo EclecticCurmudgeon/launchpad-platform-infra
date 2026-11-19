@@ -504,9 +504,9 @@ resolve.
   app form shows it, and `new_app_pipelines` is only the default. `list_apps`,
   `get_service_status` and the portal show each app's pipelines. Live-tested
   with one app of each kind, both torn down (the GitHub one found ledger 75).
-* **20. `create_environment` can't target an exact build.** The tool takes
-  `imageFrom` but not `imageTag`, so re-applying ci with a specific commit
-  isn't possible (A5 live test).
+* **20. `create_environment` targets an exact build: done 2026-11-19**
+  (launchpad-platform-api, `imageTag`: a commit of `<app>-src` main, checked
+  and expanded to the full SHA like `deploy`'s `commit`).
 
 **Done** (where)
 
