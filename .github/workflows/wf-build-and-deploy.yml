@@ -6,7 +6,8 @@
 # ci exists yet; on a brand-new app, create-environment ci picks the image up
 # instead). Other environments only change by promotion.
 # If this commit's descriptor.yaml changes ci's resource types, the deploy is
-# handed to <app>-infra's create-environment ci instead (additions created
+# handed to create-environment ci (in <app>-infra, or this repo in the single
+# layout) instead (additions created
 # before the image is deployed; removals wait for confirmation), dispatched
 # with a launchpad-env-dispatcher token.
 # A run started with `commit` (platform-api's `deploy`, or Run workflow in
@@ -124,8 +125,22 @@ jobs:
         with:
           ref: ${{ env.SHA }}
           path: src
-          sparse-checkout: descriptor.yaml
+          sparse-checkout: |
+            descriptor.yaml
+            infrastructure/main.tf
           sparse-checkout-cone-mode: false
+
+      # Where create-environment lives: this repo in the single layout (it has
+      # infrastructure/), else <app>-infra (evolution Phase 2).
+      - name: Infra repo
+        id: infra
+        env:
+          APP: ${{ vars.APP_NAME }}
+          SELF: ${{ github.event.repository.name }}
+        run: |
+          set -euo pipefail
+          if [ -f src/infrastructure/main.tf ]; then repo="$SELF"; else repo="$APP-infra"; fi
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
 
       # Same resource types as ci has (minus any pending removal) -> just
       # bump the tag. Otherwise ci's infrastructure has to change first.
@@ -162,13 +177,14 @@ jobs:
           app-id: ${{ vars.ENV_DISPATCHER_APP_ID }}
           private-key: ${{ secrets.ENV_DISPATCHER_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
-          repositories: ${{ vars.APP_NAME }}-infra
+          repositories: ${{ steps.infra.outputs.repo }}
 
       - name: Update ci's resources, then deploy (create-environment ci)
         if: steps.cmp.outputs.changed == 'true'
         env:
           APP: ${{ vars.APP_NAME }}
           GH_TOKEN: ${{ steps.dispatch-token.outputs.token }}
+          INFRA_REPO: ${{ steps.infra.outputs.repo }}
           RESOURCES: ${{ steps.cmp.outputs.resources }}
           SECRET_NAMES: ${{ steps.cmp.outputs.secrets }}
           PORT: ${{ steps.cmp.outputs.port }}
@@ -185,12 +201,12 @@ jobs:
           # v0.8.0 doesn't accept that input (GitHub rejects unknown inputs).
           extra=()
           [ -z "$SECRET_NAMES" ] || extra=(-f "inputs[secret_names]=$SECRET_NAMES")
-          gh api -X POST "repos/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml/dispatches" \
+          gh api -X POST "repos/${{ github.repository_owner }}/$INFRA_REPO/actions/workflows/create-environment.yml/dispatches" \
             -f ref=main -f "inputs[env]=ci" -f "inputs[resources]=$RESOURCES" -f "inputs[port]=$PORT" \
             -f "inputs[image_tag]=$SHA" "${extra[@]}" >/dev/null
           {
             echo "### $APP-ci: resources changing to [$RESOURCES]"
-            echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$APP-infra/actions/workflows/create-environment.yml) with image $SHA."
+            echo "Handed to [create-environment ci](https://github.com/${{ github.repository_owner }}/$INFRA_REPO/actions/workflows/create-environment.yml) with image $SHA."
             echo "Removed types stay until confirmed (update_service confirmRemove)."
           } >> "$GITHUB_STEP_SUMMARY"
 

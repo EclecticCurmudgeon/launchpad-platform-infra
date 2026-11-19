@@ -37,6 +37,9 @@ on:
       # Empty = the Terraform default (eastus) or `location` in
       # environments/<env>.tfvars; given, it wins over both.
       location: { type: string, required: false, default: "" }
+      # "true": only show what Terraform would change (no image wait, no
+      # apply, no deployment). A string for the same reason as `port`.
+      plan_only: { type: string, required: false, default: "false" }
       platform_ref:
         type: string
         required: false
@@ -104,6 +107,16 @@ jobs:
         uses: actions/checkout@v7
         with:
           path: infra
+
+      # Where the app's Terraform is: infrastructure/ in a single repo, the
+      # repo root in <app>-infra (evolution Phase 2).
+      - name: Find the Terraform folder
+        run: |
+          set -euo pipefail
+          if [ -f infra/infrastructure/main.tf ]; then d=infrastructure; else d=.; fi
+          [ -f "infra/$d/main.tf" ] || { echo "::error::no main.tf in $d"; exit 1; }
+          echo "Terraform folder: $d"
+          echo "INFRA_DIR=$d" >> "$GITHUB_ENV"
 
       # The renderer, at the same ref the caller runs this workflow from, so
       # the workflow and the tool it runs stay in step.
@@ -206,6 +219,7 @@ jobs:
 
       # A new app's first image may still be building when ci is created.
       - name: Wait for the image in ACR
+        if: inputs.plan_only != 'true'
         run: |
           set -euo pipefail
           for i in $(seq 1 60); do
@@ -224,8 +238,8 @@ jobs:
       - name: Configure git for private module access
         run: git config --global url."https://x-access-token:${{ steps.module-token.outputs.token }}@github.com/".insteadOf "https://github.com/"
 
-      - name: Terraform apply (this environment only)
-        working-directory: infra
+      - name: Terraform apply (this environment only; plan only if asked)
+        working-directory: infra/${{ env.INFRA_DIR }}
         run: |
           set -euo pipefail
           resources_json="$(jq -cn --arg r "${{ steps.res.outputs.effective }}" '$r | split(",") | map(select(length > 0))')"
@@ -262,13 +276,19 @@ jobs:
             -backend-config="container_name=${{ vars.TF_STATE_CONTAINER }}" \
             -backend-config="use_azuread_auth=true" \
             -backend-config="key=$APP/$ENV_NAME.tfstate"
-          tf apply -auto-approve -input=false "${var_file[@]}" \
-            -var "app_name=$APP" \
-            -var "env=$ENV_NAME" \
-            -var "enabled_resources=$resources_json" \
-            -var "secret_names=$(jq -cn --arg s "${{ inputs.secret_names }}" '$s | split(",") | map(select(length > 0))')" \
-            -var "platform_api_principal_id=${{ vars.PLATFORM_API_PRINCIPAL_ID }}" \
-            -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}"
+          args=(-input=false "${var_file[@]}"
+            -var "app_name=$APP"
+            -var "env=$ENV_NAME"
+            -var "enabled_resources=$resources_json"
+            -var "secret_names=$(jq -cn --arg s "${{ inputs.secret_names }}" '$s | split(",") | map(select(length > 0))')"
+            -var "platform_api_principal_id=${{ vars.PLATFORM_API_PRINCIPAL_ID }}"
+            -var "aks_oidc_issuer_url=${{ vars.AKS_OIDC_ISSUER_URL }}")
+          if [ "${{ inputs.plan_only }}" = "true" ]; then
+            tf plan "${args[@]}"
+            echo "### $APP-$ENV_NAME: plan only, nothing applied" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          tf apply -auto-approve "${args[@]}"
           terraform output -json > "$RUNNER_TEMP/tf-outputs.json"
 
       # Azure RBAC can't grant access inside a database, so when the app has
@@ -281,6 +301,7 @@ jobs:
       # managed identity). Idempotent.
       - name: SQL database user for this environment
         id: sql
+        if: inputs.plan_only != 'true'
         env:
           SQLCMD_VERSION: v1.10.0
           SQLCMD_SHA256: 92516d98c63d99b0994de5b61350c91f6915f9b76f139a59039fbcb225c2e987
@@ -325,10 +346,12 @@ jobs:
         run: az sql server firewall-rule delete -g "${{ steps.sql.outputs.rg }}" -s "${{ steps.sql.outputs.server }}" -n "${{ steps.sql.outputs.rule }}" -o none
 
       - uses: actions/setup-node@v7
+        if: inputs.plan_only != 'true'
         with:
           node-version: "22"
 
       - name: Render deployment values
+        if: inputs.plan_only != 'true'
         run: |
           set -euo pipefail
           (cd platform/tools/render-values && npm ci --no-audit --no-fund)
@@ -342,7 +365,7 @@ jobs:
             --image-tag "${{ steps.image.outputs.tag }}" \
             --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
             --base-domain "$BASE_DOMAIN" \
-            --settings "infra/environments/$ENV_NAME.k8s.yaml" \
+            --settings "infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml" \
             --out-dir "gitops/manifests/$APP/$ENV_NAME"
           # Kept-but-unwanted resources, waiting for confirm_remove.
           PENDING="${{ steps.res.outputs.pending }}" yq -i \
@@ -351,6 +374,7 @@ jobs:
 
       - name: Commit to launchpad-gitops
         id: commit
+        if: inputs.plan_only != 'true'
         working-directory: gitops
         run: |
           set -euo pipefail

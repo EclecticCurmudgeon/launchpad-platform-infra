@@ -15,7 +15,7 @@
 # destroys its data. Process page: docs/processes/update-an-app.md.
 #
 # Runs in the app's infra pipeline (`self` = the infra repo or the
-# consolidated repo's root; set `infraPath`). Tools come from the `platform`
+# single repo; the Terraform folder is detected, or set `infraPath`). Tools come from the `platform`
 # checkout at the template's own tag, so there is no platform_ref input.
 # ---------------------------------------------------------------------------
 parameters:
@@ -46,14 +46,20 @@ parameters:
   - name: location
     type: string
     default: ""
+  # true: only show what Terraform would change (no image wait, no apply, no
+  # deployment).
+  - name: planOnly
+    type: boolean
+    default: false
   - name: imageRepository
     type: string
     default: ""
-  # Where the Terraform root lives inside `self` ("." today; "infrastructure"
-  # in a consolidated repo).
+  # Where the Terraform root lives inside `self`; empty = detect
+  # ("infrastructure" if it has infrastructure/main.tf, single repo layout;
+  # else ".", the <app>-infra repo root).
   - name: infraPath
     type: string
-    default: "."
+    default: ""
   - name: azureServiceConnection
     type: string
     default: launchpad-azure
@@ -123,6 +129,8 @@ stages:
                 - checkout: platform
                   fetchDepth: 1
                   path: platform
+                - bash: bash "$(Pipeline.Workspace)/platform/pipelines/scripts/find-infra-dir.sh" "${{ parameters.infraPath }}" "$(Pipeline.Workspace)/infra"
+                  displayName: Find the Terraform folder
 
                 - bash: |
                     set -euo pipefail
@@ -190,16 +198,17 @@ stages:
                 # Every Azure step uses the one service connection: no per-repo
                 # credential, so no propagation retries (ledger 58).
                 - task: AzureCLI@2
-                  displayName: Wait for the image, then Terraform apply (this environment only)
+                  displayName: Wait for the image, then Terraform apply (this environment only; plan only if asked)
                   inputs:
                     azureSubscription: ${{ parameters.azureServiceConnection }}
                     scriptType: bash
                     scriptLocation: inlineScript
-                    workingDirectory: $(Pipeline.Workspace)/infra/${{ parameters.infraPath }}
+                    workingDirectory: $(Pipeline.Workspace)/infra/$(INFRA_DIR)
                     inlineScript: |
                       set -euo pipefail
                       # A new app's first image may still be building when ci is created.
                       for i in $(seq 1 60); do
+                        [ "$PLAN_ONLY" != "True" ] || break
                         if az acr repository show-tags -n "$(ACR_NAME)" --repository "$IMAGE_REPO" -o tsv 2>/dev/null | grep -x "$TAG" >/dev/null; then
                           echo "Found $IMAGE_REPO:$TAG"; break
                         fi
@@ -224,15 +233,22 @@ stages:
                         -backend-config="container_name=$(TF_STATE_CONTAINER)" \
                         -backend-config="use_azuread_auth=true" \
                         -backend-config="key=$APP/$ENV_NAME.tfstate"
-                      terraform apply -auto-approve -input=false "${var_file[@]}" \
-                        -var "app_name=$APP" \
-                        -var "env=$ENV_NAME" \
-                        -var "enabled_resources=$resources_json" \
-                        -var "secret_names=$(jq -cn --arg s '${{ parameters.secretNames }}' '$s | split(",") | map(select(length > 0))')" \
-                        -var "platform_api_principal_id=$(PLATFORM_API_PRINCIPAL_ID)" \
-                        -var "aks_oidc_issuer_url=$(AKS_OIDC_ISSUER_URL)"
+                      args=(-input=false "${var_file[@]}"
+                        -var "app_name=$APP"
+                        -var "env=$ENV_NAME"
+                        -var "enabled_resources=$resources_json"
+                        -var "secret_names=$(jq -cn --arg s '${{ parameters.secretNames }}' '$s | split(",") | map(select(length > 0))')"
+                        -var "platform_api_principal_id=$(PLATFORM_API_PRINCIPAL_ID)"
+                        -var "aks_oidc_issuer_url=$(AKS_OIDC_ISSUER_URL)")
+                      if [ "$PLAN_ONLY" = "True" ]; then
+                        terraform plan "${args[@]}"
+                        echo "Plan only: nothing applied."
+                        exit 0
+                      fi
+                      terraform apply -auto-approve "${args[@]}"
                       terraform output -json > "$(Agent.TempDirectory)/tf-outputs.json"
                   env:
+                    PLAN_ONLY: ${{ parameters.planOnly }}
                     MODULE_TOKEN: $(MODULE_TOKEN)
                     # Backend and provider: OIDC through the service
                     # connection, refreshed from Azure DevOps as needed.
@@ -251,6 +267,7 @@ stages:
                 - task: AzureCLI@2
                   name: sql
                   displayName: SQL database user for this environment
+                  condition: and(succeeded(), ne('${{ parameters.planOnly }}', 'True'))
                   inputs:
                     azureSubscription: ${{ parameters.azureServiceConnection }}
                     scriptType: bash
@@ -322,12 +339,13 @@ stages:
                       --image-tag "$TAG" \
                       --tenant-id "$(AZURE_TENANT_ID)" \
                       --base-domain "${{ parameters.baseDomain }}" \
-                      --settings "infra/${{ parameters.infraPath }}/environments/$ENV_NAME.k8s.yaml" \
+                      --settings "infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml" \
                       --out-dir "gitops/manifests/$APP/$ENV_NAME"
                     # Kept-but-unwanted resources, waiting for confirmRemove.
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
                       "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
                   displayName: Render deployment values
+                  condition: and(succeeded(), ne('${{ parameters.planOnly }}', 'True'))
 
                 - bash: |
                     set -euo pipefail
@@ -353,3 +371,4 @@ stages:
                     echo "##vso[task.uploadsummary]$summary"
                   name: commit
                   displayName: Commit to launchpad-gitops
+                  condition: and(succeeded(), ne('${{ parameters.planOnly }}', 'True'))
