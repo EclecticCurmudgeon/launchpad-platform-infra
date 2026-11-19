@@ -109,6 +109,9 @@ resource "kubernetes_config_map" "platform_api" {
     CHAT_CONTAINER            = azurerm_storage_container.chat.name
     # Trust the cluster CA for in-cluster Kubernetes API calls (argocd.ts).
     NODE_EXTRA_CA_CERTS = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+    # Repo layout for new apps (evolution Phase 2); scaffold_service's
+    # repoLayout input overrides it per app.
+    NEW_APP_REPO_LAYOUT = var.new_app_repo_layout
     },
     # Azure DevOps app pipelines (Phase 3, launchpad-platform-api
     # docs/azure-devops.md). platform-api signs in to Azure DevOps as
