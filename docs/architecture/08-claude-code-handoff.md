@@ -33,7 +33,16 @@ engagement) and §9 (the open issue).
 
 ## 1. State in 90 seconds
 
-> **Current (2026-11-18): platform v0.9.0.** Apps pin the tag and the templates' `main`
+> **Current (2026-11-19): platform v0.10.0 (evolution Phase 2).** Every app
+> environment's Terraform is the shared `modules/app-environment`; an app's
+> infrastructure folder is a thin `main.tf`, an app-owned `custom.tf` and
+> `environments/`. Each app chooses its repo layout (`split` = `<app>-src` +
+> `<app>-infra`, default; `single` = `<app>` with `infrastructure/`;
+> [`../processes/app-repo-layout.md`](../processes/app-repo-layout.md)) and its
+> pipelines (Azure DevOps default, or GitHub Actions). Gotchas: ledger 73–78.
+> Plan and live results: [`../evolution/07-phase2-plan.md`](../evolution/07-phase2-plan.md).
+>
+> **Earlier (2026-11-18): platform v0.9.0.** Apps pin the tag and the templates' `main`
 > pins it. v0.9.0 adds Azure DevOps app pipelines with repos staying on GitHub
 > (evolution Phase 3 A1–A3 and A5; [`../evolution/06-implementation-plan.md`](../evolution/06-implementation-plan.md)).
 > platform-api in the cluster has the Azure DevOps settings (`cluster/platform-api.tf`),
@@ -611,6 +620,9 @@ resolve.
 | 73 | Azure DevOps (free tier) | A brand-new app's `<app>-create-environment ci` failed "image … never appeared in ACR" after 17 min: the organization runs **one job at a time**, scaffold had queued the first build and create-environment together, and create-environment got the agent while the build sat `notStarted` (it ran in 2 min once the agent was free). Earlier tests missed it because their image already existed | platform-api scaffold (Azure DevOps mode) waits for the first build before queuing ci. Anything else that queues two dependent runs must serialize them too, or buy parallel jobs. Found in the live cluster test (`adolive`), 2026-11-18 |
 | 74 | Azure DevOps / scaffold | A stray environment `replace-me-app-name-ci` appeared while `adolive`'s pipelines were provisioned: `<app>-src` still had the template's unfilled `pipelines/build.yaml` (`appName: replace-me-app-name`), and **defining a pipeline makes Azure DevOps create the environments its YAML names** | platform-api scaffold (Azure DevOps mode) commits the filled callers to both repos before `provision-pipelines`; nothing runs on those pushes because `<app>-build` doesn't exist yet. Delete a stray one: Project → Environments |
 | 75 | GitHub App / scaffold (GitHub pipelines) | `scaffold_service` with GitHub pipelines failed "GitHub App 5554586 has no installation on EclecticCurmudgeon (HTTP 404)": `launchpad-env-dispatcher` was installed on selected repos only, and once every one was deleted (all apps decommissioned) **GitHub removed the installation** (its app API listed none) | Owner reinstalled it on `launchpad-app-infra-template`, which is never deleted (P10 updated). Found in the backlog 19 live test, 2026-11-19 |
+| 76 | Scaffold / templates | A repo created from a template gets the template's **default branch** (`main`); scaffold only replaced `pipelines/*.yaml` from `TEMPLATE_REF`. Testing the templates' `develop`, a GitHub-pipelines app ran `main`'s (v0.9.0) build, which named the image after the repo (`p2gh1`), and create-environment waited for `p2gh1-src` in vain | platform-api commits the templates' `.github/workflows/*` at `TEMPLATE_REF` too (launchpad-platform-api #13). In the cluster `TEMPLATE_REF` is `main`, so it never showed there. Found in the Phase 2 live test, 2026-11-19 |
+| 77 | Release bump / Azure DevOps apps | `bump-platform-ref.sh` copied the templates' GitHub workflows into every app; an Azure DevOps app (no `.github/workflows`) would get them back and its pushes would also start failing GitHub builds. Latent since v0.9.0 (no Azure DevOps app had been bumped). It also replaced every `*.tf`, which would reset the new app-owned `custom.tf` | The script re-syncs GitHub workflows only where the app has them, and never touches `custom.tf` or `environments/` (Phase 2 T7, #56) |
+| 78 | Terraform / module refactor | Moving an app's Terraform into `module "environment"` changes every address. `moved` blocks in the calling root (cross-package, Terraform 1.9.8) re-key state, including whole module calls with `count` | Verified on `p2up` (made on v0.9.0, bumped to v0.10.0-rc.2): plan-only showed 13 moves and `0 to add, 0 to change, 0 to destroy`; the apply re-keyed; the next plan said "No changes". Keep the `moved` blocks in the template while any pre-v0.10.0 app may exist |
 
 ---
 

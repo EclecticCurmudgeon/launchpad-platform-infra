@@ -94,13 +94,14 @@ works the same for both. [Choose pipelines](./processes/app-pipelines-default.md
 
 | Repo | Owned by | What's in it |
 |---|---|---|
-| `launchpad-platform-infra` | platform | The shared cluster (Terraform in `cluster/`), shared Terraform **modules** (storage, keyvault, sql, servicebus, redis), the shared **Helm chart**, the shared pipeline steps every app runs (Azure DevOps templates in `pipelines/`, GitHub reusable workflows `wf-*.yml`), Azure DevOps setup (`azure-devops/`), scripts, and all docs |
+| `launchpad-platform-infra` | platform | The shared cluster (Terraform in `cluster/`), shared Terraform **modules** (`app-environment`, the recipe for one app environment, and the resource types storage, keyvault, sql, servicebus, redis), the shared **Helm chart**, the shared pipeline steps every app runs (Azure DevOps templates in `pipelines/`, GitHub reusable workflows `wf-*.yml`), Azure DevOps setup (`azure-devops/`), scripts, and all docs |
 | `launchpad-platform-api` | platform | The platform's one application: MCP tools, the portal (React), the chat |
 | `launchpad-gitops` | platform (written by bots) | `manifests/<app>/<env>/values.yaml` and `instance.yaml` for every app environment, plus the platform-api's own deployment |
 | `launchpad-dotnet-app-template` | platform | Template for every `<app>-src` |
 | `launchpad-app-infra-template` | platform | Template for every `<app>-infra` |
-| `<app>-src` (one per app) | the app | Code, `descriptor.yaml` (resource types, port, named secrets), and its build caller (`pipelines/build.yaml` or a GitHub workflow) |
-| `<app>-infra` (one per app) | the app (template-owned files) | The app's Terraform, the create / promote / destroy environment and apply-settings callers, `environments/<env>.tfvars` overrides and environment settings. Separate from the code so infra has its own history and tagging |
+| `<app>-src` (split layout) | the app | Code, `descriptor.yaml` (resource types, port, named secrets), and its build caller (`pipelines/build.yaml` or a GitHub workflow) |
+| `<app>-infra` (split layout) | the app (template-owned files) | The app's infrastructure folder: a thin `main.tf` calling `modules/app-environment`, `custom.tf` (app-owned extras), `environments/` (overrides and Kubernetes settings), and the create / promote / destroy environment and apply-settings callers. Separate from the code so infra has its own history and access |
+| `<app>` (single layout) | the app | Both in one repo: the code at the root, the infrastructure folder in `infrastructure/`, every caller in `pipelines/`. Chosen per app at scaffold ([repo layout](./processes/app-repo-layout.md)) |
 
 ### What runs in the cluster
 
@@ -118,7 +119,20 @@ works the same for both. [Choose pipelines](./processes/app-pipelines-default.md
 |---|---|
 | `launchpad-rg` | AKS, the container registry (ACR: app images and the chart), the platform Key Vault (GitHub App keys, tokens, Anthropic key), the chat conversation storage |
 | `<app>-<env>-rg` (one per app environment) | That environment's managed identity and its resources (storage, Key Vault, SQL, Service Bus, Redis as declared), in the app's chosen region |
-| Terraform state | One storage account; `cluster.tfstate` and `<app>/<env>.tfstate` |
+| Terraform state | One storage account; `cluster.tfstate`, `<app>/<env>.tfstate` per app environment, `azure-devops/apps/<app>.tfstate` per Azure DevOps app |
+
+### How the Terraform fits together
+
+* **Shared, one copy** (`launchpad-platform-infra`, tagged): the cluster
+  (`cluster/`), `modules/app-environment` (one app environment: resource
+  group, identity, the resource types the app declares) and the resource
+  modules. No per-app folders.
+* **Per app**: its infrastructure folder (`<app>-infra`, or `infrastructure/`
+  of `<app>`): a `main.tf` that calls `app-environment` at a release tag,
+  `custom.tf` for the app's own extras, `environments/<env>.tfvars` overrides.
+* **Per environment**: no folder; the pipeline applies the app's folder once
+  per environment with its own state `<app>/<env>.tfstate`, so ci, qa and
+  staging get completely separate Azure resources.
 
 ### Azure DevOps
 
@@ -158,7 +172,7 @@ sequenceDiagram
   A-->>Y: job done: https://app-ci.launchpad.grot.io
 ```
 
-Options: `pipelines` (`azure-devops` | `github`), `location` (region),
+Options: `repoLayout` (`split` | `single`), `pipelines` (`azure-devops` | `github`), `location` (region),
 `secrets` (named secrets the app reads as files). A scaffold that stopped
 partway resumes when run again. [Scaffold a service](./processes/scaffold-service.md)
 

@@ -1,11 +1,27 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-18 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-19 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-18: v0.9.0 released (read this first)
+## Update 2026-11-19: Phase 2, v0.10.0 (read this first)
+
+* **Shared environment module:** `modules/app-environment` holds what every
+  app's `main.tf` used to copy (resource group, identity, resource modules).
+  An app's infrastructure folder: thin `main.tf` (calls the module at the
+  release tag, `moved` blocks for older apps), app-owned `custom.tf`,
+  `environments/`.
+* **Repo layout per app:** `scaffold_service` `repoLayout` (`split` default,
+  `single` = one repo `<app>`, Terraform in `infrastructure/`); cluster
+  default `new_app_repo_layout`. Pipelines detect the Terraform folder;
+  platform-api detects the layout (`src/repoLayout.ts`).
+* **Plan-only** create-environment (`planOnly` / `plan_only`); the release
+  bump handles both layouts and never touches `custom.tf`.
+* Live-tested with five apps (both layouts × both pipeline systems, plus a
+  v0.9.0 app upgraded with moves only), all torn down. Ledger 76–78.
+
+## Update 2026-11-18: v0.9.0 released
 
 * **Platform v0.9.0** (tag on `launchpad-platform-infra` `main`). It adds Azure DevOps app
   pipelines, with repos staying on GitHub:
