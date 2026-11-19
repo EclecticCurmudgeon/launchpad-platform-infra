@@ -258,8 +258,10 @@ infra repos, never `launchpad-platform-infra`). See
 2. Note the **App ID** (the number, not the `Iv23…` Client ID).
 3. **Private keys → Generate a private key** (downloads a `.pem`).
 4. **Install App → Install → Only select repositories →
-   `orders-service-infra`** (GitHub needs at least one; platform-api adds
-   every other `<app>-infra` itself, with the `github-token` PAT).
+   `launchpad-app-infra-template`** (GitHub needs at least one; platform-api adds
+   every `<app>-infra` itself, with the `github-token` PAT). Use this repo
+   because it's never deleted: when every selected repo is gone, GitHub
+   removes the installation and GitHub-pipelines scaffolds fail (ledger 75).
 5. Seed (fish):
    ```fish
    gh secret set SEED_ENV_DISPATCHER_APP_ID -R EclecticCurmudgeon/launchpad-platform-infra --body <App ID number>
@@ -270,7 +272,9 @@ infra repos, never `launchpad-platform-infra`). See
 6. Restart platform-api so it reads the new values:
    `kubectl rollout restart deploy/platform-api -n launchpad-platform`.
 
-**Verify:** `update_service` on any app logs "env-dispatcher access ensured"
+**Verify:** https://github.com/settings/installations lists
+`launchpad-env-dispatcher` with `launchpad-app-infra-template` among its repos;
+`update_service` on any GitHub-pipelines app logs "env-dispatcher access ensured"
 in its job; that app's `<app>-src` has variable `ENV_DISPATCHER_APP_ID`
 (`gh variable list -R EclecticCurmudgeon/<app>-src`).
 **Stored:** Key Vault `env-dispatcher-app-id` / `env-dispatcher-private-key`;
