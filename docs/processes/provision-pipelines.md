@@ -54,7 +54,7 @@ Automated: everything above. Manual, once (prerequisite P12): the
 organization's Entra connection, the GitHub App installation, both service
 connections, and `launchpad-cluster-apply` in the organization
 (`scripts/setup-azure-devops.sh`). platform-api (step A5) runs this workflow
-itself: `scaffold_service` with `NEW_APP_PIPELINES=azure-devops` (before the
+itself: `scaffold_service` for an app on Azure DevOps (before the
 first push, `add_env=ci`), `create_environment` / `promote` for an
 environment Azure DevOps doesn't have yet (`add_env`), and
 `decommission_service` (`action=destroy`, after the environments). It

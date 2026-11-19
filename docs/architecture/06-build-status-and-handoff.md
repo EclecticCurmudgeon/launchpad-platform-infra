@@ -24,6 +24,9 @@ milestone.
   **New apps get Azure DevOps pipelines** (`new_app_pipelines = "azure-devops"`, the
   default, owner's choice). How to switch new apps to GitHub:
   [`docs/processes/app-pipelines-default.md`](../processes/app-pipelines-default.md).
+* **Per-app choice (backlog 19):** `scaffold_service` takes `pipelines`
+  (`azure-devops` | `github`); the setting is only the default. `list_apps`,
+  `get_service_status` and the portal show each app's pipelines.
 * **No apps deployed.** event-service and orders-service were bumped to v0.9.0 and
   verified healthy, then decommissioned. ACR images were deleted. Their emptied state
   blobs were kept, like every decommission's.
