@@ -1,12 +1,12 @@
 # How Launchpad works (end to end)
 
-> **In one sentence:** Launchpad is an internal developer platform on Azure
-> and GitHub where a person (in a web portal) or an AI agent (over MCP)
+> **In one sentence:** Launchpad is an internal developer platform on Azure,
+> GitHub and Azure DevOps where a person (in a web portal) or an AI agent (over MCP)
 > asks for an app, and the platform creates its repos, its Azure resources
 > per environment, and its deployment, then keeps it running, promoted and
 > updated, with every step automated, versioned and audited.
 
-Current as of platform **v0.7.0** (2026-11-01). Each process has its own
+Current as of platform **v0.9.0** (2026-11-19). Each process has its own
 page in [`processes/`](./processes/README.md); this page is the map.
 
 ## Executive summary (the elevator pitch)
@@ -17,13 +17,15 @@ developers, infrastructure and access admins. With Launchpad you ask once
 is a source repo with a working .NET app, an infrastructure repo, an Azure
 environment with only the resources it asked for, a deployment at
 `https://orders-service-ci.launchpad.grot.io`, and continuous deployment on
-every push. More environments (qa, staging) get the **same build** by
+every push. Its code always lives on GitHub; its pipelines run in **Azure
+DevOps** (the default) or **GitHub Actions**, chosen per app. More
+environments (qa, staging) get the **same build** by
 promotion. Resources can be added or removed later, safely. Nobody handles
 a password: apps reach their database, queues and cache with their own
 Azure identity, pipelines sign in with short-lived tokens, and people sign
-in with Entra. It's operated from a portal (forms, live status, a live view
-of every operation, and a chat that drafts operations for you to run) or
-by agents through the same MCP tools.
+in with Entra. It's operated from a portal (forms, live status, app logs,
+costs, a live view of every operation, and a chat that drafts operations
+for you to run) or by agents through the same MCP tools.
 
 ## The big picture
 
@@ -42,9 +44,13 @@ flowchart TB
   end
   subgraph GitHub
     SRC[app-src repo<br/>code + descriptor.yaml]
-    INF[app-infra repo<br/>Terraform + env workflows]
+    INF[app-infra repo<br/>Terraform + pipeline callers]
     GO[launchpad-gitops<br/>what runs where]
-    PI[launchpad-platform-infra<br/>reusable workflows, modules, chart]
+    PI[launchpad-platform-infra<br/>pipeline templates, modules, chart]
+  end
+  subgraph Pipelines[Pipelines: one system per app]
+    ADO[Azure DevOps<br/>default]
+    GHA[GitHub Actions]
   end
   subgraph Azure
     ACR[Container registry]
@@ -54,12 +60,14 @@ flowchart TB
   CL[Claude API]
   U --> T --> O --> API
   AG --> T --> API
-  API -- creates repos, starts workflows --> SRC & INF
+  API -- creates repos --> SRC & INF
+  API -- starts pipelines --> Pipelines
   API -- chat turns --> CL
-  SRC -- build --> ACR
-  SRC & INF -- reusable workflows from --> PI
-  INF -- Terraform --> ENV
-  SRC & INF -- deployment values --> GO
+  SRC & INF -- push / callers --> Pipelines
+  Pipelines -- templates from --> PI
+  Pipelines -- build --> ACR
+  Pipelines -- Terraform --> ENV
+  Pipelines -- deployment values --> GO
   GO --> CD --> APPS
   APPS -- passwordless, own identity --> ENV
   API -- secrets at startup --> KV
@@ -67,8 +75,18 @@ flowchart TB
 
 **The key idea:** nobody deploys by hand. Git is the record of what should
 exist: the app's code and resource list in `<app>-src`, its infrastructure
-code in `<app>-infra`, and what runs where in `launchpad-gitops`. Workflows
+code in `<app>-infra`, and what runs where in `launchpad-gitops`. Pipelines
 make Azure match the infra code; ArgoCD makes the cluster match gitops.
+
+**Pipelines, per app.** Each app's pipelines (build, create / promote /
+destroy environment, apply settings) run in one system: Azure DevOps or
+GitHub Actions. Both run the same shared steps from `launchpad-platform-infra`
+(Azure DevOps templates in `pipelines/`, GitHub reusable workflows `wf-*.yml`)
+pinned to the same release. You pick when creating the app (`pipelines`);
+otherwise the platform default applies (Azure DevOps).
+platform-api works out each existing app's system by itself, so every tool
+works the same for both. [Choose pipelines](./processes/app-pipelines-default.md),
+[Azure DevOps pipelines for an app](./processes/provision-pipelines.md)
 
 ## The parts
 
@@ -76,13 +94,13 @@ make Azure match the infra code; ArgoCD makes the cluster match gitops.
 
 | Repo | Owned by | What's in it |
 |---|---|---|
-| `launchpad-platform-infra` | platform | The shared cluster (Terraform in `cluster/`), shared Terraform **modules** (storage, keyvault, sql, servicebus, redis), the shared **Helm chart**, the **reusable workflows** (`wf-*.yml`) every app runs, scripts, and all docs |
+| `launchpad-platform-infra` | platform | The shared cluster (Terraform in `cluster/`), shared Terraform **modules** (storage, keyvault, sql, servicebus, redis), the shared **Helm chart**, the shared pipeline steps every app runs (Azure DevOps templates in `pipelines/`, GitHub reusable workflows `wf-*.yml`), Azure DevOps setup (`azure-devops/`), scripts, and all docs |
 | `launchpad-platform-api` | platform | The platform's one application: MCP tools, the portal (React), the chat |
 | `launchpad-gitops` | platform (written by bots) | `manifests/<app>/<env>/values.yaml` and `instance.yaml` for every app environment, plus the platform-api's own deployment |
 | `launchpad-dotnet-app-template` | platform | Template for every `<app>-src` |
 | `launchpad-app-infra-template` | platform | Template for every `<app>-infra` |
-| `<app>-src` (one per app) | the app | Code, `descriptor.yaml` (resource types, port), and its Build and deploy workflow |
-| `<app>-infra` (one per app) | the app (template-owned files) | The app's Terraform, the create / promote / destroy environment workflows, and `environments/<env>.tfvars` overrides. Separate from the code so infra has its own history and tagging |
+| `<app>-src` (one per app) | the app | Code, `descriptor.yaml` (resource types, port, named secrets), and its build caller (`pipelines/build.yaml` or a GitHub workflow) |
+| `<app>-infra` (one per app) | the app (template-owned files) | The app's Terraform, the create / promote / destroy environment and apply-settings callers, `environments/<env>.tfvars` overrides and environment settings. Separate from the code so infra has its own history and tagging |
 
 ### What runs in the cluster
 
@@ -99,8 +117,21 @@ make Azure match the infra code; ArgoCD makes the cluster match gitops.
 | Resource group | Contains |
 |---|---|
 | `launchpad-rg` | AKS, the container registry (ACR: app images and the chart), the platform Key Vault (GitHub App keys, tokens, Anthropic key), the chat conversation storage |
-| `<app>-<env>-rg` (one per app environment) | That environment's managed identity and its resources (storage, Key Vault, SQL, Service Bus, Redis as declared) |
+| `<app>-<env>-rg` (one per app environment) | That environment's managed identity and its resources (storage, Key Vault, SQL, Service Bus, Redis as declared), in the app's chosen region |
 | Terraform state | One storage account; `cluster.tfstate` and `<app>/<env>.tfstate` |
+
+### Azure DevOps
+
+Organization `grot-launchpad`, project `grot-launchpad` (free tier: one
+pipeline job at a time). Per Azure DevOps app: five pipelines
+`<app>-build`, `<app>-create-environment`, `<app>-promote`,
+`<app>-destroy-environment`, `<app>-apply-settings`, and one environment
+`<app>-<env>` (with a lock) per app environment. All of it is Terraform
+(`azure-devops/`), applied by the `provision-pipelines` workflow, which
+platform-api runs when it creates an app or a new environment, and on
+decommission. The pipelines read the GitHub repos through the Azure
+Pipelines GitHub App and reach Azure through the workload-identity service
+connection `launchpad-azure` (no secrets).
 
 ## The main flows
 
@@ -113,18 +144,23 @@ sequenceDiagram
   participant G as GitHub
   participant Z as Azure
   participant D as ArgoCD
-  Y->>A: scaffold_service(app, resources)
-  A->>G: create app-src from template, set its settings, commit descriptor.yaml
-  G->>Z: first build: image app-src:commit into ACR
-  A->>G: create app-infra from template, set its settings
-  A->>G: run create-environment ci
-  G->>Z: Terraform: resource group, identity, resources (+ SQL user)
-  G->>G: commit deployment values to launchpad-gitops
+  participant P as Pipelines (Azure DevOps or GitHub Actions)
+  Y->>A: scaffold_service(app, resources, pipelines?)
+  A->>G: create app-src and app-infra from the templates, fill in their pipeline callers
+  A->>P: Azure DevOps: define the app's pipelines and ci environment (provision-pipelines)
+  A->>G: commit descriptor.yaml
+  G->>P: that push runs the first build
+  P->>Z: image app-src:commit into ACR
+  A->>P: run create-environment ci (after the build)
+  P->>Z: Terraform: resource group, identity, resources (+ SQL user)
+  P->>G: commit deployment values to launchpad-gitops
   D->>D: sees the new folder, deploys app-ci
   A-->>Y: job done: https://app-ci.launchpad.grot.io
 ```
 
-[Scaffold a service](./processes/scaffold-service.md)
+Options: `pipelines` (`azure-devops` | `github`), `location` (region),
+`secrets` (named secrets the app reads as files). A scaffold that stopped
+partway resumes when run again. [Scaffold a service](./processes/scaffold-service.md)
 
 ### 2. Ship code: push to main → ci (3-5 min)
 
@@ -161,26 +197,40 @@ whole resource group (typed confirmation). `decommission_service` removes an
 app completely (dry run first). [Destroy](./processes/destroy-environment.md),
 [decommission](./processes/decommission-service.md)
 
-### 7. Watch any of it live
+### 7. Secrets and environment settings
+
+An app lists the secrets it needs in `descriptor.yaml`; each environment's
+Key Vault gets a placeholder and the app reads it as a file
+`/mnt/secrets/<name>`. You set a value with `set_secret` or the portal; it's
+never shown again. Per-environment settings (replicas, autoscaling, CPU and
+memory, environment variables) are a file in `<app>-infra`; changing it
+re-applies only that environment.
+[Environment settings](./processes/environment-settings.md)
+
+### 8. Watch any of it live
 
 Every long operation returns a **job**. The portal's Jobs page (or the
-`get_job_activity` tool) shows live which GitHub job and step is running,
-each job's log as soon as that job finishes (GitHub doesn't serve logs
-mid-job), and for environments the ArgoCD sync and the pods coming up with
-their events. [Jobs](./processes/jobs.md)
+`get_job_activity` tool) shows live which pipeline job and step is running
+(Azure DevOps or GitHub), each job's log as soon as that job finishes, and
+for environments the ArgoCD sync and the pods coming up with their events.
+Each environment also shows its app's own recent output and restarts
+(`get_app_logs`), and the Apps page shows what each environment and the
+platform cost yesterday and this month (`get_costs`).
+[Jobs](./processes/jobs.md), [app logs](./processes/app-logs.md),
+[costs](./processes/costs.md)
 
-### 8. Chat
+### 9. Chat
 
 In the portal's Chat tab you ask in plain language; Claude (Sonnet) drafts
 the operation as the usual form; **you** run or skip it; the result goes
 back to the chat. It can't act on its own. [Chat](./processes/chat.md)
 
-### 9. Change the platform itself
+### 10. Change the platform itself
 
 The shared cluster is Terraform in `launchpad-platform-infra/cluster/`:
 **Plan Cluster** shows the change, **Apply Cluster** applies only that
-reviewed plan. Changes that affect apps (workflows, modules) are released
-as a **tag** (`v0.7.0`): templates point at it, and existing apps move to it
+reviewed plan. Changes that affect apps (pipeline steps, modules) are released
+as a **tag** (`v0.9.0`): templates point at it, and existing apps move to it
 with `scripts/bump-platform-ref.sh`, so a platform change reaches an app
 only when you choose. [Cluster apply](./processes/cluster-apply.md),
 [release](./processes/release-platform.md)
@@ -190,9 +240,9 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 | Layer | How it's protected |
 |---|---|
 | Network | Everything (portal, API, ArgoCD, apps) sits behind one IP allowlist at the Azure load balancer. [Allowlist](./processes/ingress-allowlist.md) |
-| People | Entra sign-in for the portal and ArgoCD, only assigned users; the API checks your own token and logs your name on every action. AKS: Entra only, no local accounts |
+| People | Entra sign-in for the portal and ArgoCD; members of the `launchpad-platform-admins` group get access. The API checks your own token and logs your name on every action. AKS: Entra only, no local accounts. [Platform admins](./processes/platform-admins.md) |
 | Agents | Their own Entra app (`launchpad-agent-caller`) with a token per session, checked by the API |
-| Pipelines | No stored cloud credentials: GitHub's per-run OIDC token is exchanged for Azure access (federated credentials). Cross-repo access through three narrow GitHub Apps, 1-hour tokens per run |
+| Pipelines | No stored cloud credentials. GitHub Actions: each run's OIDC token is exchanged for Azure access (federated credentials). Azure DevOps: a workload-identity service connection, the same idea. Cross-repo access through narrow GitHub Apps, 1-hour tokens per run |
 | Apps | No passwords or connection-string secrets for Azure resources: each environment has its own managed identity, granted only on its own resources |
 | Secrets that must exist (GitHub App keys, PAT, Anthropic key, Cloudflare token) | In the platform Key Vault or GitHub secrets, entered at hidden prompts, masked in logs, never in docs or commits. [Secret seeding](./processes/secret-seeding.md) |
 | Destructive actions | Typed confirmations, dry runs, removal only on confirmation, cluster apply only of a reviewed plan |
@@ -201,14 +251,15 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 
 | Identity | Kind | Used by, for |
 |---|---|---|
-| `launchpad-cluster-apply` | Entra app (OIDC from GitHub) | Plan / Apply Cluster: the shared platform |
-| `launchpad-app-workflows` | Entra app (OIDC from GitHub) | Every app repo's workflows: builds, Terraform for app environments |
-| `launchpad-orchestrator` | Entra app (workload identity) | platform-api in the cluster: Key Vault, federated credentials, chat storage |
+| `launchpad-cluster-apply` | Entra app (OIDC from GitHub; member of the Azure DevOps organization) | Plan / Apply Cluster: the shared platform; `provision-pipelines` (creates each app's Azure DevOps pipelines) |
+| `launchpad-app-workflows` | Entra app (OIDC from GitHub; behind the Azure DevOps service connection `launchpad-azure`) | Every app's pipelines: builds, Terraform for app environments |
+| `launchpad-orchestrator` | Entra app (workload identity) | platform-api in the cluster: Key Vault, federated credentials, chat storage, starting Azure DevOps pipelines |
 | `launchpad-platform-api` | Entra app (resource) | What callers get tokens for |
 | `launchpad-agent-caller` | Entra app (client) | Agents calling the API |
 | `launchpad-portal`, `launchpad-argocd` | Entra apps | Portal and ArgoCD sign-in |
 | `<app>-<env>-identity` | Managed identity | The app's pods reaching their own resources |
-| `launchpad-module-reader`, `launchpad-gitops-writer`, `launchpad-env-dispatcher` | GitHub Apps | Read shared modules; write gitops; start an app's infra workflow from its build |
+| `launchpad-module-reader`, `launchpad-gitops-writer`, `launchpad-env-dispatcher` | GitHub Apps | Read shared modules; write gitops; start an app's infra workflow from its build (GitHub-pipelines apps) |
+| Azure Pipelines | GitHub App | Azure DevOps reading the app and platform repos |
 | `github-token` | Classic PAT | platform-api creating and deleting repos (personal account; decision in handoff backlog 11) |
 
 ## Glossary
@@ -220,6 +271,7 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 | GitOps | Git (`launchpad-gitops`) says what should run; ArgoCD makes the cluster match |
 | Promote | Give another environment the exact image an environment runs (build once) |
 | Job | A long operation started by the API (minutes); followed with `get_job` / the Jobs page |
+| Pipelines (of an app) | Its build and environment operations; they run in Azure DevOps or GitHub Actions, one system per app, chosen at scaffold |
 | MCP | Model Context Protocol: how AI agents call the platform's tools |
 | Platform release | A tag of `launchpad-platform-infra` that pins workflows and modules together; apps move to it deliberately |
 | Workload identity | A pod proving who it is to Azure with a Kubernetes token, no password |
@@ -230,5 +282,6 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 * Every process, one page each: [`processes/`](./processes/README.md)
 * One-time manual setup: [`prerequisites.md`](./prerequisites.md)
 * Why things are the way they are: [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md)
-  (design) and `architecture/10`-`15` (phase plans and live results)
+  (design), `architecture/10`-`16` (phase plans and live results) and
+  [`evolution/`](./evolution/README.md) (the Azure DevOps move and what's next)
 * Lessons learned (the gotcha ledger): [`architecture/08-claude-code-handoff.md`](./architecture/08-claude-code-handoff.md) §11
