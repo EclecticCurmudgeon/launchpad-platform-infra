@@ -2,15 +2,16 @@
 # ---------------------------------------------------------------------------
 # bump-platform-ref.sh
 #
-# Moves generated app repos onto a platform release.
-#   <app>-infra: re-synced from launchpad-app-infra-template (its *.tf,
-#     .github/workflows/, README.md, docs/ and environments/README.md; the
-#     repo is entirely template-owned except the environments/*.tfvars
-#     overrides, which are never touched), so it also gets new resource
-#     types, provider upgrades and current docs.
-#   <app>-src: only .github/workflows/build-push.yml and pipelines/ are
-#     re-synced from launchpad-dotnet-app-template; the app's own code is
-#     never touched.
+# Moves generated app repos onto a platform release, in both repo layouts.
+#   <app>-infra (split): re-synced from launchpad-app-infra-template (its
+#     *.tf, README.md, docs/, environments/README.md, callers). App-owned
+#     and never touched: custom.tf and environments/*.tfvars / *.k8s.yaml.
+#   <app>-src (split): only its callers (build-push.yml, pipelines/) are
+#     re-synced from launchpad-dotnet-app-template; the code is never touched.
+#   <app> (single): the same, with the Terraform in infrastructure/ and every
+#     caller at the root.
+#   GitHub workflows are re-synced only where the app runs on GitHub
+#     Actions; an Azure DevOps app has none and keeps none.
 #   pipelines/*.yaml (Azure DevOps callers) get the app's name in place of
 #     the templates' replace-me-app-name.
 # Templates must already point at <tag> (uses @<tag>, platform_ref, ?ref=)
@@ -21,6 +22,7 @@
 #   ./scripts/bump-platform-ref.sh v0.3.0            # prepare commits, show diffs
 #   ./scripts/bump-platform-ref.sh v0.3.0 --push     # ...and push them
 #   ./scripts/bump-platform-ref.sh v0.3.0 --repo orders-service-infra
+#   ./scripts/bump-platform-ref.sh v0.3.0 --repo shop     # a single-layout app
 #   TEMPLATE_REF=develop ./scripts/bump-platform-ref.sh v0.3.0   # templates' develop
 #
 # Without --push nothing leaves your machine: each repo is cloned into
@@ -61,17 +63,50 @@ SRC_T="$WORK/.template-launchpad-dotnet-app-template"
 if [ -n "$ONLY" ]; then
   repos="$ONLY"
 else
-  # Generated repos: <app>-src / <app>-infra, excluding the platform's own.
-  repos="$(gh repo list "$OWNER" --limit 500 --json name -q '.[].name' | grep -E -- '-(src|infra)$' | grep -v '^launchpad-' || true)"
+  # Generated repos: <app>-src / <app>-infra (split layout) and <app> with
+  # infrastructure/main.tf (single layout), excluding the platform's own.
+  all="$(gh repo list "$OWNER" --limit 500 --json name -q '.[].name' | grep -v '^launchpad-' || true)"
+  repos="$(grep -E -- '-(src|infra)$' <<<"$all" || true)"
+  for r in $(grep -vE -- '-(src|infra)$' <<<"$all" || true); do
+    gh api "repos/$OWNER/$r/contents/infrastructure/main.tf" >/dev/null 2>&1 && repos="$repos"$'\n'"$r"
+  done
 fi
+repos="$(sed '/^$/d' <<<"$repos")"
 [ -z "$repos" ] && { echo "No generated repos found."; exit 0; }
 
-# sync_pipelines <template-dir> <repo-dir> <app>: Azure DevOps callers.
-sync_pipelines() {
+# copy_pipelines <template-dir> <repo-dir> <app>: Azure DevOps callers, app name filled in.
+copy_pipelines() {
   [ -d "$1/pipelines" ] || return 0
-  rm -rf "$2/pipelines"; cp -r "$1/pipelines" "$2/pipelines"
-  find "$2/pipelines" -type f -name '*.yaml' -exec sed -i "s/replace-me-app-name/$3/g" {} +
+  mkdir -p "$2/pipelines"
+  for f in "$1"/pipelines/*.yaml; do
+    sed "s/replace-me-app-name/$3/g" "$f" > "$2/pipelines/$(basename "$f")"
+  done
 }
+
+# sync_terraform <repo-dir> <tf-dir>: the template-owned infrastructure
+# files. custom.tf and environments/*.tfvars / *.k8s.yaml belong to the app
+# and are never touched (custom.tf is only added when missing).
+sync_terraform() {
+  local tf="$1/$2"
+  mkdir -p "$tf"
+  find "$tf" -maxdepth 1 -name '*.tf' ! -name custom.tf -delete
+  for f in "$INFRA_T"/*.tf; do
+    [ "$(basename "$f")" = custom.tf ] && continue
+    cp "$f" "$tf/"
+  done
+  [ -f "$tf/custom.tf" ] || cp "$INFRA_T/custom.tf" "$tf/custom.tf"
+  cp "$INFRA_T/.gitignore" "$tf/.gitignore"
+  [ -f "$INFRA_T/terraform.tfvars.example" ] && cp "$INFRA_T/terraform.tfvars.example" "$tf/"
+  # Docs too, so they describe the release the repo is on.
+  cp "$INFRA_T/README.md" "$tf/README.md"
+  rm -rf "$tf/docs"; cp -r "$INFRA_T/docs" "$tf/docs"
+  mkdir -p "$tf/environments"; cp "$INFRA_T/environments/README.md" "$tf/environments/README.md"
+}
+
+# GitHub workflows are re-synced only in repos that run on GitHub Actions
+# (they have .github/workflows/); an app on Azure DevOps has none and keeps
+# none, so its pushes don't also start GitHub builds.
+uses_github() { [ -n "$(ls -A "$1/.github/workflows" 2>/dev/null)" ]; }
 
 changed=0
 for repo in $repos; do
@@ -80,22 +115,37 @@ for repo in $repos; do
   gh repo clone "$OWNER/$repo" "$dir" -- -q
   case "$repo" in
     *-infra)
-      # Template-owned files: replace them; per-app environments/ stays.
-      rm -f "$dir"/*.tf
-      cp "$INFRA_T"/*.tf "$dir"/
-      rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
-      cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
-      cp "$INFRA_T/.gitignore" "$dir/.gitignore"
-      # Docs too, so they describe the release the repo is on.
-      cp "$INFRA_T/README.md" "$dir/README.md"
-      rm -rf "$dir/docs"; cp -r "$INFRA_T/docs" "$dir/docs"
-      mkdir -p "$dir/environments"; cp "$INFRA_T/environments/README.md" "$dir/environments/README.md"
-      sync_pipelines "$INFRA_T" "$dir" "${repo%-infra}"
+      app="${repo%-infra}"
+      gh_app=0; uses_github "$dir" && gh_app=1
+      sync_terraform "$dir" .
+      if [ "$gh_app" -eq 1 ]; then
+        rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
+        cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
+      fi
+      rm -rf "$dir/pipelines"; copy_pipelines "$INFRA_T" "$dir" "$app"
       ;;
     *-src)
-      mkdir -p "$dir/.github/workflows"
-      cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/build-push.yml"
-      sync_pipelines "$SRC_T" "$dir" "${repo%-src}"
+      app="${repo%-src}"
+      if uses_github "$dir"; then
+        cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/build-push.yml"
+      fi
+      rm -rf "$dir/pipelines"; copy_pipelines "$SRC_T" "$dir" "$app"
+      ;;
+    *)
+      # Single layout: one repo <app>, Terraform in infrastructure/, every
+      # caller at the root. The app's own code is never touched.
+      app="$repo"
+      [ -f "$dir/infrastructure/main.tf" ] || { echo "! $repo isn't a Launchpad app (no infrastructure/main.tf); skipped"; continue; }
+      gh_app=0; uses_github "$dir" && gh_app=1
+      sync_terraform "$dir" infrastructure
+      if [ "$gh_app" -eq 1 ]; then
+        rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
+        cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/"
+        cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
+      fi
+      rm -rf "$dir/pipelines"
+      copy_pipelines "$SRC_T" "$dir" "$app"
+      copy_pipelines "$INFRA_T" "$dir" "$app"
       ;;
   esac
   if [ -z "$(git -C "$dir" status --porcelain)" ]; then

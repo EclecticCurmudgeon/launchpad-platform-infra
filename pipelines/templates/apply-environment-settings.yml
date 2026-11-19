@@ -16,7 +16,7 @@ parameters:
     type: string
   - name: infraPath
     type: string
-    default: "."
+    default: ""
   - name: azureServiceConnection
     type: string
     default: launchpad-azure
@@ -59,6 +59,8 @@ stages:
                 - checkout: platform
                   fetchDepth: 1
                   path: platform
+                - bash: bash "$(Pipeline.Workspace)/platform/pipelines/scripts/find-infra-dir.sh" "${{ parameters.infraPath }}" "$(Pipeline.Workspace)/infra"
+                  displayName: Find the Terraform folder
                 - bash: |
                     set -euo pipefail
                     gat="$(Pipeline.Workspace)/platform/pipelines/scripts/github-app-token.sh"
@@ -82,7 +84,7 @@ stages:
                     # A file, not a variable: variables named *SECRET* didn't reach
                     # scripts through the automatic mapping (first live run).
                     yq -o=json -I=0 '.secrets // []' "$dir/instance.yaml" | jq -r 'join(",")' > "$(Agent.TempDirectory)/secret-names.txt"
-                    settings="$(Pipeline.Workspace)/infra/${{ parameters.infraPath }}/environments/$ENV_NAME.k8s.yaml"
+                    settings="$(Pipeline.Workspace)/infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml"
                     if [ -f "$settings" ]; then echo "Settings: environments/$ENV_NAME.k8s.yaml"
                     else echo "No environments/$ENV_NAME.k8s.yaml: platform defaults (1 replica, default resources, /healthz probes)."; fi
                   displayName: Read the environment's current state
@@ -102,7 +104,7 @@ stages:
                       -backend-config="key=$APP/$ENV_NAME.tfstate" > /dev/null
                     terraform output -json > "$(Agent.TempDirectory)/tf-outputs.json"
                   displayName: Read Terraform outputs
-                  workingDirectory: $(Pipeline.Workspace)/infra/${{ parameters.infraPath }}
+                  workingDirectory: $(Pipeline.Workspace)/infra/$(INFRA_DIR)
                   env:
                     MODULE_TOKEN: $(MODULE_TOKEN)
                     ARM_USE_OIDC: "true"
@@ -129,7 +131,7 @@ stages:
                       --image-tag "$TAG" \
                       --tenant-id "$(AZURE_TENANT_ID)" \
                       --base-domain "${{ parameters.baseDomain }}" \
-                      --settings "infra/${{ parameters.infraPath }}/environments/$ENV_NAME.k8s.yaml" \
+                      --settings "infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml" \
                       --out-dir "gitops/manifests/$APP/$ENV_NAME"
                     # Keep any pending removal recorded by create-environment.
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \

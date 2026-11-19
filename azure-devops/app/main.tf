@@ -39,12 +39,14 @@ data "azuredevops_variable_group" "platform_secrets" {
 locals {
   # name suffix => repo, caller file. Names are a contract: build-and-deploy
   # queues "<app>-create-environment" by name; platform-api (A5) runs them.
+  src_repo   = var.repo_layout == "single" ? var.app_name : "${var.app_name}-src"
+  infra_repo = var.repo_layout == "single" ? var.app_name : "${var.app_name}-infra"
   pipelines = {
-    build               = { repo = "${var.app_name}-src", yml = "pipelines/build.yaml" }
-    create-environment  = { repo = "${var.app_name}-infra", yml = "pipelines/create-environment.yaml" }
-    apply-settings      = { repo = "${var.app_name}-infra", yml = "pipelines/apply-settings.yaml" }
-    promote             = { repo = "${var.app_name}-infra", yml = "pipelines/promote.yaml" }
-    destroy-environment = { repo = "${var.app_name}-infra", yml = "pipelines/destroy-environment.yaml" }
+    build               = { repo = local.src_repo, yml = "pipelines/build.yaml" }
+    create-environment  = { repo = local.infra_repo, yml = "pipelines/create-environment.yaml" }
+    apply-settings      = { repo = local.infra_repo, yml = "pipelines/apply-settings.yaml" }
+    promote             = { repo = local.infra_repo, yml = "pipelines/promote.yaml" }
+    destroy-environment = { repo = local.infra_repo, yml = "pipelines/destroy-environment.yaml" }
   }
 
   # Resources every app pipeline uses: both service connections (the GitHub

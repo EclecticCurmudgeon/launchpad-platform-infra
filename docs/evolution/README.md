@@ -29,6 +29,7 @@ Terraform state storage has no soft delete, versioning or lock.
 | 4 | [Migration and compatibility](./04-migration-compatibility.md) | Migration and compatibility analysis |
 | 5 | [Public readiness and security](./05-public-readiness.md) | Public-readiness security report |
 | 6 | [Implementation plan](./06-implementation-plan.md) | Prioritized plan, manual-intervention requirements |
+| 7 | [Phase 2 plan](./07-phase2-plan.md) | Shared environment module + per-app repo layout (split or single), v0.10.0 |
 
 ## Decisions needed from the owner
 
@@ -36,7 +37,7 @@ Terraform state storage has no soft delete, versioning or lock.
 |---|---|---|---|
 | D1 | Close the ingress allowlist (open to `0.0.0.0/0` since the 2026-11-03 dry run) | Restore it now (commands in [05 §S1](./05-public-readiness.md#s1-ingress-allowlist-open-to-the-internet)) | nothing; urgent |
 | D2 | Harden Terraform state storage: blob versioning, soft delete, TLS 1.2, delete lock | Yes, before any state migration ([05 §S2](./05-public-readiness.md#s2-terraform-state-storage-has-no-recovery-and-weak-transport-settings)) | Phase 2 migration of existing apps |
-| D3 | Consolidate each app's two GitHub repos into one | Optional and independent of the pipeline move (repos stay on GitHub either way). Owner previously said infra is "sourced and tagged separately"; a single repo keeps that with path-filtered pipelines and separate tag prefixes ([03 §3](./03-target-architecture.md#3-application-repositories-stay-on-github)). Confirm or defer | consolidated app template (A4) only |
+| D3 | Consolidate each app's two GitHub repos into one | Optional and independent of the pipeline move (repos stay on GitHub either way). Owner previously said infra is "sourced and tagged separately"; a single repo keeps that with path-filtered pipelines and separate tag prefixes ([03 §3](./03-target-architecture.md#3-application-repositories-stay-on-github)). **Decided 2026-11-19: both**, chosen per app (`repoLayout`: `split` default, or `single`), built in Phase 2 ([07](./07-phase2-plan.md)) | Phase 2 |
 | D4 | Azure DevOps details | **Answered 2026-11-16:** all repos stay on GitHub; Azure DevOps runs pipelines only. Organization `grot-launchpad`, project `grot-launchpad`, Azure service connection `launchpad-azure` (workload identity federation, `launchpad-app-workflows`), Terraform's identity `launchpad-cluster-apply`, shared pipeline templates in `launchpad-platform-infra` under `pipelines/templates/` (pinned by release tag). Setup: prerequisite P12 | — |
 | D5 | Whether the GitOps repo and app repos are candidates for public release, or only the platform repos | Platform repos + templates public; GitOps and generated app repos stay private (they carry tenant-specific identifiers by design) | Phase 6 scope |
 | D6 | Commit-author email in history | Accept (switch to the GitHub no-reply address going forward) rather than rewrite history | Phase 6 |

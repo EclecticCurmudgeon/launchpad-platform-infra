@@ -51,49 +51,38 @@ Secrets Store CSI Driver needs to read secrets at mount time.
 | `id` | Full resource ID. |
 | `uri` | The vault's `https://<name>.vault.azure.net/` URI. |
 
-## Calling these from an app's infra repo
+## How apps use them (since v0.10.0)
 
-Reference the module at a pinned tag of this repo using Terraform's
-git-with-subdirectory source syntax:
+Apps don't call the resource modules directly. Each app's infrastructure
+folder (`<app>-infra`, or `infrastructure/` of a single repo `<app>`) calls
+one module, `modules/app-environment`, which creates the environment's
+resource group and identity and calls `storage`, `keyvault`, `sql`,
+`servicebus` and `redis` by relative path according to the app's
+`descriptor.yaml`:
 
 ```hcl
-module "storage" {
-  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/storage?ref=v0.1.1"
-
-  name                 = "ordersvc"
-  resource_group_name  = azurerm_resource_group.app.name
-  location             = azurerm_resource_group.app.location
-  principal_id         = azurerm_user_assigned_identity.app.principal_id
-}
-
-module "keyvault" {
-  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/keyvault?ref=v0.1.1"
-
-  name                 = "ordersvc-kv"
-  resource_group_name  = azurerm_resource_group.app.name
-  location             = azurerm_resource_group.app.location
-  tenant_id            = data.azurerm_client_config.current.tenant_id
-  principal_id         = azurerm_user_assigned_identity.app.principal_id
+module "environment" {
+  source = "git::https://github.com/EclecticCurmudgeon/launchpad-platform-infra.git//modules/app-environment?ref=v0.10.0"
+  # every input passed through from the app's variables.tf
 }
 ```
 
-Bump `?ref=vX.Y.Z` deliberately when you want an app to pick up changes to
-these modules — nothing auto-updates it, which is the point (see the
-Terraform-module-version-propagation "quick win" in the golden-path scope
-doc for how production plans to automate *that* bump via Dependabot/Renovate;
-the POC does it by hand).
+One `?ref=` pins the whole set. It moves only when the app is bumped to a
+new platform release (`scripts/bump-platform-ref.sh`, [release](./processes/release-platform.md)).
+Inputs, outputs and the calling pattern:
+[`../modules/app-environment/README.md`](../modules/app-environment/README.md).
+An app's own extras go in its `custom.tf`.
 
 ## Where `principal_id` comes from
 
-Both modules expect the *app's own* identity, not a platform identity —
-each app instance should get its own `azurerm_user_assigned_identity`
-(created in `launchpad-app-infra-template`, not in this repo), federated for
+The resource modules expect the *app's own* identity, not a platform identity —
+each app instance gets its own `azurerm_user_assigned_identity`
+(created by `modules/app-environment`), federated for
 use inside the AKS cluster via workload identity. That identity's
 `principal_id` is what gets passed into both modules here, and it's also
 what the chart's `SecretProviderClass` implicitly relies on having
-Key Vault access at mount time. This repo doesn't create that identity —
-by design, "what identity does my app run as" is an app-infra-template
-concern, not a shared-module concern.
+Key Vault access at mount time. `app-environment` creates that identity once per environment and passes it
+to every resource module it calls.
 
 ## Naming
 
