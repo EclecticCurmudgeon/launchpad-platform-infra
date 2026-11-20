@@ -194,16 +194,18 @@ bearer token, not stored in `.env` at all).
 
 ---
 
-## Step 5 — The GitOps ApplicationSet (nothing to do by hand)
+## Step 5 — The GitOps root Application (nothing to do by hand)
 
-The `launchpad-apps` ApplicationSet is defined in `cluster/argocd.tf`
-(`local.launchpad_apps_applicationset`) and applied with the ArgoCD Helm
-release by *Apply Cluster Infrastructure* (Step 1). Detail and gotchas:
-`launchpad-gitops`'s [`docs/bootstrap.md`](../../launchpad-gitops/docs/bootstrap.md).
+The root Application `launchpad-apps-root` and its AppProject
+`launchpad-root` are defined in `cluster/argocd.tf`
+(`local.launchpad_apps_root`, `local.launchpad_root_project`) and applied
+with the ArgoCD Helm release by *Apply Cluster Infrastructure* (Step 1).
+It syncs every `launchpad-gitops/applications/<app>/<instance>/application.yaml`
+(App-of-Apps, `docs/evolution/08-phase4-plan.md`).
 
-**Verify:** `kubectl get applicationset -n argocd` shows `launchpad-apps`
-with zero generated `Application`s — correct, since `manifests/` is still
-empty.
+**Verify:** `kubectl get application launchpad-apps-root -n argocd` shows
+`Synced`, and no other app Applications exist yet: correct, since
+`applications/` holds only `.gitkeep`.
 
 ---
 

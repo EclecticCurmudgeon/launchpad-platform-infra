@@ -167,7 +167,7 @@ resource "azuread_application_federated_identity_credential" "app_workflows_plat
 }
 
 # The ArgoCD Application that deploys launchpad-gitops/platform/platform-api/.
-# Shipped like the ApplicationSet (argocd.tf): as an extraObjects entry on
+# Shipped like the App-of-Apps root (argocd.tf): as an extraObjects entry on
 # the ArgoCD Helm release, so its CRD exists before it's applied.
 locals {
   platform_api_application = {

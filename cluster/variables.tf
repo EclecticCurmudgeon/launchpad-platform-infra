@@ -59,7 +59,7 @@ variable "oauth2_proxy_chart_version" {
 }
 
 variable "app_chart_version" {
-  description = "Version of launchpad-app-chart (published to ACR under helm/) that the ApplicationSet deploys for every app. Must be a tag that has actually been pushed."
+  description = "Version of launchpad-app-chart (published to ACR under helm/) that new app instances get (tools/render-values APP_CHART_VERSION must match) and that platform-api reports. Must be a tag that has actually been pushed."
   type        = string
   default     = "0.4.0"
 }

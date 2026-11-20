@@ -108,7 +108,7 @@ works the same for both. [Choose pipelines](./processes/app-pipelines-default.md
 | Component | Job |
 |---|---|
 | **Traefik** | The single entrance: one static IP, `*.launchpad.grot.io` (Cloudflare DNS), a wildcard TLS certificate (cert-manager, Let's Encrypt), and the **IP allowlist**: only listed IPs reach anything |
-| **ArgoCD** | Watches `launchpad-gitops` and deploys: one ArgoCD Application per app environment, generated automatically from the folders (ApplicationSet), all using the shared chart |
+| **ArgoCD** | Watches `launchpad-gitops` and deploys: one ArgoCD Application per app environment, each a file in `applications/<app>/<env>/application.yaml` that a root Application syncs (App-of-Apps), all using the shared chart |
 | **oauth2-proxy** | Signs people in to the portal with Entra (only assigned users) |
 | **platform-api** | One Node.js app with several faces: `/mcp` (the tools, for agents and the portal), `/portal` (the web UI), `/portal/api` (chat). It does the orchestration: create repos, start workflows, track jobs, read live status |
 | **App environments** | Namespace `<app>-<env>` with the app's pods, service account (federated to its Azure identity), Ingress at `https://<app>-<env>.launchpad.grot.io` |
