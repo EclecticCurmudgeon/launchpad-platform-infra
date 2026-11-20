@@ -75,3 +75,14 @@ jobs:
       - name: checkov
         if: ${{ !cancelled() }}
         run: checkov --directory . --framework terraform --quiet --compact
+
+      # TEMPORARY (removed in the next commit): writes the baseline.
+      - name: checkov baseline
+        if: ${{ !cancelled() }}
+        run: checkov --directory . --framework terraform --quiet --compact --create-baseline || true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: checkov-baseline
+          path: .checkov.baseline
+          include-hidden-files: true
