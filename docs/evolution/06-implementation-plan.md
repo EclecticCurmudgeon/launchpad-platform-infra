@@ -10,9 +10,9 @@ credentials or repository settings and therefore wait for the owner.
 |---|---|---|---|
 | N1 | Close the ingress allowlist (S1) | live setting | **owner runs** `./scripts/allow-my-ip.sh` |
 | N2 | State storage hardening as Terraform: versioning, soft delete, TLS 1.2, shared key off, delete lock (S2) | platform-infra (bootstrap) | **yes**: plan reviewed, owner applies |
-| N3 | Dependency upgrades and npm advisories (S3) | platform-api | PR review |
-| N4 | `.gitignore` fixes, remove stale `applicationset.yaml` (S7) | all | PR review |
-| N5 | CI security checks: gitleaks, Dependabot, tflint/checkov, Trivy (S6) | all | PR review |
+| N3 | Dependency upgrades and npm advisories (S3) | platform-api | PR review. **Done 2026-11-20:** 12 advisories → 0 (express 5, zod 4; platform-api #15) |
+| N4 | `.gitignore` fixes, remove stale `applicationset.yaml` (S7) | all | PR review. **Done 2026-11-20** (gitops #1, platform-infra #59, platform-api #17, templates #14) |
+| N5 | CI security checks: gitleaks, Dependabot, tflint/checkov, Trivy (S6) | all | PR review. **Done 2026-11-20, released in v0.10.1** (`docs/processes/security-checks.md`; 85 existing checkov findings baselined and triaged) |
 
 ## Phase 2: Terraform centralization and repo layout
 
@@ -35,6 +35,8 @@ test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 | G6 | Remove `manifests/` | gitops | PR review |
 
 ## Phase 5: MCP/API documentation and reusable skill (independent)
+
+**Status (2026-11-20): done** (platform-api #20): `docs/mcp-api/`, generated `tools.md`, `skills/mcp-service/` (validated with an unrelated bookmarks service), 63 tests.
 
 | # | Work | Repo |
 |---|---|---|
