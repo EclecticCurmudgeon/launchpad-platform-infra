@@ -95,11 +95,22 @@ the platform release that adds dual write.
 ## Cut-over (G3–G6, each with owner approval)
 
 1. **G3, cluster release A:** `syncPolicy.preserveResourcesOnDeletion: true`
-   on the ApplicationSet (`cluster/argocd.tf`). No visible change. Plan
-   reviewed, owner applies.
+   on the ApplicationSet (`cluster/argocd.tf`, draft PR #63). Plan reviewed,
+   owner applies. **Side effect (found while preparing G3):** the setting
+   also stops the ApplicationSet from putting the resources finalizer on its
+   Applications, so while it is on, removing an instance folder
+   (`destroy_environment`, decommission) deletes the Application but
+   **leaves the workloads running** (Terraform then deletes their Azure
+   resources). So G3 is applied **immediately before G5, in the same
+   session, with no destroy or decommission in between**, and its PR stays
+   unmerged until then (once on `main`, any routine cluster apply would turn
+   it on). If G5 is postponed after G3 is applied, revert G3.
 2. **G4, rehearsal:** one throwaway app with ci and qa (one deliberately
-   degraded). Record pod UIDs, do G5 on the cluster, compare. They must not
-   change. Owner approves the run.
+   degraded). Record pod UIDs, apply G3 then G5, compare. They must not
+   change. Also check the ordering: Helm removing the ApplicationSet while the
+   root app creates Applications of the same names (the old objects must be
+   gone first, or be adopted without being garbage-collected through their
+   owner reference). Owner approves the run.
 3. **G5, cluster release B (one apply):** add AppProject `launchpad-root`
    (may only create `Application` objects in `argocd`), and the root
    Application `launchpad-apps-root` (project `launchpad-root`, directory
