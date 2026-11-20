@@ -30,7 +30,7 @@ Terraform state storage has no soft delete, versioning or lock.
 | 5 | [Public readiness and security](./05-public-readiness.md) | Public-readiness security report |
 | 6 | [Implementation plan](./06-implementation-plan.md) | Prioritized plan, manual-intervention requirements |
 | 7 | [Phase 2 plan](./07-phase2-plan.md) | Shared environment module + per-app repo layout (split or single), v0.10.0 |
-| 8 | [Phase 4 plan](./08-phase4-plan.md) | GitOps App-of-Apps: per-instance `application.yaml`, dual write, cut-over G3–G6 |
+| 8 | [Phase 4 plan](./08-phase4-plan.md) | GitOps App-of-Apps: per-instance `application.yaml`, dual write, cut-over G4–G6 |
 
 ## Decisions needed from the owner
 

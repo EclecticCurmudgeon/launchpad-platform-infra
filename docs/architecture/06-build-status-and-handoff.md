@@ -15,10 +15,11 @@ milestone.
   **v0.11.0**; templates pin it on `develop`. Plan:
   `docs/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
   torn down.
-* **Next needs the owner:** G3 (draft PR #63, `preserveResourcesOnDeletion`)
-  must be applied immediately before G5 (root app + AppProject, ApplicationSet
-  removed), after a G4 rehearsal. While G3 is on, destroying an environment
-  leaves its pods running.
+* **Next needs the owner:** the G4 rehearsal, which performs G5 (root app +
+  AppProject, ApplicationSet removed) in one cluster apply. G3 was dropped:
+  apply-cluster.yml now orphans the ApplicationSet's Applications just
+  before the apply, so the root app adopts them (no race with garbage
+  collection, no window where destroys leave pods running).
 
 ## Update 2026-11-20: security checks (v0.10.1) and Phase 5
 

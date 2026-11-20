@@ -1,6 +1,6 @@
 # Phase 4 plan: GitOps App-of-Apps
 
-**Status (2026-11-20):** G1 and G2 done and released in **v0.11.0** (platform-infra #62, platform-api #21, gitops #3). Live-tested on p4gh (GitHub Actions, split) and p4ado (Azure DevOps, single): scaffold, create qa, build bump, promote, settings and destroy each left `applications/` identical to `manifests/` in the same commit, with an `application.yaml` per instance; ArgoCD (still the ApplicationSet) unaffected. G3 is draft PR #63. G3–G5 wait for the owner.
+**Status (2026-11-20):** G1 and G2 done and released in **v0.11.0** (platform-infra #62, platform-api #21, gitops #3). Live-tested on p4gh (GitHub Actions, split) and p4ado (Azure DevOps, single): scaffold, create qa, build bump, promote, settings and destroy each left `applications/` identical to `manifests/` in the same commit, with an `application.yaml` per instance; ArgoCD (still the ApplicationSet) unaffected. G3 dropped for an orphaning hand-off inside G5 (below). G5 is ready on a branch; the G4 rehearsal (which performs G5) waits for the owner.
 
 > **In one sentence:** replace the one ApplicationSet that turns
 > `launchpad-gitops/manifests/<app>/<env>/` into ArgoCD Applications with a
@@ -94,36 +94,86 @@ generates its `application.yaml`, in one commit. No apps are deployed on
 2026-11-20, so it is a no-op today; it exists for any app created before
 the platform release that adds dual write.
 
-## Cut-over (G3–G6, each with owner approval)
+## Cut-over (G4–G6, each with owner approval)
 
-1. **G3, cluster release A:** `syncPolicy.preserveResourcesOnDeletion: true`
-   on the ApplicationSet (`cluster/argocd.tf`, draft PR #63). Plan reviewed,
-   owner applies. **Side effect (found while preparing G3):** the setting
-   also stops the ApplicationSet from putting the resources finalizer on its
-   Applications, so while it is on, removing an instance folder
-   (`destroy_environment`, decommission) deletes the Application but
-   **leaves the workloads running** (Terraform then deletes their Azure
-   resources). So G3 is applied **immediately before G5, in the same
-   session, with no destroy or decommission in between**, and its PR stays
-   unmerged until then (once on `main`, any routine cluster apply would turn
-   it on). If G5 is postponed after G3 is applied, revert G3.
-2. **G4, rehearsal:** one throwaway app with ci and qa (one deliberately
-   degraded). Record pod UIDs, apply G3 then G5, compare. They must not
-   change. Also check the ordering: Helm removing the ApplicationSet while the
-   root app creates Applications of the same names (the old objects must be
-   gone first, or be adopted without being garbage-collected through their
-   owner reference). Owner approves the run.
-3. **G5, cluster release B (one apply):** add AppProject `launchpad-root`
-   (may only create `Application` objects in `argocd`), and the root
-   Application `launchpad-apps-root` (project `launchpad-root`, directory
-   source over `applications/` with `include: "*/*/application.yaml"`,
-   automated prune + self-heal, **no finalizer**), and remove the
-   ApplicationSet. Its Applications are deleted without their resources;
-   the root app recreates them under the same names within one sync.
-4. **G6:** stop writing `manifests/`, switch the pipelines' reads to
-   `applications/`, delete `manifests/`. Rollback before G6: re-apply the
-   previous cluster commit (the ApplicationSet returns and adopts
-   `manifests/`).
+**G3 dropped (2026-11-20).** The first design applied
+`preserveResourcesOnDeletion` to the ApplicationSet (G3, draft PR #63) and
+then removed it (G5) in a second apply. Writing the G5 runbook showed a race
+in that: Helm deletes the ApplicationSet, Kubernetes garbage-collects its
+Applications in the background, and if the root app has already re-applied
+an instance's `application.yaml` (which carries the resources finalizer)
+before that deletion, the deletion cascades to the workloads. G3 also had a
+side effect while it was on (destroys left pods running). Both go away by
+**orphaning** instead:
+
+1. **G5, one cluster apply** (`cluster/argocd.tf`,
+   `.github/workflows/apply-cluster.yml`):
+   * `argocd.tf` drops the ApplicationSet and adds the AppProject
+     `launchpad-root` (may only create `Application` objects in `argocd`,
+     from launchpad-gitops) and the root Application `launchpad-apps-root`
+     (project `launchpad-root`, directory source over `applications/` with
+     `recurse` and `include: "*/*/application.yaml"`, automated prune +
+     self-heal, **no finalizer**).
+   * `apply-cluster.yml`, after the plan matches the reviewed plan and just
+     before the apply, deletes `launchpad-apps` with
+     **`kubectl delete --cascade=orphan`**: the Applications stay, their
+     owner reference is removed, their workloads are never touched. It then
+     checks no Application is still owned by an ApplicationSet. The step is
+     a no-op without an ApplicationSet and skipped when the commit still
+     defines one.
+   * The apply adds the project and root app; Helm skips the ApplicationSet
+     it no longer finds. The root app adopts the existing Applications by
+     name; their spec changes only in the values files (now under
+     `applications/`, identical content), so nothing is re-rendered
+     differently and no pod restarts.
+   * If the apply fails after the hand-off, the apps keep running
+     unmanaged; re-run the apply.
+   * `launchpad-gitops/applications/.gitkeep` keeps the root app's path
+     present with no apps deployed.
+2. **G4, rehearsal, on the real cluster (there is one cluster, so the
+   rehearsal *is* the cut-over):** see the runbook below. Owner approves.
+3. **G6:** stop writing `manifests/`, switch the pipelines' reads to
+   `applications/`, delete `manifests/`.
+
+**Rollback before G6:** revert the G5 commit on `main` (develop PR, then
+develop→main) and plan + apply. Helm removes the root app (no
+finalizer: its Applications stay, unowned) and re-creates the
+ApplicationSet, which generates Applications of the same names from
+`manifests/` (still written). Whether the ApplicationSet controller adopts
+or refuses existing same-named Applications is not verified; if it refuses,
+delete them with `--cascade=orphan` too and it creates them.
+
+### G4/G5 runbook
+
+Preconditions: owner approval; no destroy, decommission or cluster apply in
+flight; platform-api and the cluster healthy. The cluster identity trusts
+only `main` (a branch plan fails with AADSTS700213), so G5 is applied from
+`main`: it is merged into develop and the owner merges develop→main at
+step 3. Once on `main`, any cluster apply performs G5, which is safe on its
+own (the hand-off is in the same run).
+
+1. Scaffold a throwaway app (`p4cut`, GitHub pipelines, split) with ci,
+   then create qa. Degrade qa on purpose: commit a non-existent image tag to
+   both `manifests/p4cut/qa/values.yaml` and `applications/p4cut/qa/values.yaml`
+   (ImagePullBackOff, `Degraded`).
+2. `scripts/phase4-cutover-check.sh record <file> p4cut launchpad`
+   (pod UIDs of `p4cut-ci`, `p4cut-qa`, `launchpad-platform`; Applications
+   with owner and finalizers).
+3. The owner merges the develop→main PR holding G5. Dispatch **Plan
+   Cluster Infrastructure** (main). Expected:
+   `1 to change` (`helm_release.argocd`), the diff shows the ApplicationSet
+   removed and the AppProject and root Application added.
+4. Dispatch **Apply Cluster Infrastructure** with that plan run id. The hand-off step lists the Applications (owner
+   `ApplicationSet`), orphans them, and shows none owned.
+5. Check: `launchpad-apps-root` `Synced`/`Healthy`; `p4cut-ci` and
+   `p4cut-qa` exist, owner none, finalizer present, tracked by the root app;
+   `p4cut-qa` still `Degraded` (status kept, not "fixed" by the move);
+   `scripts/phase4-cutover-check.sh compare <file>` prints `OK`.
+6. Exercise the new path: a code push to ci (new tag), promote ci→qa (qa
+   becomes Healthy), a settings change, then destroy qa: the root app prunes
+   `p4cut-qa` and its finalizer removes the workloads and namespace.
+7. Decommission `p4cut`; verify it is gone everywhere.
+8. Record the result in this plan and the handoff ledger.
 
 ## Tests
 
