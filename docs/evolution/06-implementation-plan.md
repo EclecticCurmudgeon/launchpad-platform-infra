@@ -25,6 +25,8 @@ test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 
 ## Phase 4: GitOps App-of-Apps (can run in parallel with Phase 2)
 
+Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 built 2026-11-20** (dual write; not yet released).
+
 | # | Work | Repo | Approval |
 |---|---|---|---|
 | G1 | Layout, conventions and inheritance doc; `application.yaml` generation in the renderer; dual-write `applications/` + `manifests/` | platform-infra, gitops | PR review |
