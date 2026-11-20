@@ -135,8 +135,8 @@ side effect while it was on (destroys left pods running). Both go away by
 3. **G6:** stop writing `manifests/`, switch the pipelines' reads to
    `applications/`, delete `manifests/`.
 
-**Rollback before G6:** dispatch Plan and Apply Cluster from the previous
-commit (`main` until the G5 PR lands). Helm removes the root app (no
+**Rollback before G6:** revert the G5 commit on `main` (develop PR, then
+develop→main) and plan + apply. Helm removes the root app (no
 finalizer: its Applications stay, unowned) and re-creates the
 ApplicationSet, which generates Applications of the same names from
 `manifests/` (still written). Whether the ApplicationSet controller adopts
@@ -146,7 +146,11 @@ delete them with `--cascade=orphan` too and it creates them.
 ### G4/G5 runbook
 
 Preconditions: owner approval; no destroy, decommission or cluster apply in
-flight; platform-api and the cluster healthy.
+flight; platform-api and the cluster healthy. The cluster identity trusts
+only `main` (a branch plan fails with AADSTS700213), so G5 is applied from
+`main`: it is merged into develop and the owner merges develop→main at
+step 3. Once on `main`, any cluster apply performs G5, which is safe on its
+own (the hand-off is in the same run).
 
 1. Scaffold a throwaway app (`p4cut`, GitHub pipelines, split) with ci,
    then create qa. Degrade qa on purpose: commit a non-existent image tag to
@@ -155,11 +159,11 @@ flight; platform-api and the cluster healthy.
 2. `scripts/phase4-cutover-check.sh record <file> p4cut launchpad`
    (pod UIDs of `p4cut-ci`, `p4cut-qa`, `launchpad-platform`; Applications
    with owner and finalizers).
-3. Dispatch **Plan Cluster Infrastructure** on the G5 branch. Expected:
+3. The owner merges the develop→main PR holding G5. Dispatch **Plan
+   Cluster Infrastructure** (main). Expected:
    `1 to change` (`helm_release.argocd`), the diff shows the ApplicationSet
    removed and the AppProject and root Application added.
-4. Dispatch **Apply Cluster Infrastructure** on the same branch with that
-   plan run id. The hand-off step lists the Applications (owner
+4. Dispatch **Apply Cluster Infrastructure** with that plan run id. The hand-off step lists the Applications (owner
    `ApplicationSet`), orphans them, and shows none owned.
 5. Check: `launchpad-apps-root` `Synced`/`Healthy`; `p4cut-ci` and
    `p4cut-qa` exist, owner none, finalizer present, tracked by the root app;
@@ -169,8 +173,7 @@ flight; platform-api and the cluster healthy.
    becomes Healthy), a settings change, then destroy qa: the root app prunes
    `p4cut-qa` and its finalizer removes the workloads and namespace.
 7. Decommission `p4cut`; verify it is gone everywhere.
-8. Merge the G5 PR into develop; the owner merges develop→main, so `main`
-   matches the cluster. Until then, no cluster apply from `main`.
+8. Record the result in this plan and the handoff ledger.
 
 ## Tests
 

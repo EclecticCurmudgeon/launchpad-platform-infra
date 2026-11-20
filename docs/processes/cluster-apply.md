@@ -43,10 +43,9 @@ flowchart LR
 
 From scratch only: `-f confirm=apply -f bootstrap=true` (no plan run).
 
-To plan and apply a branch (a reviewed change before it reaches `main`, as
-in the App-of-Apps cut-over), add `--ref <branch>` to both commands. The
-gate still requires the same commit, so `main` and the cluster differ until
-the branch is merged: don't apply from `main` in between.
+Both run from `main` only: the `launchpad-cluster-apply` identity trusts
+only `refs/heads/main` (a branch run fails with AADSTS700213), so a cluster
+change is reviewed as a PR and applied after it reaches `main`.
 
 Between the plan check and the apply, the run hands the old
 `launchpad-apps` ApplicationSet's Applications over to the root
