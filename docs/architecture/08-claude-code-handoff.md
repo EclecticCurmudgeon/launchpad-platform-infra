@@ -104,7 +104,7 @@ same folder is `~/mnt/code/launchpad/`.) GitHub owner: **EclecticCurmudgeon**.
 |---|---|---|---|
 | `launchpad-platform-infra` | Foundation. AKS + ACR + ArgoCD + Key Vault + orchestrator identity; shared Terraform modules; shared Helm chart; **all architecture docs** | Terraform (azurerm, azuread, kubernetes, helm, time, random), Helm, bash, GitHub Actions | `cluster/*.tf`, `modules/{storage,keyvault}`, `chart/`, `scripts/seed-platform-secrets.sh`, `.github/workflows/apply-cluster.yml`, `docs/` |
 | `launchpad-platform-api` | The orchestrator + MCP server (the "brain") | Node ≥20, TypeScript ESM, Express, `@modelcontextprotocol/sdk`, Octokit, jose, zod, libsodium, js-yaml, jszip, `@azure/identity`, `@azure/keyvault-secrets` | `src/orchestrator.ts`, `src/mcp/**`, `src/auth/entraAuth.ts`, `src/github/templates.ts`, `src/azure/*`, `src/gitops/*`, `src/config.ts` |
-| `launchpad-gitops` | Desired state. ApplicationSet + `manifests/<app>/{values,instance}.yaml` | YAML | `applicationset.yaml`, `manifests/`, `docs/` |
+| `launchpad-gitops` | Desired state: `manifests/<app>/{values,instance}.yaml` (the ApplicationSet that watches it is in `cluster/argocd.tf`) | YAML | `manifests/`, `platform/`, `docs/` |
 | `launchpad-app-infra-template` | GitHub *template repo* copied to `<app>-infra`: per-app Terraform + `plan-apply.yml` | Terraform, Actions | `main.tf`, `.github/workflows/plan-apply.yml`, `docs/` |
 | `launchpad-dotnet-app-template` | GitHub *template repo* copied to `<app>-src`: minimal .NET app, Dockerfile, `descriptor.yaml`, `build-push.yml` | .NET, Docker, Actions | `src/`, `Dockerfile`, `descriptor.yaml`, `.github/workflows/build-push.yml` |
 
@@ -353,7 +353,7 @@ Helm release, scheme-less `repoURL: <acr>/helm` + `chart:`, new var
 `app_chart_version`); `cluster/main.tf` sets `anonymous_pull_enabled = true`;
 `apply-cluster.yml` deletes the old hand-applied `launchpad-apps` once
 (only if not labelled `managed-by=Helm`) before stage 2. `launchpad-gitops`'s
-`applicationset.yaml` is now a reference copy and `docs/bootstrap.md`
+`applicationset.yaml` became a reference copy (removed 2026-11-20) and `docs/bootstrap.md`
 documents the real cause. H3 still needs its own fix (§10 P0.3).
 
 **Result (verified live after the apply, same day):** the migration step
