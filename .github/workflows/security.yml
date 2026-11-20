@@ -72,17 +72,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: pipx install "checkov==${CHECKOV_VERSION}"
 
+      # Findings that existed on 2026-11-20 are in .checkov.baseline and
+      # triaged in docs/processes/security-checks.md; anything new fails.
       - name: checkov
         if: ${{ !cancelled() }}
-        run: checkov --directory . --framework terraform --quiet --compact
+        run: checkov --directory . --framework terraform --quiet --compact --baseline .checkov.baseline
 
-      # TEMPORARY (removed in the next commit): writes the baseline.
-      - name: checkov baseline
-        if: ${{ !cancelled() }}
-        run: checkov --directory . --framework terraform --quiet --compact --create-baseline || true
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: checkov-baseline
-          path: .checkov.baseline
-          include-hidden-files: true
