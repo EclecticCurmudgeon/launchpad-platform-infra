@@ -1,11 +1,42 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-19 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-20 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-19: Phase 2, v0.10.0 (read this first)
+## Update 2026-11-20 (later): Phase 4 G1–G2, v0.11.0 (read this first)
+
+* **App-of-Apps groundwork:** every gitops writer (both pipeline systems)
+  now also writes `applications/<app>/<env>/` (same `values.yaml` and
+  `instance.yaml`, plus a generated `application.yaml`), identical to
+  `manifests/` in the same commit. ArgoCD still reads `manifests/` through
+  the ApplicationSet. platform-api reads `applications/` first. Released as
+  **v0.11.0**; templates pin it on `develop`. Plan:
+  `docs/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
+  torn down.
+* **Next needs the owner:** G3 (draft PR #63, `preserveResourcesOnDeletion`)
+  must be applied immediately before G5 (root app + AppProject, ApplicationSet
+  removed), after a G4 rehearsal. While G3 is on, destroying an environment
+  leaves its pods running.
+
+## Update 2026-11-20: security checks (v0.10.1) and Phase 5
+
+* **Security (evolution N3–N5):** platform-api has 0 npm advisories (express 5,
+  zod 4) and CI on every PR. Every repo runs gitleaks over its full history;
+  platform-infra and the infra template run tflint and checkov (85 existing
+  findings baselined and triaged in `docs/processes/security-checks.md`);
+  Dependabot proposes updates weekly into `develop`; every image build runs
+  Trivy and stops the deploy on a fixable CRITICAL. The stale gitops
+  `applicationset.yaml` is gone. Released as **v0.10.1**; templates pin it on
+  `develop`. Live-tested on n5gh (GitHub, split) and n5ado (Azure DevOps,
+  single), both torn down. Ledger 79–81.
+* **Phase 5 (platform-api docs and skill):** `docs/mcp-api/` (architecture with
+  sequence diagrams, auth, contracts, errors and logging, testing,
+  walkthroughs), a generated tool reference, contract and auth tests, and the
+  reusable `skills/mcp-service/`.
+
+## Update 2026-11-19: Phase 2, v0.10.0
 
 * **Shared environment module:** `modules/app-environment` holds what every
   app's `main.tf` used to copy (resource group, identity, resource modules).

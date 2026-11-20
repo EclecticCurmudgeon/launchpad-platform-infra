@@ -104,7 +104,7 @@ same folder is `~/mnt/code/launchpad/`.) GitHub owner: **EclecticCurmudgeon**.
 |---|---|---|---|
 | `launchpad-platform-infra` | Foundation. AKS + ACR + ArgoCD + Key Vault + orchestrator identity; shared Terraform modules; shared Helm chart; **all architecture docs** | Terraform (azurerm, azuread, kubernetes, helm, time, random), Helm, bash, GitHub Actions | `cluster/*.tf`, `modules/{storage,keyvault}`, `chart/`, `scripts/seed-platform-secrets.sh`, `.github/workflows/apply-cluster.yml`, `docs/` |
 | `launchpad-platform-api` | The orchestrator + MCP server (the "brain") | Node ≥20, TypeScript ESM, Express, `@modelcontextprotocol/sdk`, Octokit, jose, zod, libsodium, js-yaml, jszip, `@azure/identity`, `@azure/keyvault-secrets` | `src/orchestrator.ts`, `src/mcp/**`, `src/auth/entraAuth.ts`, `src/github/templates.ts`, `src/azure/*`, `src/gitops/*`, `src/config.ts` |
-| `launchpad-gitops` | Desired state. ApplicationSet + `manifests/<app>/{values,instance}.yaml` | YAML | `applicationset.yaml`, `manifests/`, `docs/` |
+| `launchpad-gitops` | Desired state: `manifests/<app>/{values,instance}.yaml` (the ApplicationSet that watches it is in `cluster/argocd.tf`) | YAML | `manifests/`, `platform/`, `docs/` |
 | `launchpad-app-infra-template` | GitHub *template repo* copied to `<app>-infra`: per-app Terraform + `plan-apply.yml` | Terraform, Actions | `main.tf`, `.github/workflows/plan-apply.yml`, `docs/` |
 | `launchpad-dotnet-app-template` | GitHub *template repo* copied to `<app>-src`: minimal .NET app, Dockerfile, `descriptor.yaml`, `build-push.yml` | .NET, Docker, Actions | `src/`, `Dockerfile`, `descriptor.yaml`, `.github/workflows/build-push.yml` |
 
@@ -353,7 +353,7 @@ Helm release, scheme-less `repoURL: <acr>/helm` + `chart:`, new var
 `app_chart_version`); `cluster/main.tf` sets `anonymous_pull_enabled = true`;
 `apply-cluster.yml` deletes the old hand-applied `launchpad-apps` once
 (only if not labelled `managed-by=Helm`) before stage 2. `launchpad-gitops`'s
-`applicationset.yaml` is now a reference copy and `docs/bootstrap.md`
+`applicationset.yaml` became a reference copy (removed 2026-11-20) and `docs/bootstrap.md`
 documents the real cause. H3 still needs its own fix (§10 P0.3).
 
 **Result (verified live after the apply, same day):** the migration step
@@ -623,6 +623,9 @@ resolve.
 | 76 | Scaffold / templates | A repo created from a template gets the template's **default branch** (`main`); scaffold only replaced `pipelines/*.yaml` from `TEMPLATE_REF`. Testing the templates' `develop`, a GitHub-pipelines app ran `main`'s (v0.9.0) build, which named the image after the repo (`p2gh1`), and create-environment waited for `p2gh1-src` in vain | platform-api commits the templates' `.github/workflows/*` at `TEMPLATE_REF` too (launchpad-platform-api #13). In the cluster `TEMPLATE_REF` is `main`, so it never showed there. Found in the Phase 2 live test, 2026-11-19 |
 | 77 | Release bump / Azure DevOps apps | `bump-platform-ref.sh` copied the templates' GitHub workflows into every app; an Azure DevOps app (no `.github/workflows`) would get them back and its pushes would also start failing GitHub builds. Latent since v0.9.0 (no Azure DevOps app had been bumped). It also replaced every `*.tf`, which would reset the new app-owned `custom.tf` | The script re-syncs GitHub workflows only where the app has them, and never touches `custom.tf` or `environments/` (Phase 2 T7, #56) |
 | 78 | Terraform / module refactor | Moving an app's Terraform into `module "environment"` changes every address. `moved` blocks in the calling root (cross-package, Terraform 1.9.8) re-key state, including whole module calls with `count` | Verified on `p2up` (made on v0.9.0, bumped to v0.10.0-rc.2): plan-only showed 13 moves and `0 to add, 0 to change, 0 to destroy`; the apply re-keyed; the next plan said "No changes". Keep the `moved` blocks in the template while any pre-v0.10.0 app may exist |
+| 79 | Dependencies / zod 4 | Upgrading zod 3 → 4 (npm advisory) changed the tool schemas the MCP SDK publishes: no top-level `additionalProperties: false`, integers get a `maximum`, a reused nested object is inlined instead of `$ref`. zod 4 also validates UUID version digits, so all-zero placeholder UUIDs fail `loadConfig` | Cosmetic for clients (verified against the live schemas, 2026-11-20). Test configs use v4-shaped UUIDs (`src/testing/config.ts`) |
+| 80 | Templates / generated repos | GitHub copies **every** file of a template into a generated repo, so a template's own `.github/dependabot.yml` (target `develop`) or security workflow would land in every new app | platform-api deletes `TEMPLATE_ONLY_FILES` in scaffold's bootstrap commits and never copies `template-*.yml`; `bump-platform-ref.sh` skips them; the template jobs only run when `github.event.repository.is_template` (platform-api #19, verified on n5gh/n5ado) |
+| 81 | Security scanning | `aquasecurity/trivy-action` tags were hijacked in March 2026, so a tag-pinned action is not trustworthy. checkov's first run on platform-infra reported 85 findings, mostly cost or network-isolation items for a POC. gitleaks flags `secretProviderClassName:` lines in gitops (the key contains "secret") | Scanners are release binaries checked against their sha256. checkov runs against `.checkov.baseline`, so only new findings fail (verified with a deliberately insecure resource). gitops `.gitleaks.toml` allowlists exactly that key |
 
 ---
 

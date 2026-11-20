@@ -1,0 +1,30 @@
+# Dependabot version updates (evolution plan N5). Weekly, into develop (the
+# integration branch; main changes only through the develop -> main PR).
+# Minor and patch bumps are grouped into one PR per ecosystem to keep the
+# noise down; majors come one per PR. Process: docs/processes/security-checks.md
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { update-types: [minor, patch] }
+
+  - package-ecosystem: terraform
+    directories:
+      - /cluster
+      - /azure-devops/app
+      - /azure-devops/platform
+      - /modules/*
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    groups:
+      terraform: { update-types: [minor, patch] }
+
+  - package-ecosystem: npm
+    directory: /tools/render-values
+    target-branch: develop
+    schedule: { interval: weekly, day: monday }
+    groups:
+      npm: { update-types: [minor, patch] }

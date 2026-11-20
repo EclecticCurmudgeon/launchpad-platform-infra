@@ -194,25 +194,12 @@ bearer token, not stored in `.env` at all).
 
 ---
 
-## Step 5 — Apply the GitOps ApplicationSet
+## Step 5 — The GitOps ApplicationSet (nothing to do by hand)
 
-Full detail: `launchpad-gitops`'s
-[`docs/bootstrap.md`](../../launchpad-gitops/docs/bootstrap.md).
-
-```bash
-cd launchpad-gitops
-export GITHUB_REPO_URL="https://github.com/<GITHUB_OWNER>/launchpad-gitops.git"
-export ACR_LOGIN_SERVER="<from step 1>"
-export CHART_VERSION="<from step 2>"
-
-sed \
-  -e "s|<GITHUB_REPO_URL>|${GITHUB_REPO_URL}|g" \
-  -e "s|<ACR_LOGIN_SERVER>|${ACR_LOGIN_SERVER}|g" \
-  -e "s|<CHART_VERSION>|${CHART_VERSION}|g" \
-  applicationset.yaml > /tmp/applicationset.rendered.yaml
-
-kubectl apply -f /tmp/applicationset.rendered.yaml
-```
+The `launchpad-apps` ApplicationSet is defined in `cluster/argocd.tf`
+(`local.launchpad_apps_applicationset`) and applied with the ArgoCD Helm
+release by *Apply Cluster Infrastructure* (Step 1). Detail and gotchas:
+`launchpad-gitops`'s [`docs/bootstrap.md`](../../launchpad-gitops/docs/bootstrap.md).
 
 **Verify:** `kubectl get applicationset -n argocd` shows `launchpad-apps`
 with zero generated `Application`s — correct, since `manifests/` is still

@@ -121,6 +121,7 @@ for repo in $repos; do
       if [ "$gh_app" -eq 1 ]; then
         rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
         cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
+        rm -f "$dir"/.github/workflows/template-*.yml # the template's own checks
       fi
       rm -rf "$dir/pipelines"; copy_pipelines "$INFRA_T" "$dir" "$app"
       ;;
@@ -142,6 +143,7 @@ for repo in $repos; do
         rm -rf "$dir/.github/workflows"; mkdir -p "$dir/.github/workflows"
         cp "$SRC_T/.github/workflows/build-push.yml" "$dir/.github/workflows/"
         cp "$INFRA_T"/.github/workflows/*.yml "$dir/.github/workflows/"
+        rm -f "$dir"/.github/workflows/template-*.yml # the template's own checks
       fi
       rm -rf "$dir/pipelines"
       copy_pipelines "$SRC_T" "$dir" "$app"

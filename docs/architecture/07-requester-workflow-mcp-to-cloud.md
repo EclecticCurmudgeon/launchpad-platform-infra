@@ -612,7 +612,7 @@ sequenceDiagram
     K->>K: pod starts, workload identity token exchanged, CSI mounts Key Vault secret
 ```
 
-Key properties of the ApplicationSet (`launchpad-gitops/applicationset.yaml`):
+Key properties of the ApplicationSet (`launchpad-platform-infra/cluster/argocd.tf`, `local.launchpad_apps_applicationset`):
 
 * `generators: git` → `directories: manifests/*` on `main`; Application name
   = directory basename; destination namespace = directory basename.

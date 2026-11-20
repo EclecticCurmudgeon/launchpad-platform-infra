@@ -23,3 +23,10 @@ chart/*.tgz
 
 # tools/* Node CLIs
 node_modules/
+
+# Saved plans and local env files (public-readiness S7)
+*.tfplan
+tfplan
+.env
+.env.*
+!.env.example
