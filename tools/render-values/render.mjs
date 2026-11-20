@@ -114,3 +114,58 @@ export function buildInstanceMetadata({ descriptor, env, tf }) {
     namespace: tf.namespace ?? instanceName(descriptor.app, env),
   };
 }
+
+// --- App-of-Apps (evolution Phase 4, docs/evolution/08-phase4-plan.md) ---
+
+/** launchpad-app-chart version this platform release deploys. Keep equal to
+ *  cluster/variables.tf app_chart_version until the ApplicationSet is gone (G5). */
+export const APP_CHART_VERSION = "0.4.0";
+
+/** Where an instance's files live in launchpad-gitops after Phase 4. */
+export const applicationDir = (app, env) => `applications/${app}/${env}`;
+
+/**
+ * The ArgoCD Application for one instance, as launchpad-gitops
+ * applications/<app>/<env>/application.yaml. Mirrors the ApplicationSet's
+ * template in cluster/argocd.tf field by field (so moving to the root app
+ * changes nothing a pod can see), plus optional app-wide and per-instance
+ * values files.
+ */
+export function buildApplication({ app, env, acrLoginServer, gitopsRepoUrl, chartVersion = APP_CHART_VERSION }) {
+  const name = instanceName(app, env);
+  const dir = applicationDir(app, env);
+  return {
+    apiVersion: "argoproj.io/v1alpha1",
+    kind: "Application",
+    metadata: {
+      name,
+      namespace: "argocd",
+      labels: { "app.kubernetes.io/part-of": "launchpad", "app.kubernetes.io/name": app, "app.kubernetes.io/instance": name },
+      // Deleting the instance folder deletes the workloads (as the
+      // ApplicationSet does); the root app itself has no finalizer.
+      finalizers: ["resources-finalizer.argocd.argoproj.io"],
+    },
+    spec: {
+      project: "default",
+      sources: [
+        {
+          // Scheme-less on purpose (OCI mode in ArgoCD 2.x; see cluster/argocd.tf).
+          repoURL: `${acrLoginServer}/helm`,
+          chart: "launchpad-app-chart",
+          targetRevision: chartVersion,
+          helm: {
+            valueFiles: [
+              `$values/applications/${app}/shared/defaults.yaml`,
+              `$values/${dir}/values.yaml`,
+              `$values/${dir}/overrides/values.yaml`,
+            ],
+            ignoreMissingValueFiles: true,
+          },
+        },
+        { repoURL: gitopsRepoUrl, targetRevision: "main", ref: "values" },
+      ],
+      destination: { server: "https://kubernetes.default.svc", namespace: name },
+      syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: ["CreateNamespace=true"] },
+    },
+  };
+}

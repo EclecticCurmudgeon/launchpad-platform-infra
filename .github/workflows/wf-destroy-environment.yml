@@ -84,10 +84,12 @@ jobs:
         working-directory: gitops
         run: |
           set -euo pipefail
-          if [ ! -d "manifests/$APP/$ENV_NAME" ]; then echo "No deployment folder; skipping."; exit 0; fi
+          # Both trees during the App-of-Apps dual write (evolution Phase 4).
+          dirs=(); for d in "manifests/$APP/$ENV_NAME" "applications/$APP/$ENV_NAME"; do [ -d "$d" ] && dirs+=("$d"); done
+          if [ ${#dirs[@]} -eq 0 ]; then echo "No deployment folder; skipping."; exit 0; fi
           git config user.name "launchpad-gitops-writer[bot]"
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
-          git rm -rq "manifests/$APP/$ENV_NAME"
+          git rm -rq "${dirs[@]}"
           git commit -m "$APP-$ENV_NAME: destroy environment"
           for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
 

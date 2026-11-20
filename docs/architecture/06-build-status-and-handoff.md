@@ -5,7 +5,22 @@ section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-20: security checks (v0.10.1) and Phase 5 (read this first)
+## Update 2026-11-20 (later): Phase 4 G1–G2, v0.11.0 (read this first)
+
+* **App-of-Apps groundwork:** every gitops writer (both pipeline systems)
+  now also writes `applications/<app>/<env>/` (same `values.yaml` and
+  `instance.yaml`, plus a generated `application.yaml`), identical to
+  `manifests/` in the same commit. ArgoCD still reads `manifests/` through
+  the ApplicationSet. platform-api reads `applications/` first. Released as
+  **v0.11.0**; templates pin it on `develop`. Plan:
+  `docs/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
+  torn down.
+* **Next needs the owner:** G3 (draft PR #63, `preserveResourcesOnDeletion`)
+  must be applied immediately before G5 (root app + AppProject, ApplicationSet
+  removed), after a G4 rehearsal. While G3 is on, destroying an environment
+  leaves its pods running.
+
+## Update 2026-11-20: security checks (v0.10.1) and Phase 5
 
 * **Security (evolution N3–N5):** platform-api has 0 npm advisories (express 5,
   zod 4) and CI on every PR. Every repo runs gitleaks over its full history;
