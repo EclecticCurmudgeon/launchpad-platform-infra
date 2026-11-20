@@ -132,7 +132,9 @@ stages:
                       --tenant-id "$(AZURE_TENANT_ID)" \
                       --base-domain "${{ parameters.baseDomain }}" \
                       --settings "infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml" \
-                      --out-dir "gitops/manifests/$APP/$ENV_NAME"
+                      --out-dir "gitops/manifests/$APP/$ENV_NAME" \
+                      --application-out-dir "gitops/applications/$APP/$ENV_NAME" \
+                      --gitops-repo-url "https://github.com/${{ parameters.githubOwner }}/launchpad-gitops.git"
                     # Keep any pending removal recorded by create-environment.
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
                       "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
@@ -144,6 +146,10 @@ stages:
                     git config user.name "launchpad-gitops-writer[bot]"
                     git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
                     git add "manifests/$APP/$ENV_NAME"
+                    # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
+                    mkdir -p "applications/$APP/$ENV_NAME"
+                    cp "manifests/$APP/$ENV_NAME/values.yaml" "manifests/$APP/$ENV_NAME/instance.yaml" "applications/$APP/$ENV_NAME/"
+                    git add "applications/$APP/$ENV_NAME"
                     if git diff --cached --quiet; then
                       echo "No change for $APP-$ENV_NAME: the settings are already applied." | tee "$summary"
                     else

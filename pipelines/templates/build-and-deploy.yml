@@ -238,6 +238,10 @@ stages:
                     git config user.name "launchpad-gitops-writer[bot]"
                     git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
                     git add "$dst"
+                    # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
+                    mkdir -p "applications/${{ parameters.appName }}/ci"
+                    cp "manifests/${{ parameters.appName }}/ci/values.yaml" "manifests/${{ parameters.appName }}/ci/instance.yaml" "applications/${{ parameters.appName }}/ci/"
+                    git add "applications/${{ parameters.appName }}/ci"
                     if git diff --cached --quiet; then echo "ci already runs $(SHA)."; exit 0; fi
                     git commit -q -m "${{ parameters.appName }}-ci: deploy $(SHA)"
                     for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done
