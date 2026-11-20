@@ -155,6 +155,13 @@ locals {
     spec = {
       goTemplate        = true
       goTemplateOptions = ["missingkey=error"]
+      # Evolution Phase 4, G3 (docs/evolution/08-phase4-plan.md): when this
+      # ApplicationSet (or one of its Applications) is deleted, keep the
+      # workloads. Needed so that removing it in G5 hands the running apps to
+      # the root Application without deleting anything. No effect until then.
+      syncPolicy = {
+        preserveResourcesOnDeletion = true
+      }
       generators = [
         {
           git = {
