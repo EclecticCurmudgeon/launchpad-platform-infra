@@ -36,6 +36,7 @@ and troubleshooting. One-time manual steps are collected in
 | [Choose where apps' pipelines run (Azure DevOps or GitHub)](./app-pipelines-default.md) | you, per app at scaffold | `scaffold_service pipelines`; default by Terraform variable |
 | [Choose an app's repo layout (one repo or two)](./app-repo-layout.md) | you, per app at scaffold | `scaffold_service repoLayout`; default by Terraform variable |
 | [Provision Azure DevOps pipelines](./provision-pipelines.md) | you now; platform-api from A5 | Terraform via workflow |
+| [Security checks (secrets, dependencies, Terraform, images)](./security-checks.md) | every push/PR, weekly; every image build | yes |
 
 
 
