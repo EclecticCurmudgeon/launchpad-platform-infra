@@ -82,7 +82,7 @@ plan. Regenerate the whole baseline only on purpose (`checkov -d .
 
 | What | Where |
 |---|---|
-| Workflows | `.github/workflows/security.yml` in each repo; platform-api also `ci.yml` |
+| Workflows | `.github/workflows/security.yml` in platform-infra, platform-api (plus `ci.yml`) and gitops; `template-security.yml` in the two templates. Those, and the templates' `.github/dependabot.yml`, stay in the template: scaffold deletes them from new app repos (`TEMPLATE_ONLY_FILES` in platform-api `src/appPipelines.ts`), `bump-platform-ref.sh` skips `template-*.yml`, and the workflow only runs when the repo is a template |
 | Scanner versions and sha256 | `env:` at the top of each `security.yml`, and in each Trivy step |
 | tflint rules | `.tflint.hcl` (terraform `recommended` preset + azurerm ruleset) |
 | checkov baseline | `launchpad-platform-infra/.checkov.baseline` |
