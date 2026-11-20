@@ -7,5 +7,5 @@
   "bin": { "render-values": "./cli.mjs" },
   "scripts": { "test": "node --test" },
   "engines": { "node": ">=20" },
-  "dependencies": { "js-yaml": "^4.1.0" }
+  "dependencies": { "js-yaml": "^5.5.0" }
 }
