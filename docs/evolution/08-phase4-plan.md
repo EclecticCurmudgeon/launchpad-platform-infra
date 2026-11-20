@@ -1,5 +1,7 @@
 # Phase 4 plan: GitOps App-of-Apps
 
+**Status (2026-11-20):** G1 and G2 done and released in **v0.11.0** (platform-infra #62, platform-api #21, gitops #3). Live-tested on p4gh (GitHub Actions, split) and p4ado (Azure DevOps, single): scaffold, create qa, build bump, promote, settings and destroy each left `applications/` identical to `manifests/` in the same commit, with an `application.yaml` per instance; ArgoCD (still the ApplicationSet) unaffected. G3 is draft PR #63. G3–G5 wait for the owner.
+
 > **In one sentence:** replace the one ApplicationSet that turns
 > `launchpad-gitops/manifests/<app>/<env>/` into ArgoCD Applications with a
 > root Application that reads an explicit `application.yaml` per instance
