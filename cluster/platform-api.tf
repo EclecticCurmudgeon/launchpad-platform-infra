@@ -16,14 +16,13 @@
 # ---------------------------------------------------------------------------
 
 locals {
-  platform_namespace      = "launchpad-platform"
-  platform_api_sa         = "platform-api"
-  platform_api_host       = "api.${var.base_domain}"
-  platform_api_repo       = "launchpad-platform-api"
-  github_owner            = "EclecticCurmudgeon"
-  github_owner_id         = 32931010   # numeric ids: this account presents ID-based OIDC subjects
-  platform_api_repo_id    = 1368493652 # (docs/cluster.md "Gotcha: GitHub may present an ID-based subject")
-  platform_api_image_repo = "launchpad-platform-api"
+  platform_namespace   = "launchpad-platform"
+  platform_api_sa      = "platform-api"
+  platform_api_host    = "api.${var.base_domain}"
+  platform_api_repo    = "launchpad-platform-api"
+  github_owner         = "EclecticCurmudgeon"
+  github_owner_id      = 32931010   # numeric ids: this account presents ID-based OIDC subjects
+  platform_api_repo_id = 1368493652 # (docs/cluster.md "Gotcha: GitHub may present an ID-based subject")
 }
 
 resource "kubernetes_namespace" "platform" {

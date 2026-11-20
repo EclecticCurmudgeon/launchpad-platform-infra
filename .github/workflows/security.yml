@@ -69,7 +69,9 @@ jobs:
           tflint --recursive --format compact
 
       - name: Install checkov
+        if: ${{ !cancelled() }}
         run: pipx install "checkov==${CHECKOV_VERSION}"
 
       - name: checkov
+        if: ${{ !cancelled() }}
         run: checkov --directory . --framework terraform --quiet --compact
