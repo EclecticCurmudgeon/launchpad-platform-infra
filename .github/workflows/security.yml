@@ -1,0 +1,75 @@
+# ---------------------------------------------------------------------------
+# security.yml
+#
+# Security checks on every push and PR, and weekly (evolution plan N5,
+# public-readiness finding S6):
+#   secrets  gitleaks over the full git history
+#   iac      tflint (terraform + azurerm rulesets) and checkov over every
+#            Terraform root and module
+# Scanners are release binaries / pinned packages, each download checked
+# against its sha256 (no third-party actions that run code from a tag).
+# Process page: docs/processes/security-checks.md
+# ---------------------------------------------------------------------------
+
+name: Security checks
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+env:
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"
+  TFLINT_VERSION: "0.65.0"
+  TFLINT_SHA256: "d4c545ed2e29d6338604b586f34f544f380f70f243aa72f7b484713835eaec61"
+  CHECKOV_VERSION: "3.3.30"
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # full history
+
+      - name: Install gitleaks
+        run: |
+          curl -sSfL -o /tmp/gitleaks.tgz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
+
+      - name: gitleaks (full history)
+        run: gitleaks git --redact --no-banner --verbose .
+
+  iac:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tflint
+        run: |
+          curl -sSfL -o /tmp/tflint.zip \
+            "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
+          echo "${TFLINT_SHA256}  /tmp/tflint.zip" | sha256sum -c -
+          sudo unzip -o -q /tmp/tflint.zip -d /usr/local/bin
+
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # plugin download rate limit
+        run: |
+          tflint --init
+          tflint --recursive --format compact
+
+      - name: Install checkov
+        run: pipx install "checkov==${CHECKOV_VERSION}"
+
+      - name: checkov
+        run: checkov --directory . --framework terraform --quiet --compact
