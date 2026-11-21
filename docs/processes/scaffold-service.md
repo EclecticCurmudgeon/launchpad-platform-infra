@@ -37,7 +37,7 @@ sequenceDiagram
   SRC->>SRC: Build and deploy (first image)
   API->>INF: create, vars/secrets, credential (+60 s)
   API->>INF: dispatch Create environment (env=ci, image=descriptor commit)
-  INF->>INF: wait for image, terraform apply, commit manifests/app/ci
+  INF->>INF: wait for image, terraform apply, commit applications/app/ci
   A->>A: deploy app-ci
 ```
 

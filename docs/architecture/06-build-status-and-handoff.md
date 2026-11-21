@@ -5,7 +5,19 @@ section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-21: Phase 4 G5 applied, App-of-Apps live (read this first)
+## Update 2026-11-21 (later): v0.12.0, Phase 4 done (read this first)
+
+* **G6:** every pipeline (both systems) and platform-api use
+  `launchpad-gitops/applications/<app>/<env>/` only; `manifests/` and the
+  backfill script are deleted. Released as **v0.12.0**; templates pin it.
+  Live-tested on g6gh (GitHub, split) and g6ado (Azure DevOps, single), both
+  torn down.
+* **`allowEmpty` applied** (cluster apply 2026-11-21): removing the last app
+  is now pruned automatically (verified by the g6ado decommission).
+* Phase 4 is done. Remaining evolution work: Phases 6/7, N2 (state
+  hardening, owner's call), the accepted checkov findings.
+
+## Update 2026-11-21: Phase 4 G5 applied, App-of-Apps live
 
 * ArgoCD now deploys apps through the root Application
   `launchpad-apps-root` (AppProject `launchpad-root`), which syncs
@@ -17,8 +29,7 @@ milestone.
 * Writers still dual-write `manifests/` until G6; nothing reads it now
   except the pipelines' own reads.
 * **Gap found:** without `allowEmpty`, removing the last app leaves its
-  Application running (ledger 82). The fix is a follow-up cluster apply.
-  Until it's applied: `kubectl -n argocd delete application <app>-<env>`.
+  Application running (ledger 82). Fixed and applied the same day.
 
 ## Update 2026-11-20 (later): Phase 4 G1–G2, v0.11.0
 

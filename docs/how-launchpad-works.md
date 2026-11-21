@@ -96,7 +96,7 @@ works the same for both. [Choose pipelines](./processes/app-pipelines-default.md
 |---|---|---|
 | `launchpad-platform-infra` | platform | The shared cluster (Terraform in `cluster/`), shared Terraform **modules** (`app-environment`, the recipe for one app environment, and the resource types storage, keyvault, sql, servicebus, redis), the shared **Helm chart**, the shared pipeline steps every app runs (Azure DevOps templates in `pipelines/`, GitHub reusable workflows `wf-*.yml`), Azure DevOps setup (`azure-devops/`), scripts, and all docs |
 | `launchpad-platform-api` | platform | The platform's one application: MCP tools, the portal (React), the chat |
-| `launchpad-gitops` | platform (written by bots) | `manifests/<app>/<env>/values.yaml` and `instance.yaml` for every app environment, plus the platform-api's own deployment |
+| `launchpad-gitops` | platform (written by bots) | `applications/<app>/<env>/` (`application.yaml`, `values.yaml`, `instance.yaml`) for every app environment, plus the platform-api's own deployment |
 | `launchpad-dotnet-app-template` | platform | Template for every `<app>-src` |
 | `launchpad-app-infra-template` | platform | Template for every `<app>-infra` |
 | `<app>-src` (split layout) | the app | Code, `descriptor.yaml` (resource types, port, named secrets), and its build caller (`pipelines/build.yaml` or a GitHub workflow) |

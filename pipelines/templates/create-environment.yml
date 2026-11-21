@@ -4,7 +4,7 @@
 #
 # Creates or updates one environment of an app: its Azure resources (own
 # resource group, identity, storage/vault; Terraform state <app>/<env>.tfstate),
-# then its deployment (manifests/<app>/<env>/ in launchpad-gitops, which
+# then its deployment (applications/<app>/<env>/ in launchpad-gitops, which
 # ArgoCD deploys at https://<app>-<env>.<base_domain>). Idempotent: running it
 # again reconciles. Process page: docs/processes/create-environment.md.
 #
@@ -155,7 +155,7 @@ stages:
                     set -euo pipefail
                     tag="$IMAGE_TAG"
                     if [ -n "$IMAGE_FROM" ]; then
-                      src="$(Pipeline.Workspace)/gitops/manifests/$APP/$IMAGE_FROM/values.yaml"
+                      src="$(Pipeline.Workspace)/gitops/applications/$APP/$IMAGE_FROM/values.yaml"
                       [ -f "$src" ] || { echo "##vso[task.logissue type=error]environment '$IMAGE_FROM' doesn't exist ($src)"; exit 1; }
                       tag="$(yq '.components[0].image.tag' "$src")"
                     fi
@@ -170,8 +170,8 @@ stages:
                 - bash: |
                     set -euo pipefail
                     cd "$(Pipeline.Workspace)"
-                    inst="gitops/manifests/$APP/$ENV_NAME/instance.yaml"
-                    vals="gitops/manifests/$APP/$ENV_NAME/values.yaml"
+                    inst="gitops/applications/$APP/$ENV_NAME/instance.yaml"
+                    vals="gitops/applications/$APP/$ENV_NAME/values.yaml"
                     applied="[]"; current=""
                     [ -f "$inst" ] && applied="$(yq -o=json -I=0 '.resources // []' "$inst")"
                     [ -f "$vals" ] && current="$(yq '.components[0].image.tag' "$vals")"
@@ -340,12 +340,12 @@ stages:
                       --tenant-id "$(AZURE_TENANT_ID)" \
                       --base-domain "${{ parameters.baseDomain }}" \
                       --settings "infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml" \
-                      --out-dir "gitops/manifests/$APP/$ENV_NAME" \
+                      --out-dir "gitops/applications/$APP/$ENV_NAME" \
                       --application-out-dir "gitops/applications/$APP/$ENV_NAME" \
                       --gitops-repo-url "https://github.com/${{ parameters.githubOwner }}/launchpad-gitops.git"
                     # Kept-but-unwanted resources, waiting for confirmRemove.
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
-                      "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+                      "gitops/applications/$APP/$ENV_NAME/instance.yaml"
                   displayName: Render deployment values
                   condition: and(succeeded(), ne('${{ parameters.planOnly }}', 'True'))
 
@@ -355,10 +355,6 @@ stages:
                     url="https://$APP-$ENV_NAME.${{ parameters.baseDomain }}"
                     git config user.name "launchpad-gitops-writer[bot]"
                     git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
-                    git add "manifests/$APP/$ENV_NAME"
-                    # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-                    mkdir -p "applications/$APP/$ENV_NAME"
-                    cp "manifests/$APP/$ENV_NAME/values.yaml" "manifests/$APP/$ENV_NAME/instance.yaml" "applications/$APP/$ENV_NAME/"
                     git add "applications/$APP/$ENV_NAME"
                     if git diff --cached --quiet; then
                       echo "No change for $APP-$ENV_NAME."

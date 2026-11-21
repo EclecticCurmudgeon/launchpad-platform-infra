@@ -2,7 +2,7 @@
 # wf-destroy-environment.yml (reusable; called from each <app>-infra repo)
 #
 # Removes one environment: first its deployment (deletes
-# manifests/<app>/<env>/ so ArgoCD prunes it), then its Azure resources
+# applications/<app>/<env>/ so ArgoCD prunes it), then its Azure resources
 # (terraform destroy of state <app>/<env>.tfstate). Safe to re-run.
 # Process page: docs/processes/destroy-environment.md.
 # ---------------------------------------------------------------------------
@@ -84,8 +84,8 @@ jobs:
         working-directory: gitops
         run: |
           set -euo pipefail
-          # Both trees during the App-of-Apps dual write (evolution Phase 4).
-          dirs=(); for d in "manifests/$APP/$ENV_NAME" "applications/$APP/$ENV_NAME"; do [ -d "$d" ] && dirs+=("$d"); done
+          # applications/, plus a manifests/ folder left from before evolution Phase 4 G6.
+          dirs=(); for d in "applications/$APP/$ENV_NAME" "manifests/$APP/$ENV_NAME"; do [ -d "$d" ] && dirs+=("$d"); done
           if [ ${#dirs[@]} -eq 0 ]; then echo "No deployment folder; skipping."; exit 0; fi
           git config user.name "launchpad-gitops-writer[bot]"
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"

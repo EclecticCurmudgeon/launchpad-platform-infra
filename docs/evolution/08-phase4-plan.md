@@ -1,6 +1,6 @@
 # Phase 4 plan: GitOps App-of-Apps
 
-**Status (2026-11-21):** G1, G2 (v0.11.0) and **G5 done**. The G4 rehearsal performed G5 on the cluster on 2026-11-21 (platform-infra #66/#75, gitops #5/#6): the ApplicationSet was orphaned and removed, the root Application `launchpad-apps-root` adopted the Applications with the same UIDs, and no pod restarted. One gap found and fixed afterwards: `allowEmpty` (see *G4 result*). Next: G6.
+**Status (2026-11-21): Phase 4 done.** G1, G2 (v0.11.0), G5 (cluster, 2026-11-21) and G6 (**v0.12.0**). The G4 rehearsal performed G5 with no pod restart; G3 was dropped for an orphaning hand-off; `allowEmpty` was added after the rehearsal found the last-app gap. G6 live-tested on g6gh (GitHub, split) and g6ado (Azure DevOps, single): every step wrote `applications/` only, `manifests/` never reappeared, ArgoCD followed each step, and decommissioning the last app was pruned automatically.
 
 > **In one sentence:** replace the one ApplicationSet that turns
 > `launchpad-gitops/manifests/<app>/<env>/` into ArgoCD Applications with a
@@ -92,7 +92,8 @@ written. That makes one switch instead of two.
 every `manifests/<app>/<env>/` that has no `applications/` counterpart and
 generates its `application.yaml`, in one commit. No apps are deployed on
 2026-11-20, so it is a no-op today; it exists for any app created before
-the platform release that adds dual write.
+the platform release that adds dual write. (Removed in G6: no app predates
+dual write.)
 
 ## Cut-over (G4–G6, each with owner approval)
 
@@ -132,8 +133,13 @@ side effect while it was on (destroys left pods running). Both go away by
      present with no apps deployed.
 2. **G4, rehearsal, on the real cluster (there is one cluster, so the
    rehearsal *is* the cut-over):** see the runbook below. Owner approves.
-3. **G6:** stop writing `manifests/`, switch the pipelines' reads to
-   `applications/`, delete `manifests/`.
+3. **G6 (v0.12.0):** every writer and reader in both pipeline systems uses
+   `applications/` only (the dual-write copy is gone; destroy still removes
+   a leftover `manifests/<app>/<env>/` if one exists). platform-api reads
+   only `applications/`. `launchpad-gitops/manifests/` and the backfill
+   script are deleted. Apps pinned to v0.11.0 or older would still write
+   `manifests/`, which nothing reads; none are deployed, and new apps pin
+   v0.12.0.
 
 **Rollback before G6:** revert the G5 commit on `main` (develop PR, then
 develop→main) and plan + apply. Helm removes the root app (no
@@ -193,8 +199,9 @@ Degraded (non-existent image tag).
 | Decommission | repos, RG, vault, identities, credentials, gitops folders removed; **`p4cut-ci` stayed**: ArgoCD refused the automated sync ("auto-sync will wipe out all resources") because it would leave the root app empty. Deleted by hand (`kubectl delete application`; the finalizer removed the namespace). ACR images deleted by hand, as usual. |
 
 **Fix:** `allowEmpty: true` on the root app's automated sync, so the last
-instance is pruned like any other (ledger 82). Applied in a follow-up
-cluster apply; until then, removing the last app needs the manual delete.
+instance is pruned like any other (ledger 82). Applied 2026-11-21 (#76/#77);
+verified when decommissioning g6ado, the only app left, was pruned
+automatically.
 
 ## Tests
 
