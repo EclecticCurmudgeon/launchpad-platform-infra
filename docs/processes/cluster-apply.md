@@ -43,6 +43,16 @@ flowchart LR
 
 From scratch only: `-f confirm=apply -f bootstrap=true` (no plan run).
 
+Both run from `main` only: the `launchpad-cluster-apply` identity trusts
+only `refs/heads/main` (a branch run fails with AADSTS700213), so a cluster
+change is reviewed as a PR and applied after it reaches `main`.
+
+Between the plan check and the apply, the run hands the old
+`launchpad-apps` ApplicationSet's Applications over to the root
+Application (`kubectl delete --cascade=orphan`; evolution Phase 4 G5). It
+does nothing when there is no ApplicationSet or the commit still defines
+one.
+
 ## Automated vs manual
 
 Automated once [bootstrap](./platform-bootstrap.md) and prerequisites

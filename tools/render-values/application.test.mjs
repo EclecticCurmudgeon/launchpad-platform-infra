@@ -47,7 +47,7 @@ test("chart version can be overridden", () => {
 
 test("applicationDir", () => assert.equal(applicationDir("shop", "ci"), "applications/shop/ci"));
 
-test("the release's chart version equals the cluster's app_chart_version (until G5)", () => {
+test("the release's chart version equals the cluster's app_chart_version", () => {
   const tf = readFileSync(new URL("../../cluster/variables.tf", import.meta.url), "utf8");
   const m = tf.match(/variable "app_chart_version"[\s\S]*?default\s*=\s*"([^"]+)"/);
   assert.equal(m?.[1], APP_CHART_VERSION);

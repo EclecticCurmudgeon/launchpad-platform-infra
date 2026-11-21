@@ -25,15 +25,15 @@ test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 
 ## Phase 4: GitOps App-of-Apps (can run in parallel with Phase 2)
 
-Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **Next: G3–G5 need the owner** (G3 is draft PR #63 and must be applied back to back with G5, after the G4 rehearsal).
+Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **Next: G4/G5 need the owner** (one cluster apply; G3 dropped for an orphaning hand-off, see the plan).
 
 | # | Work | Repo | Approval |
 |---|---|---|---|
 | G1 | Layout, conventions and inheritance doc; `application.yaml` generation in the renderer; dual-write `applications/` + `manifests/` | platform-infra, gitops | PR review |
 | G2 | API and workflows read the new paths | platform-api, platform-infra | PR review |
-| G3 | Cluster release A: `preserveResourcesOnDeletion` on the ApplicationSet | platform-infra (cluster) | **yes** (cluster apply) |
+| G3 | ~~Cluster release A: `preserveResourcesOnDeletion`~~ dropped 2026-11-20: replaced by the orphaning hand-off in G5 | — | — |
 | G4 | Rehearsal on a throwaway app, recording pod UIDs | — | **yes** |
-| G5 | Cluster release B: root app + dedicated AppProject, ApplicationSet removed | platform-infra (cluster) | **yes** |
+| G5 | Cluster release: root app + dedicated AppProject, ApplicationSet orphaned and removed | platform-infra (cluster) | **yes** |
 | G6 | Remove `manifests/` | gitops | PR review |
 
 ## Phase 5: MCP/API documentation and reusable skill (independent)
@@ -74,7 +74,7 @@ to the implemented state.
 | Close the allowlist (N1) | changes a protected network boundary | run `allow-my-ip.sh` |
 | State hardening apply (N2) | protected infrastructure | approve plan, run apply |
 | State migrations (T5, T6) | resource address changes | approve each |
-| Cluster releases A/B (G3, G5) | shared platform and cluster-level ArgoCD | approve each reviewed plan |
+| Cluster release (G5) | shared platform and cluster-level ArgoCD | approve each reviewed plan |
 | Azure DevOps setup (P12): Entra connection, GitHub App install, service connections, Terraform identity in the org | needs an organization owner and a GitHub account owner | run `scripts/setup-azure-devops.sh` and the P12 browser steps |
 | Repo archive/visibility, history rewrite | irreversible or outward-facing | explicit approval each time |
 | Branch protection | not available on private repos on the current plan | upgrade or wait for public repos |

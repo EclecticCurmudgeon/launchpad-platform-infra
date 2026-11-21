@@ -118,7 +118,7 @@ export function buildInstanceMetadata({ descriptor, env, tf }) {
 // --- App-of-Apps (evolution Phase 4, docs/evolution/08-phase4-plan.md) ---
 
 /** launchpad-app-chart version this platform release deploys. Keep equal to
- *  cluster/variables.tf app_chart_version until the ApplicationSet is gone (G5). */
+ *  cluster/variables.tf app_chart_version (it is the version new instances get, and what platform-api reports). */
 export const APP_CHART_VERSION = "0.4.0";
 
 /** Where an instance's files live in launchpad-gitops after Phase 4. */
