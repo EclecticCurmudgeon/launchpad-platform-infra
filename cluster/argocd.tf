@@ -122,6 +122,7 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
 #   * Its project, launchpad-root, may only create Application objects in
 #     the argocd namespace, from launchpad-gitops. The instances'
 #     Applications use the default project, as before.
+#   * allowEmpty (below) lets the root app prune the last instance.
 #   * `include` limits the sync to application.yaml files; values.yaml,
 #     instance.yaml and shared/defaults.yaml are Helm values, not manifests.
 #
@@ -186,6 +187,12 @@ locals {
         automated = {
           prune    = true
           selfHeal = true
+          # Without this, ArgoCD refuses an automated sync that would leave
+          # the root app with no resources ("auto-sync will wipe out all
+          # resources"), so destroying or decommissioning the LAST app
+          # leaves its Application and workloads running (found in the G4
+          # rehearsal, 2026-11-21). The ApplicationSet had no such guard.
+          allowEmpty = true
         }
       }
     }
