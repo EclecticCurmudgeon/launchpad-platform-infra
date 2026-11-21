@@ -28,9 +28,9 @@ sequenceDiagram
   API-->>U: job id
   API->>INF: dispatch create-environment.yml
   INF->>WF: reusable workflow
-  WF->>GO: read image tag of manifests/app/ci
+  WF->>GO: read image tag of applications/app/ci
   WF->>WF: wait for the image in ACR, terraform apply (state app/env)
-  WF->>GO: commit manifests/app/env/{values,instance}.yaml
+  WF->>GO: commit applications/app/env/{values,instance}.yaml
   A->>A: deploy app-env (namespace app-env)
   U->>API: get_job → succeeded, url
 ```

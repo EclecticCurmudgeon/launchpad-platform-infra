@@ -102,7 +102,7 @@ jobs:
         id: cur
         run: |
           set -euo pipefail
-          dir="gitops/manifests/$APP/$ENV_NAME"
+          dir="gitops/applications/$APP/$ENV_NAME"
           [ -f "$dir/values.yaml" ] && [ -f "$dir/instance.yaml" ] || { echo "::error::$APP-$ENV_NAME doesn't exist yet; create it first (create-environment)."; exit 1; }
           {
             echo "tag=$(yq '.components[0].image.tag' "$dir/values.yaml")"
@@ -196,12 +196,12 @@ jobs:
             --tenant-id "${{ vars.AZURE_TENANT_ID }}" \
             --base-domain "$BASE_DOMAIN" \
             --settings "infra/$INFRA_DIR/environments/$ENV_NAME.k8s.yaml" \
-            --out-dir "gitops/manifests/$APP/$ENV_NAME" \
+            --out-dir "gitops/applications/$APP/$ENV_NAME" \
             --application-out-dir "gitops/applications/$APP/$ENV_NAME" \
             --gitops-repo-url "https://github.com/${{ github.repository_owner }}/launchpad-gitops.git"
           # Keep any pending removal recorded by create-environment.
           yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
-            "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+            "gitops/applications/$APP/$ENV_NAME/instance.yaml"
 
       - name: Commit to launchpad-gitops
         working-directory: gitops
@@ -209,10 +209,6 @@ jobs:
           set -euo pipefail
           git config user.name "launchpad-gitops-writer[bot]"
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
-          git add "manifests/$APP/$ENV_NAME"
-          # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-          mkdir -p "applications/$APP/$ENV_NAME"
-          cp "manifests/$APP/$ENV_NAME/values.yaml" "manifests/$APP/$ENV_NAME/instance.yaml" "applications/$APP/$ENV_NAME/"
           git add "applications/$APP/$ENV_NAME"
           if git diff --cached --quiet; then
             echo "No change for $APP-$ENV_NAME: the settings are already applied." | tee -a "$GITHUB_STEP_SUMMARY"

@@ -2,7 +2,7 @@
 # wf-build-and-deploy.yml (reusable; called from each <app>-src repo on push)
 #
 # Build once: builds the image <app>-src:<commit> in ACR, then deploys it to
-# the app's `ci` environment by bumping manifests/<app>/ci/values.yaml (if
+# the app's `ci` environment by bumping applications/<app>/ci/values.yaml (if
 # ci exists yet; on a brand-new app, create-environment ci picks the image up
 # instead). Other environments only change by promotion.
 # If this commit's descriptor.yaml changes ci's resource types, the deploy is
@@ -177,7 +177,7 @@ jobs:
           APP: ${{ vars.APP_NAME }}
         run: |
           set -euo pipefail
-          inst="gitops/manifests/$APP/ci/instance.yaml"
+          inst="gitops/applications/$APP/ci/instance.yaml"
           want="$(yq -o=json -I=0 '(.resources // []) | sort' src/descriptor.yaml)"
           want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' src/descriptor.yaml)"
           {
@@ -245,7 +245,7 @@ jobs:
           TAG: ${{ env.SHA }}
         run: |
           set -euo pipefail
-          dst="manifests/$APP/ci/values.yaml"
+          dst="applications/$APP/ci/values.yaml"
           if [ ! -f "$dst" ]; then
             echo "No ci environment yet; create-environment ci will deploy this image."; exit 0
           fi
@@ -253,10 +253,6 @@ jobs:
           git config user.name "launchpad-gitops-writer[bot]"
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
           git add "$dst"
-          # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-          mkdir -p "applications/$APP/ci"
-          cp "manifests/$APP/ci/values.yaml" "manifests/$APP/ci/instance.yaml" "applications/$APP/ci/"
-          git add "applications/$APP/ci"
           if git diff --cached --quiet; then echo "ci already runs $TAG."; exit 0; fi
           git commit -m "$APP-ci: deploy $TAG"
           for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done

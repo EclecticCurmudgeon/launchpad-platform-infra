@@ -53,12 +53,12 @@ jobs:
           TO: ${{ inputs.to }}
         run: |
           set -euo pipefail
-          src="manifests/$APP/$FROM/values.yaml"; dst="manifests/$APP/$TO/values.yaml"
+          src="applications/$APP/$FROM/values.yaml"; dst="applications/$APP/$TO/values.yaml"
           [ -f "$src" ] || { echo "::error::$APP-$FROM doesn't exist"; exit 1; }
           [ -f "$dst" ] || { echo "::error::$APP-$TO doesn't exist; create it first (create-environment)"; exit 1; }
           # Resource types each env should have: applied minus pending removal.
           # (and named secrets: those need the target vault's placeholders too)
-          want() { yq -o=json -I=0 '{"resources": (((.resources // []) - (.pendingRemoval // [])) | sort), "secrets": ((.secrets // []) | sort)}' "manifests/$APP/$1/instance.yaml"; }
+          want() { yq -o=json -I=0 '{"resources": (((.resources // []) - (.pendingRemoval // [])) | sort), "secrets": ((.secrets // []) | sort)}' "applications/$APP/$1/instance.yaml"; }
           if [ "$(want "$FROM")" != "$(want "$TO")" ]; then
             echo "::error::$APP-$FROM has $(want "$FROM"), $APP-$TO has $(want "$TO"). This promotion changes $APP-$TO's resources or secrets, so run it with platform-api's promote (MCP tool promote), which applies them first."
             exit 1
@@ -70,10 +70,6 @@ jobs:
           git config user.name "launchpad-gitops-writer[bot]"
           git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
           git add "$dst"
-          # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-          mkdir -p "applications/$APP/$TO"
-          cp "manifests/$APP/$TO/values.yaml" "manifests/$APP/$TO/instance.yaml" "applications/$APP/$TO/"
-          git add "applications/$APP/$TO"
           git commit -m "$APP: promote $FROM -> $TO ($old -> $tag)"
           for _ in 1 2 3 4 5; do git push && break; git pull --rebase; done
           echo "### Promoted $APP $FROM → $TO: $tag" >> "$GITHUB_STEP_SUMMARY"

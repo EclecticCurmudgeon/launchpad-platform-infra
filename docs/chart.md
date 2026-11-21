@@ -150,7 +150,7 @@ source:
   targetRevision: "0.1.0"
   helm:
     valueFiles:
-      - $values/manifests/orders-service/environments/values.yaml
+      - $values/applications/orders-service/ci/values.yaml
 ```
 
 ## Secrets troubleshooting

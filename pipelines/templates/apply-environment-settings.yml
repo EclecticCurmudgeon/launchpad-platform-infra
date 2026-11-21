@@ -75,7 +75,7 @@ stages:
                 - bash: |
                     set -euo pipefail
                     git clone -q "https://x-access-token:${GITOPS_TOKEN}@github.com/${{ parameters.githubOwner }}/launchpad-gitops.git" "$(Pipeline.Workspace)/gitops"
-                    dir="$(Pipeline.Workspace)/gitops/manifests/$APP/$ENV_NAME"
+                    dir="$(Pipeline.Workspace)/gitops/applications/$APP/$ENV_NAME"
                     [ -f "$dir/values.yaml" ] && [ -f "$dir/instance.yaml" ] || { echo "##vso[task.logissue type=error]$APP-$ENV_NAME doesn't exist yet; create it first (create-environment)."; exit 1; }
                     echo "##vso[task.setvariable variable=TAG]$(yq '.components[0].image.tag' "$dir/values.yaml")"
                     echo "##vso[task.setvariable variable=PORT]$(yq '.components[0].port // 8080' "$dir/values.yaml")"
@@ -132,12 +132,12 @@ stages:
                       --tenant-id "$(AZURE_TENANT_ID)" \
                       --base-domain "${{ parameters.baseDomain }}" \
                       --settings "infra/$(INFRA_DIR)/environments/$ENV_NAME.k8s.yaml" \
-                      --out-dir "gitops/manifests/$APP/$ENV_NAME" \
+                      --out-dir "gitops/applications/$APP/$ENV_NAME" \
                       --application-out-dir "gitops/applications/$APP/$ENV_NAME" \
                       --gitops-repo-url "https://github.com/${{ parameters.githubOwner }}/launchpad-gitops.git"
                     # Keep any pending removal recorded by create-environment.
                     yq -i 'with(select(strenv(PENDING) != ""); .pendingRemoval = (strenv(PENDING) | split(",")))' \
-                      "gitops/manifests/$APP/$ENV_NAME/instance.yaml"
+                      "gitops/applications/$APP/$ENV_NAME/instance.yaml"
                   displayName: Render deployment values with the settings
                 - bash: |
                     set -euo pipefail
@@ -145,10 +145,6 @@ stages:
                     summary="$(Agent.TempDirectory)/summary.md"
                     git config user.name "launchpad-gitops-writer[bot]"
                     git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
-                    git add "manifests/$APP/$ENV_NAME"
-                    # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-                    mkdir -p "applications/$APP/$ENV_NAME"
-                    cp "manifests/$APP/$ENV_NAME/values.yaml" "manifests/$APP/$ENV_NAME/instance.yaml" "applications/$APP/$ENV_NAME/"
                     git add "applications/$APP/$ENV_NAME"
                     if git diff --cached --quiet; then
                       echo "No change for $APP-$ENV_NAME: the settings are already applied." | tee "$summary"

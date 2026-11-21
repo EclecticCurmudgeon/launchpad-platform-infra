@@ -22,7 +22,7 @@ code that uses them ([update an app](./update-an-app.md)).
 ```mermaid
 flowchart LR
   A[git push main in app-src] --> B[az acr build app-src:sha]
-  B --> C{manifests/app/ci exists?}
+  B --> C{applications/app/ci exists?}
   C -->|yes| D[gitops-writer bumps the ci image tag]
   C -->|no| E[skip: create-environment ci will use this image]
   D --> F[ArgoCD rolls app-ci]

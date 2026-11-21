@@ -3,7 +3,7 @@
 # .github/workflows/wf-build-and-deploy.yml)
 #
 # Build once: builds the image <app>-src:<commit> in ACR, then deploys it to
-# the app's `ci` environment by bumping manifests/<app>/ci/values.yaml in
+# the app's `ci` environment by bumping applications/<app>/ci/values.yaml in
 # launchpad-gitops (if ci exists yet; on a brand-new app, create-environment ci
 # picks the image up instead). Other environments only change by promotion.
 # If this commit's descriptor.yaml changes ci's resource types, the deploy is
@@ -161,7 +161,7 @@ stages:
                 - bash: |
                     set -euo pipefail
                     src="$(Pipeline.Workspace)/src/descriptor.yaml"
-                    inst="$(Pipeline.Workspace)/gitops/manifests/${{ parameters.appName }}/ci/instance.yaml"
+                    inst="$(Pipeline.Workspace)/gitops/applications/${{ parameters.appName }}/ci/instance.yaml"
                     want="$(yq -o=json -I=0 '(.resources // []) | sort' "$src")"
                     want_secrets="$(yq -o=json -I=0 '(.secrets // []) | sort' "$src")"
                     # For the handover step, as a file: a pipeline variable set
@@ -230,7 +230,7 @@ stages:
                 - bash: |
                     set -euo pipefail
                     cd "$(Pipeline.Workspace)/gitops"
-                    dst="manifests/${{ parameters.appName }}/ci/values.yaml"
+                    dst="applications/${{ parameters.appName }}/ci/values.yaml"
                     if [ ! -f "$dst" ]; then
                       echo "No ci environment yet; create-environment ci will deploy this image."; exit 0
                     fi
@@ -238,10 +238,6 @@ stages:
                     git config user.name "launchpad-gitops-writer[bot]"
                     git config user.email "launchpad-gitops-writer[bot]@users.noreply.github.com"
                     git add "$dst"
-                    # App-of-Apps dual write (evolution Phase 4): applications/ mirrors manifests/ until G6.
-                    mkdir -p "applications/${{ parameters.appName }}/ci"
-                    cp "manifests/${{ parameters.appName }}/ci/values.yaml" "manifests/${{ parameters.appName }}/ci/instance.yaml" "applications/${{ parameters.appName }}/ci/"
-                    git add "applications/${{ parameters.appName }}/ci"
                     if git diff --cached --quiet; then echo "ci already runs $(SHA)."; exit 0; fi
                     git commit -q -m "${{ parameters.appName }}-ci: deploy $(SHA)"
                     for _ in 1 2 3 4 5; do git push -q && break; git pull -q --rebase; done

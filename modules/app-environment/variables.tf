@@ -40,7 +40,7 @@ variable "aks_oidc_issuer_url" {
 }
 
 variable "namespace" {
-  description = "Kubernetes namespace this environment deploys into. Defaults to <app>-<env>, matching the ArgoCD ApplicationSet (manifests/<app>/<env>/ -> Application and namespace <app>-<env>)."
+  description = "Kubernetes namespace this environment deploys into. Defaults to <app>-<env>, matching its ArgoCD Application (launchpad-gitops applications/<app>/<env>/application.yaml, namespace <app>-<env>)."
   type        = string
   default     = null
 }

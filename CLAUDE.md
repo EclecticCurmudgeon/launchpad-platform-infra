@@ -21,7 +21,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 |---|---|
 | `launchpad-platform-infra` | Terraform foundation (AKS, ACR, ArgoCD, Key Vault), shared modules, shared Helm chart, all architecture docs |
 | `launchpad-platform-api` | The platform's one application: MCP tools (`/mcp`), the portal (`/portal`), chat (`/portal/api`) |
-| `launchpad-gitops` | `applications/<app>/<env>/` (App-of-Apps; `manifests/` written in parallel until G6) + `platform/` |
+| `launchpad-gitops` | `applications/<app>/<env>/` (App-of-Apps: one `application.yaml` per instance, synced by the root app) + `platform/` |
 | `launchpad-app-infra-template` | GitHub template → `<app>-infra` (per-app Terraform + create/promote/destroy environment workflows) |
 | `launchpad-dotnet-app-template` | GitHub template → `<app>-src` (.NET app + `build-push.yml`) |
 

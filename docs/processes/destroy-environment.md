@@ -16,7 +16,7 @@ needs `force`. To remove a whole app, use [decommission](./decommission-service.
 
 ```mermaid
 flowchart LR
-  A[destroy_environment app env confirm] --> B[delete manifests/app/env]
+  A[destroy_environment app env confirm] --> B[delete applications/app/env]
   B --> C[ArgoCD prunes app-env]
   B --> D[terraform destroy state app/env]
 ```

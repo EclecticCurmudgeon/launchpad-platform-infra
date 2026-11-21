@@ -104,7 +104,7 @@ export function buildChartValues({ descriptor, env, tf, acrLoginServer, imageTag
   };
 }
 
-/** What launchpad-gitops/manifests/<app>/<env>/instance.yaml records. */
+/** What launchpad-gitops/applications/<app>/<env>/instance.yaml records. */
 export function buildInstanceMetadata({ descriptor, env, tf }) {
   return {
     app: descriptor.app,
