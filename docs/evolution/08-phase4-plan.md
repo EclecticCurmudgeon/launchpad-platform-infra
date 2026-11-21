@@ -1,6 +1,6 @@
 # Phase 4 plan: GitOps App-of-Apps
 
-**Status (2026-11-20):** G1 and G2 done and released in **v0.11.0** (platform-infra #62, platform-api #21, gitops #3). Live-tested on p4gh (GitHub Actions, split) and p4ado (Azure DevOps, single): scaffold, create qa, build bump, promote, settings and destroy each left `applications/` identical to `manifests/` in the same commit, with an `application.yaml` per instance; ArgoCD (still the ApplicationSet) unaffected. G3 dropped for an orphaning hand-off inside G5 (below). G5 is ready on a branch; the G4 rehearsal (which performs G5) waits for the owner.
+**Status (2026-11-21):** G1, G2 (v0.11.0) and **G5 done**. The G4 rehearsal performed G5 on the cluster on 2026-11-21 (platform-infra #66/#75, gitops #5/#6): the ApplicationSet was orphaned and removed, the root Application `launchpad-apps-root` adopted the Applications with the same UIDs, and no pod restarted. One gap found and fixed afterwards: `allowEmpty` (see *G4 result*). Next: G6.
 
 > **In one sentence:** replace the one ApplicationSet that turns
 > `launchpad-gitops/manifests/<app>/<env>/` into ArgoCD Applications with a
@@ -174,6 +174,27 @@ own (the hand-off is in the same run).
    `p4cut-qa` and its finalizer removes the workloads and namespace.
 7. Decommission `p4cut`; verify it is gone everywhere.
 8. Record the result in this plan and the handoff ledger.
+
+### G4 result (2026-11-21)
+
+Throwaway app `p4cut` (GitHub, split): ci Healthy, qa deliberately
+Degraded (non-existent image tag).
+
+| Check | Result |
+|---|---|
+| Plan from `main` | 3 changes: `helm_release.argocd` (ApplicationSet out, AppProject + root app in), plus the known AKS `upgrade_settings` drift (ledger 34) and `NEW_APP_REPO_LAYOUT=split` in the platform-api ConfigMap (the v0.10.0 default, never applied; no restart) |
+| Hand-off step | listed `p4cut-ci`, `p4cut-qa` owned by the ApplicationSet; orphaned; none left owned |
+| After the apply | `launchpad-apps-root` Synced/Healthy, no finalizer; `p4cut-ci`, `p4cut-qa` **same Application UIDs**, no owner, finalizer kept, tracked by the root app, values from `applications/`; qa still Degraded |
+| Pod UIDs | `phase4-cutover-check.sh compare`: **OK, 5 pods, same UIDs** (p4cut ci, both qa pods, platform-api, oauth2-proxy) |
+| Code push to ci | new tag in both trees, ci rolled to it, Healthy |
+| Promote ci→qa | qa Healthy on the new tag |
+| Settings (qa, 2 replicas) | 2 pods Running |
+| Destroy qa | root app pruned `p4cut-qa`; its finalizer removed the namespace |
+| Decommission | repos, RG, vault, identities, credentials, gitops folders removed; **`p4cut-ci` stayed**: ArgoCD refused the automated sync ("auto-sync will wipe out all resources") because it would leave the root app empty. Deleted by hand (`kubectl delete application`; the finalizer removed the namespace). ACR images deleted by hand, as usual. |
+
+**Fix:** `allowEmpty: true` on the root app's automated sync, so the last
+instance is pruned like any other (ledger 82). Applied in a follow-up
+cluster apply; until then, removing the last app needs the manual delete.
 
 ## Tests
 
