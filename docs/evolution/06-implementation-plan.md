@@ -25,7 +25,7 @@ test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 
 ## Phase 4: GitOps App-of-Apps (can run in parallel with Phase 2)
 
-Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **G4/G5 done 2026-11-21** (one cluster apply, no pod restarted; G3 dropped for an orphaning hand-off). **Next: G6.**
+Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **Phase 4 done 2026-11-21:** G4/G5 (one cluster apply, no pod restarted; G3 dropped for an orphaning hand-off) and G6 (v0.12.0, `applications/` only).
 
 | # | Work | Repo | Approval |
 |---|---|---|---|
@@ -34,7 +34,7 @@ Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026
 | G3 | ~~Cluster release A: `preserveResourcesOnDeletion`~~ dropped 2026-11-20: replaced by the orphaning hand-off in G5 | — | — |
 | G4 | Rehearsal on a throwaway app, recording pod UIDs | — | **yes** |
 | G5 | Cluster release: root app + dedicated AppProject, ApplicationSet orphaned and removed | platform-infra (cluster) | **yes** |
-| G6 | Remove `manifests/` | gitops | PR review |
+| G6 | Remove `manifests/` ✅ v0.12.0 | gitops, platform-infra, platform-api | PR review |
 
 ## Phase 5: MCP/API documentation and reusable skill (independent)
 
