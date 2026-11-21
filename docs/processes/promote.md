@@ -23,8 +23,8 @@ that case and only moves images.
 
 ```mermaid
 flowchart LR
-  A[promote app ci → qa] --> B[wf-promote reads manifests/app/ci image tag]
-  B --> C[writes it into manifests/app/qa/values.yaml]
+  A[promote app ci → qa] --> B[wf-promote reads applications/app/ci image tag]
+  B --> C[writes it into applications/app/qa/values.yaml]
   C --> D[ArgoCD rolls app-qa]
 ```
 

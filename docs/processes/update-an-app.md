@@ -86,7 +86,7 @@ P10, and `ci` stays as it was. Confirming a removal is manual by design.
 | What | Where |
 |---|---|
 | Desired types | `<app>-src/descriptor.yaml` (at the image's commit) |
-| Applied types, pending removals | `launchpad-gitops/manifests/<app>/<env>/instance.yaml` (`resources`, `pendingRemoval`) |
+| Applied types, pending removals | `launchpad-gitops/applications/<app>/<env>/instance.yaml` (`resources`, `pendingRemoval`) |
 | Decide add/keep/remove | `wf-create-environment.yml` step "Decide resources" |
 | Hand-off from the build | `wf-build-and-deploy.yml` step "Compare descriptor with ci" |
 | API logic | `launchpad-platform-api/src/environments.ts` (`updateService`, `promote`), `src/resourceChanges.ts` |

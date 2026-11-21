@@ -338,7 +338,7 @@ terraform destroy \
 # sync policy has prune: true and will delete the Kubernetes resources on
 # its next reconcile once the folder is gone)
 cd launchpad-gitops
-git rm -r manifests/<app>
+git rm -r applications/<app>
 git commit -m "Decommission <app>"
 git push
 
@@ -347,7 +347,7 @@ cd launchpad-platform-infra/cluster
 terraform destroy
 ```
 
-Deleting a `manifests/<instance>/` folder from `launchpad-gitops` before
+Deleting an `applications/<app>/<instance>/` folder from `launchpad-gitops` before
 destroying that instance's own Terraform will leave orphaned Azure
 resources (the Kubernetes side goes away via ArgoCD's prune, but nothing
 tells Terraform state about it) — destroy each instance's Terraform first,
