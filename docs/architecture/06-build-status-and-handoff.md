@@ -1,11 +1,26 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-20 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-21 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-20 (later): Phase 4 G1–G2, v0.11.0 (read this first)
+## Update 2026-11-21: Phase 4 G5 applied, App-of-Apps live (read this first)
+
+* ArgoCD now deploys apps through the root Application
+  `launchpad-apps-root` (AppProject `launchpad-root`), which syncs
+  `launchpad-gitops/applications/*/*/application.yaml`. The
+  `launchpad-apps` ApplicationSet is gone. The cut-over orphaned its
+  Applications and the root app adopted them: no pod restarted (G4
+  rehearsal on `p4cut`, torn down; results in
+  `docs/evolution/08-phase4-plan.md`).
+* Writers still dual-write `manifests/` until G6; nothing reads it now
+  except the pipelines' own reads.
+* **Gap found:** without `allowEmpty`, removing the last app leaves its
+  Application running (ledger 82). The fix is a follow-up cluster apply.
+  Until it's applied: `kubectl -n argocd delete application <app>-<env>`.
+
+## Update 2026-11-20 (later): Phase 4 G1–G2, v0.11.0
 
 * **App-of-Apps groundwork:** every gitops writer (both pipeline systems)
   now also writes `applications/<app>/<env>/` (same `values.yaml` and

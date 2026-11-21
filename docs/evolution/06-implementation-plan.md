@@ -25,7 +25,7 @@ test app made on v0.9.0 and bumped proves the `moved` blocks instead.
 
 ## Phase 4: GitOps App-of-Apps (can run in parallel with Phase 2)
 
-Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **Next: G4/G5 need the owner** (one cluster apply; G3 dropped for an orphaning hand-off, see the plan).
+Plan and status: [08-phase4-plan.md](./08-phase4-plan.md). **G1 and G2 done 2026-11-20, released in v0.11.0** (dual write to `applications/`; platform-api reads it first). **G4/G5 done 2026-11-21** (one cluster apply, no pod restarted; G3 dropped for an orphaning hand-off). **Next: G6.**
 
 | # | Work | Repo | Approval |
 |---|---|---|---|
