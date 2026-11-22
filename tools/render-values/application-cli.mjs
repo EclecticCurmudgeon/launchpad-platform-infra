@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { buildApplication } from "./render.mjs";
 
 const required = ["app", "env", "acr-login-server", "gitops-repo-url", "out"];

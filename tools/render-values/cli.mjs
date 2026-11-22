@@ -14,7 +14,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import yaml from "js-yaml";
+import * as yaml from "js-yaml";
 import { buildApplication, buildChartValues, buildInstanceMetadata, flattenTerraformOutputs } from "./render.mjs";
 
 const required = ["app", "env", "descriptor", "tf-outputs", "acr-login-server", "image-tag", "tenant-id", "base-domain", "out-dir"];
