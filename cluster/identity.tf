@@ -80,6 +80,7 @@ resource "azurerm_key_vault_secret" "orchestrator_client_id" {
   name         = "orchestrator-azure-client-id"
   value        = azuread_application.orchestrator.client_id
   key_vault_id = module.platform_keyvault.id
+  content_type = "client-id" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
@@ -88,6 +89,7 @@ resource "azurerm_key_vault_secret" "orchestrator_client_secret" {
   name         = "orchestrator-azure-client-secret"
   value        = azuread_application_password.orchestrator.value
   key_vault_id = module.platform_keyvault.id
+  content_type = "client-secret" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
@@ -179,6 +181,7 @@ resource "azurerm_key_vault_secret" "agent_caller_client_id" {
   name         = "agent-caller-client-id"
   value        = azuread_application.agent_caller.client_id
   key_vault_id = module.platform_keyvault.id
+  content_type = "client-id" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
@@ -187,6 +190,7 @@ resource "azurerm_key_vault_secret" "agent_caller_client_secret" {
   name         = "agent-caller-client-secret"
   value        = azuread_application_password.agent_caller.value
   key_vault_id = module.platform_keyvault.id
+  content_type = "client-secret" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
@@ -256,6 +260,7 @@ resource "azurerm_key_vault_secret" "argocd_oidc_client_secret" {
   name         = "argocd-oidc-client-secret"
   value        = azuread_application_password.argocd.value
   key_vault_id = module.platform_keyvault.id
+  content_type = "client-secret" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
