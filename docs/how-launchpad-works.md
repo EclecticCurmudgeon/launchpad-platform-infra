@@ -6,7 +6,7 @@
 > per environment, and its deployment, then keeps it running, promoted and
 > updated, with every step automated, versioned and audited.
 
-Current as of platform **v0.9.0** (2026-11-19). Each process has its own
+Current as of platform **v0.12.0** (2026-11-22). Each process has its own
 page in [`processes/`](./processes/README.md); this page is the map.
 
 ## Executive summary (the elevator pitch)
@@ -244,7 +244,7 @@ back to the chat. It can't act on its own. [Chat](./processes/chat.md)
 The shared cluster is Terraform in `launchpad-platform-infra/cluster/`:
 **Plan Cluster** shows the change, **Apply Cluster** applies only that
 reviewed plan. Changes that affect apps (pipeline steps, modules) are released
-as a **tag** (`v0.9.0`): templates point at it, and existing apps move to it
+as a **tag** (`v0.12.0`): templates point at it, and existing apps move to it
 with `scripts/bump-platform-ref.sh`, so a platform change reaches an app
 only when you choose. [Cluster apply](./processes/cluster-apply.md),
 [release](./processes/release-platform.md)
@@ -259,6 +259,7 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 | Pipelines | No stored cloud credentials. GitHub Actions: each run's OIDC token is exchanged for Azure access (federated credentials). Azure DevOps: a workload-identity service connection, the same idea. Cross-repo access through narrow GitHub Apps, 1-hour tokens per run |
 | Apps | No passwords or connection-string secrets for Azure resources: each environment has its own managed identity, granted only on its own resources |
 | Secrets that must exist (GitHub App keys, PAT, Anthropic key, Cloudflare token) | In the platform Key Vault or GitHub secrets, entered at hidden prompts, masked in logs, never in docs or commits. [Secret seeding](./processes/secret-seeding.md) |
+| Code and dependencies | Every repo runs gitleaks over its full history, Dependabot, and (Terraform) tflint and checkov; each built image is scanned with Trivy, and a fixable critical finding stops it deploying. [Security checks](./processes/security-checks.md) |
 | Destructive actions | Typed confirmations, dry runs, removal only on confirmation, cluster apply only of a reviewed plan |
 
 ### Identities at a glance

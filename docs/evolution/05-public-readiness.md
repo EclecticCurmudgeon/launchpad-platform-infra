@@ -1,5 +1,8 @@
 # 5. Public readiness and security report
 
+> **Re-run 2026-11-22:** see [09 Phase 6 readiness report](./09-phase6-readiness.md)
+> for the current status of every finding below.
+
 Audit date 2026-11-16. Scope: the five Launchpad repos (current tree and all
 refs of their history), Terraform state storage settings, the live ingress
 configuration, container builds and dependencies. Generated app repos

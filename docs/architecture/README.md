@@ -73,7 +73,7 @@ the code it describes:
   sequence to actually run the demo.
 - `launchpad-dotnet-app-template/docs/`, `launchpad-app-infra-template/docs/`
   — the two per-app templates.
-- `launchpad-gitops/docs/` — the ApplicationSet and instance-metadata shape.
+- `launchpad-gitops/docs/` — the App-of-Apps layout (`applications/<app>/<env>/`) and instance-metadata shape.
 - `launchpad-platform-api/docs/` — the orchestrator and MCP server.
 
 This project also has a set of design documents in the user's Claude

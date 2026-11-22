@@ -33,7 +33,16 @@ engagement) and §9 (the open issue).
 
 ## 1. State in 90 seconds
 
-> **Current (2026-11-19): platform v0.10.0 (evolution Phase 2).** Every app
+> **Current (2026-11-22): platform v0.12.0, every evolution phase done.**
+> ArgoCD deploys apps through the root Application `launchpad-apps-root`, which
+> syncs `launchpad-gitops/applications/<app>/<env>/application.yaml`
+> (App-of-Apps; the ApplicationSet and `manifests/` are gone; ledger 82–83).
+> Phase 6/7 re-ran the security audit: no secrets in any ref, state storage
+> hardened, 0 npm advisories. What remains (identifiers, commit address,
+> Dependabot backlog, two `import` blocks, the unversioned demo kit) is in
+> [`../evolution/09-phase6-readiness.md`](../evolution/09-phase6-readiness.md). No apps are deployed.
+>
+> **Earlier (2026-11-19): platform v0.10.0 (evolution Phase 2).** Every app
 > environment's Terraform is the shared `modules/app-environment`; an app's
 > infrastructure folder is a thin `main.tf`, an app-owned `custom.tf` and
 > `environments/`. Each app chooses its repo layout (`split` = `<app>-src` +
@@ -628,6 +637,7 @@ resolve.
 | 81 | Security scanning | `aquasecurity/trivy-action` tags were hijacked in March 2026, so a tag-pinned action is not trustworthy. checkov's first run on platform-infra reported 85 findings, mostly cost or network-isolation items for a POC. gitleaks flags `secretProviderClassName:` lines in gitops (the key contains "secret") | Scanners are release binaries checked against their sha256. checkov runs against `.checkov.baseline`, so only new findings fail (verified with a deliberately insecure resource). gitops `.gitleaks.toml` allowlists exactly that key |
 | 82 | ArgoCD / App-of-Apps | An automated sync that would leave an Application with **no resources** is refused ("Skipping sync attempt …: auto-sync will wipe out all resources"). With the root app, destroying or decommissioning the **last** app left its Application and workloads running (G4 rehearsal, 2026-11-21; the ApplicationSet never hit this). | `syncPolicy.automated.allowEmpty: true` on `launchpad-apps-root` (`cluster/argocd.tf`). By hand until applied: `kubectl -n argocd delete application <app>-<env>` (its finalizer removes the workloads). |
 | 83 | ArgoCD / ApplicationSet removal | Deleting an ApplicationSet normally garbage-collects its Applications, and their resources finalizer deletes the workloads. `kubectl delete applicationset … --cascade=orphan` removes only the owner reference; another manager (the root app) then adopts the Applications by name, keeping their UIDs and pods (G5, 2026-11-21: 5 pod UIDs and 2 Application UIDs unchanged). | `apply-cluster.yml` hand-off step. |
+| 84 | Plans vs live state | The evolution plan listed N2 (state storage hardening) as pending for a week after `scripts/bootstrap-platform.sh` had already applied it (2026-11-16): the plan was written as "Terraform, owner applies", but the state account can't be in Terraform (it holds Terraform's own backend), so the bootstrap script became its code. Check the live setting (`az storage account show`, `blob-service-properties show`, `az lock list`) before re-planning an item a plan calls open. |
 
 ---
 
