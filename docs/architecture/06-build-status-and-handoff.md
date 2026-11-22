@@ -17,6 +17,12 @@ milestone.
 * **Phase 7 (handoff):** how-launchpad-works, the demo guide, prerequisites
   (P11 done), process pages, CLAUDE.md and this file updated to the
   implemented state.
+* **Later the same day (develop):** R2 `import` blocks removed (#82); R3
+  `BASE_DOMAIN` (platform-api #37 + ConfigMap #83: **apply the cluster
+  ConfigMap before platform-api's next main deploy**); R1 dependency refresh
+  (platform-api #38, renderer #84, .NET 10 LTS template #29, live-tested on
+  throwaway `dn10t`, torn down); job guard for overlapping app-wide jobs
+  (platform-api #39, ledger 85).
 * **Open, see the report:** D5 (which repos go public), S5 commit address
   (owner), S4/R3 identifiers as variables, R2 `import` blocks, R1 24
   Dependabot PRs (major versions; the Terraform provider ones need cluster

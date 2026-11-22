@@ -62,7 +62,16 @@ No value is reproduced here; findings name files and settings only.
 | infra template | azurerm 4→5 | High: goes with the platform-infra provider upgrade. |
 | .NET template | .NET 8→11 images, SqlClient 7, StackExchange.Redis 3 | Medium: changes every new app's runtime; needs a scaffold live test. |
 
-Recommendation: a dedicated "dependency refresh" phase. Do the npm and .NET
+**Progress (2026-11-22, in develop):**
+
+| Done | Where |
+|---|---|
+| platform-api and portal: all 11 (incl. TypeScript 7, React 19 + Vite 8, jose 6, Octokit 22, js-yaml 5, node:26-alpine); tests, local smoke test, `--no-push` image build | platform-api #38 |
+| renderer js-yaml 5: rendered files byte-identical | platform-infra #84 |
+| .NET template: **.NET 10 LTS** (not 11 STS; .NET 8 support ended 2026-11-10), live-tested with sql, servicebus, redis, keyvault on a throwaway app | .NET template #29 |
+| Still open: the 7 Terraform provider majors + the infra template's azurerm 5 (each needs a cluster plan and owner apply), SqlClient 7 and StackExchange.Redis 3 (each needs a passwordless-auth live test) | commented on each PR |
+
+Original recommendation: a dedicated "dependency refresh" phase. Do the npm and .NET
 ones first (no cluster impact), then the Terraform providers one at a time,
 each with a cluster plan the owner applies. Until then, configure Dependabot
 to ignore major versions for the Terraform providers, so the list only shows
@@ -109,7 +118,7 @@ updated in this change.
 | S5: set the no-reply address for future commits on this workstation: `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com` (the ID is shown at github.com/settings/emails) | publication | owner |
 | R3 ✅ in develop (API `BASE_DOMAIN`); S4: the remaining domain defaults (workflow/pipeline `BASE_DOMAIN` inputs, `cluster/variables.tf`) and placeholders in docs examples | publishing platform-infra | Claude (develop PRs) |
 | R2: remove the two `import` blocks | fresh-tenant bootstrap | **done in develop** (platform-infra PR after #81); reaches main with the next develop→main PR; Plan Cluster should show no change |
-| R1: dependency refresh | staying current | Claude (PRs); owner applies cluster plans |
+| R1: dependency refresh: npm, renderer and .NET 10 ✅ in develop; Terraform providers, SqlClient 7, Redis 3 remain | staying current | Claude (PRs); owner applies cluster plans |
 | After publishing: turn on GitHub secret scanning, push protection and branch protection | public repos | owner (repository settings) |
 | Demo kit (R4): refresh it, version it, or retire it in favour of the demo guide | demos | owner decides |
 | 85 baselined checkov findings | hardening beyond the POC | owner decides scope ([security checks](../processes/security-checks.md)) |
