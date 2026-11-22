@@ -110,13 +110,25 @@ v2 portal features since v0.7.0. It was scanned (no secrets) but not changed.
 The maintained demo procedure is [`poc-demo-guide.md`](../poc-demo-guide.md),
 updated in this change.
 
+## Publication security review (2026-11-22)
+
+Done before D5, for what changes when a repo is public:
+
+| Risk | Finding |
+|---|---|
+| Fork PRs running workflows with secrets or Azure access | none: every `pull_request` workflow has `permissions: contents: read` and no `secrets.*`; no `pull_request_target`/`workflow_run`; no self-hosted runners |
+| OIDC trust reachable from a fork | none: `launchpad-cluster-apply` trusts `refs/heads/main` and `develop`, `launchpad-app-workflows` trusts platform-api `main` and the Azure DevOps service connection, the orchestrator only the cluster service account |
+| Personal data in history | no real IP addresses (only `203.0.113.0/24` examples); owner name and personal email only as commit author (S5/D6) |
+| Generated app repos | created `private: true` (platform-api `src/github/templates.ts`) |
+| Secrets in any ref | none (gitleaks, above) |
+
 ## What remains
 
 | Item | Needed for | Who |
 |---|---|---|
-| Decide D5 (which repos go public) | any publication | owner |
+| D5 **decided 2026-11-22**: platform-infra, platform-api and both templates public; gitops and generated app repos private. Run `scripts/publish-repos.sh --apply` (prerequisite P13: visibility, secret scanning + push protection, branch protection, fork-PR approval) | publication | **owner runs** (visibility changes are outward-facing; Claude's tooling refuses them) |
 | S5: set the no-reply address for future commits on this workstation: `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com` (the ID is shown at github.com/settings/emails) | publication | owner |
-| R3 ✅ in develop (API `BASE_DOMAIN`); S4: the remaining domain defaults (workflow/pipeline `BASE_DOMAIN` inputs, `cluster/variables.tf`) and placeholders in docs examples | publishing platform-infra | Claude (develop PRs) |
+| R3 ✅ in develop (API `BASE_DOMAIN`). S4 **accepted 2026-11-22**: the remaining domain/owner values are this deployment's defaults (`cluster/variables.tf`, workflow/pipeline inputs, docs), which a fork overrides; the domain is public DNS and none is a credential | — | — |
 | R2: remove the two `import` blocks | fresh-tenant bootstrap | **done in develop** (platform-infra PR after #81); reaches main with the next develop→main PR; Plan Cluster should show no change |
 | R1: dependency refresh: npm, renderer and .NET 10 ✅ in develop; Terraform providers, SqlClient 7, Redis 3 remain | staying current | Claude (PRs); owner applies cluster plans |
 | After publishing: turn on GitHub secret scanning, push protection and branch protection | public repos | owner (repository settings) |
@@ -127,11 +139,11 @@ updated in this change.
 
 | Repo | Ready for public? | Blocking items |
 |---|---|---|
-| `launchpad-platform-infra` | **Nearly** | S4 (domain defaults, examples in docs), S5 (R2 fixed in develop) |
-| `launchpad-platform-api` | **Nearly** | S5 (R3 fixed in develop) |
-| `launchpad-app-infra-template` | **Yes, after S5** | owner name only in `uses:`/`resources` lines, which point at the public platform repo by design |
-| `launchpad-dotnet-app-template` | **Yes, after S5** | as above |
-| `launchpad-gitops` | **Keep private** | live identifiers by design |
+| `launchpad-platform-infra` | **Yes** | publish with P13; S5 is a privacy choice, not a blocker |
+| `launchpad-platform-api` | **Yes** | publish with P13 |
+| `launchpad-app-infra-template` | **Yes** (P13) | owner name only in `uses:`/`resources` lines, which point at the public platform repo by design |
+| `launchpad-dotnet-app-template` | **Yes** (P13) | as above |
+| `launchpad-gitops` | **Keep private** | security: a public map of every app's hostnames, identities and Key Vault names while the ingress allowlist is open |
 | generated app repos | **Keep private** | per-app identifiers |
 
 No visibility was changed.
