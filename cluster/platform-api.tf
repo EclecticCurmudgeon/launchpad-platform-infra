@@ -83,6 +83,7 @@ resource "kubernetes_config_map" "platform_api" {
     AZURE_SUBSCRIPTION_ID        = data.azurerm_client_config.current.subscription_id
     AKS_OIDC_ISSUER_URL          = azurerm_kubernetes_cluster.this.oidc_issuer_url
     CHART_VERSION                = var.app_chart_version
+    BASE_DOMAIN                  = var.base_domain
     APP_AZURE_CLIENT_ID          = data.azuread_application.app_workflows.client_id
     APP_WORKFLOWS_OBJECT_ID      = data.azuread_application.app_workflows.object_id
     ORCHESTRATOR_AZURE_CLIENT_ID = azuread_application.orchestrator.client_id

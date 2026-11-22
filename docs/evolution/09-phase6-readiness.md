@@ -75,9 +75,9 @@ name the existing `launchpad-platform-api` and `launchpad-agent-caller`
 applications by object ID. The imports happened in Phase 7, so the blocks do
 nothing on this tenant; on a fresh tenant the plan fails because the objects
 don't exist. Removing them changes nothing in this tenant's plan (Terraform
-ignores an `import` block once the address is in state). Left as is here
-because it changes cluster code; proposed as a separate PR with a Plan
-Cluster on `main`.
+ignores an `import` block once the address is in state). **Fixed** in
+platform-infra #82 (develop): the blocks are gone; the next Plan Cluster on
+`main` should show no change from it.
 
 ### R3. The domain is hard-coded in platform-api's source
 
@@ -85,8 +85,12 @@ Cluster on `main`.
 `src/orchestrator.ts`, two MCP tool descriptions and the chat system prompt
 spell out `launchpad.<domain>`. Platform-infra already has it as a variable
 (`base_domain`, default in `cluster/variables.tf`; pipeline/workflow input
-`BASE_DOMAIN`). A `BASE_DOMAIN` setting in the API's config, passed from
-`cluster/platform-api.tf`, would make the API tenant-neutral.
+`BASE_DOMAIN`). **Fixed** in develop: platform-api #37 adds a required
+`BASE_DOMAIN` setting (no domain left in `src/`; `tools.md` uses
+`launchpad.example.com`), and platform-infra passes `var.base_domain` into the
+`platform-api-config` ConfigMap. **Deploy order:** the ConfigMap change must be
+applied (Plan + Apply Cluster) before platform-api's next develop→main merge
+deploys, or the new pod fails its config check (the old one keeps serving).
 
 ### R4. The demo kit isn't under version control
 
@@ -103,7 +107,7 @@ updated in this change.
 |---|---|---|
 | Decide D5 (which repos go public) | any publication | owner |
 | S5: set the no-reply address for future commits on this workstation: `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com` (the ID is shown at github.com/settings/emails) | publication | owner |
-| S4 + R3: domain and owner as variables in the remaining code (API config, workflow and pipeline defaults); placeholders in docs examples | publishing platform-infra, platform-api | Claude (develop PRs) |
+| R3 ✅ in develop (API `BASE_DOMAIN`); S4: the remaining domain defaults (workflow/pipeline `BASE_DOMAIN` inputs, `cluster/variables.tf`) and placeholders in docs examples | publishing platform-infra | Claude (develop PRs) |
 | R2: remove the two `import` blocks | fresh-tenant bootstrap | **done in develop** (platform-infra PR after #81); reaches main with the next develop→main PR; Plan Cluster should show no change |
 | R1: dependency refresh | staying current | Claude (PRs); owner applies cluster plans |
 | After publishing: turn on GitHub secret scanning, push protection and branch protection | public repos | owner (repository settings) |
@@ -114,8 +118,8 @@ updated in this change.
 
 | Repo | Ready for public? | Blocking items |
 |---|---|---|
-| `launchpad-platform-infra` | **Nearly** | S4 (domain defaults, examples in docs), R2, S5 |
-| `launchpad-platform-api` | **Nearly** | R3, S5 |
+| `launchpad-platform-infra` | **Nearly** | S4 (domain defaults, examples in docs), S5 (R2 fixed in develop) |
+| `launchpad-platform-api` | **Nearly** | S5 (R3 fixed in develop) |
 | `launchpad-app-infra-template` | **Yes, after S5** | owner name only in `uses:`/`resources` lines, which point at the public platform repo by design |
 | `launchpad-dotnet-app-template` | **Yes, after S5** | as above |
 | `launchpad-gitops` | **Keep private** | live identifiers by design |
