@@ -20,16 +20,20 @@ platform" at the end).
 ```mermaid
 flowchart LR
   P[Portal / chat / agent] --> API[platform-api]
-  API --> GH[GitHub: app-src, app-infra repos, workflows]
-  GH --> AZ[Azure: per-env resources via Terraform]
-  GH --> GO[launchpad-gitops]
-  GO --> CD[ArgoCD] --> K[AKS: app-env namespace]
+  API --> GH[GitHub: the app's repos]
+  GH --> PL[Pipelines: Azure DevOps or GitHub Actions]
+  PL --> AZ[Azure: per-env resources via Terraform]
+  PL --> GO[launchpad-gitops: applications/app/env/]
+  GO --> CD[ArgoCD root app] --> K[AKS: app-env namespace]
   K --> U[https://app-env.launchpad.grot.io]
 ```
 
 ## 0. Before the demo (5 minutes)
 
-1. **Your IP on the allowlist** (from `launchpad-platform-infra`; fish):
+1. **Reachability:** the portal must answer from your network. If the
+   ingress allowlist has been narrowed (GitHub variable `ALLOWED_CIDRS`), add
+   your network from `launchpad-platform-infra` (fish); note that it replaces
+   the list with your current IP:
    ```fish
    cd ~/code/launchpad/launchpad-platform-infra; ./scripts/allow-my-ip.sh
    ```
@@ -47,21 +51,32 @@ flowchart LR
 ## 1. Scaffold an app (about 10 minutes)
 
 Portal → **Apps → New app** (or **Run → scaffold_service**): `appName` =
-your demo name, `resources` = `storage`, `keyvault`. **Run**.
+your demo name, `resources` = `storage`, `keyvault`. Two choices worth
+showing (defaults in brackets):
+* `pipelines` (`azure-devops`) or `github`: where the app's build and
+  environment pipelines run. The repos are on GitHub either way.
+* `repoLayout` (`split`: `<app>-src` + `<app>-infra`) or `single`: one repo
+  `<app>` with the infrastructure in `infrastructure/`.
 
-The **Jobs** page opens on the job. Under **Activity** you watch it live:
-the source repo's first build (`az acr build`), the infra repo's
-`create-environment` (Terraform, then the gitops commit), and the `ci`
-namespace's pods starting, with their events.
+**Run**. The **Jobs** page opens on the job. Under **Activity** you watch it
+live: the first build (`az acr build`), `create-environment` (Terraform, then
+the gitops commit), and the `ci` namespace's pods starting, with their
+events. With Azure DevOps the runs also appear in the `grot-launchpad`
+project under Pipelines.
 
 Show: `https://<app>-ci.launchpad.grot.io/` (JSON hello),
 `/health/dependencies` (storage and Key Vault reached as the environment's
-own identity), and on GitHub the two new repos `<app>-src` / `<app>-infra`.
+own identity), on GitHub the new repos (`<app>-src` / `<app>-infra`, or
+`<app>`), and in `launchpad-gitops` the deployment record
+`applications/<app>/ci/` (`application.yaml`, `values.yaml`,
+`instance.yaml`): ArgoCD's root Application `launchpad-apps-root` turned that
+file into the `<app>-ci` Application.
 
 ## 2. Ship a change (about 3 minutes)
 
-Edit the message in `<app>-src/src/Program.cs` and push to `main` (any Git
-client, or GitHub's web editor). **Build and deploy** builds the image once
+Edit the message in `src/Program.cs` (in `<app>-src`, or `<app>` for the
+single layout) and push to `main` (any Git client, or GitHub's web editor).
+The build pipeline builds the image once
 and deploys it to `ci`; the Apps page shows the new image tag, Synced /
 Healthy, within a few minutes.
 
@@ -120,7 +135,7 @@ or MCP Inspector with a token from `scripts/get-caller-token.sh`).
 ## 10. Clean up (about 10 minutes)
 
 **Apps → Decommission…** (dry run first: it lists repos, environments,
-credentials and the gitops folder), then again with `dryRun` off and the
+credentials, pipelines and the gitops folders), then again with `dryRun` off and the
 name typed. Each environment's resource group and namespace are deleted,
 then the repos.
 
@@ -137,7 +152,7 @@ then the repos.
 
 ## Fresh platform (one-time, not part of the demo)
 
-[Prerequisites](./prerequisites.md) P0-P10, then
+[Prerequisites](./prerequisites.md) P0-P12, then
 [platform bootstrap](./processes/platform-bootstrap.md) and
 [cluster apply](./processes/cluster-apply.md) with `bootstrap=true`. The
 v1 guide (manual, laptop-hosted API) is kept in

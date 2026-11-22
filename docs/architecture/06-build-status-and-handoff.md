@@ -1,11 +1,28 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-21 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-22 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-21 (later): v0.12.0, Phase 4 done (read this first)
+## Update 2026-11-22: evolution Phase 6/7 done (read this first)
+
+* v0.12.0 is on `main` in all five repos (owner merged 2026-11-21);
+  platform-api `791546b` rolled out healthy.
+* **Phase 6 (verification):** audit re-run,
+  [`../evolution/09-phase6-readiness.md`](../evolution/09-phase6-readiness.md).
+  gitleaks over every ref of the five repos: 0 findings; CI scans green on
+  main and develop; 0 npm advisories; state storage hardened (N2 was already
+  done by `bootstrap-platform.sh` on 2026-11-16; ledger 84).
+* **Phase 7 (handoff):** how-launchpad-works, the demo guide, prerequisites
+  (P11 done), process pages, CLAUDE.md and this file updated to the
+  implemented state.
+* **Open, see the report:** D5 (which repos go public), S5 commit address
+  (owner), S4/R3 identifiers as variables, R2 `import` blocks, R1 24
+  Dependabot PRs (major versions; the Terraform provider ones need cluster
+  plans), R4 demo kit (unversioned, stale).
+
+## Update 2026-11-21 (later): v0.12.0, Phase 4 done
 
 * **G6:** every pipeline (both systems) and platform-api use
   `launchpad-gitops/applications/<app>/<env>/` only; `manifests/` and the

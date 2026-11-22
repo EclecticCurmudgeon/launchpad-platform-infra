@@ -10,7 +10,11 @@ Every app environment is deployed by ArgoCD from one shared Helm chart,
 runs whenever `chart/` changes on `main`: it lints the chart and publishes
 the version written in `chart/Chart.yaml`, unless that version already exists
 (published versions are never overwritten). Apps move to a new chart version
-when the ApplicationSet's `app_chart_version` is changed.
+when `app_chart_version` (`cluster/variables.tf`) and `APP_CHART_VERSION`
+(`tools/render-values/render.mjs`) are raised together: each environment's
+`application.yaml` in `launchpad-gitops` pins its chart version
+(`targetRevision`), so new environments get the new version and existing ones
+keep theirs until their `application.yaml` is re-rendered.
 
 ## Workflow
 

@@ -31,7 +31,7 @@ flowchart LR
   P9 --> P11[P11 platform admins group]
 ```
 
-| # | Item | Status (2026-10-30) |
+| # | Item | Status (2026-11-22) |
 |---|---|---|
 | P0 | Accounts and rights | done |
 | P1 | Workstation tools | done |
@@ -44,7 +44,7 @@ flowchart LR
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | done (2026-11-01) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
-| P11 | Entra group `launchpad-platform-admins` | not yet (Phase 8) |
+| P11 | Entra group `launchpad-platform-admins` | done (Phase 8, v0.8.0; `PLATFORM_ADMINS_GROUP_ID` set) |
 | P12 | Azure DevOps organization connected to Entra, Azure Pipelines GitHub App, service connections, Terraform identity | done 2026-11-16 (GitHub connection `github.com_EclecticCurmudgeon`, Azure connection `launchpad-azure`) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and

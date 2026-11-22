@@ -9,7 +9,7 @@ credentials or repository settings and therefore wait for the owner.
 | # | Work | Repo | Approval |
 |---|---|---|---|
 | N1 | Close the ingress allowlist (S1) | live setting | **owner runs** `./scripts/allow-my-ip.sh` |
-| N2 | State storage hardening as Terraform: versioning, soft delete, TLS 1.2, shared key off, delete lock (S2) | platform-infra (bootstrap) | **yes**: plan reviewed, owner applies |
+| N2 | State storage hardening as Terraform: versioning, soft delete, TLS 1.2, shared key off, delete lock (S2) | platform-infra (bootstrap) | **yes**: plan reviewed, owner applies. **Done 2026-11-16** in `scripts/bootstrap-platform.sh` (the state account's code; verified live 2026-11-22) |
 | N3 | Dependency upgrades and npm advisories (S3) | platform-api | PR review. **Done 2026-11-20:** 12 advisories → 0 (express 5, zod 4; platform-api #15) |
 | N4 | `.gitignore` fixes, remove stale `applicationset.yaml` (S7) | all | PR review. **Done 2026-11-20** (gitops #1, platform-infra #59, platform-api #17, templates #14) |
 | N5 | CI security checks: gitleaks, Dependabot, tflint/checkov, Trivy (S6) | all | PR review. **Done 2026-11-20, released in v0.10.1** (`docs/processes/security-checks.md`; 85 existing checkov findings baselined and triaged) |
@@ -66,6 +66,11 @@ connections, Terraform identity in the organization).
 Re-run the audit, gitleaks over full history, final readiness report, update
 `how-launchpad-works.md`, the handoff doc, the demo kit and the process pages
 to the implemented state.
+
+**Done 2026-11-22:** [09-phase6-readiness.md](./09-phase6-readiness.md). gitleaks over
+every ref: 0 findings; S2/S3/S6-scanning/S7 closed; S1 accepted; open items are
+S4/R3 (identifiers), S5 (commit address, owner), R1 (Dependabot backlog), R2
+(`import` blocks), R4 (demo kit, unversioned, not changed).
 
 ## Manual intervention requirements
 
