@@ -114,9 +114,9 @@ is the caller's secret (since 2026-10-29). The old hand-made caller secret
 (`be51e0c6…`) no longer exists (checked 2026-11-01: the caller app has only
 the `terraform-managed` secret).
 
-**Steps:** none on this tenant. On a **fresh** tenant, remove the two
-`import` blocks from `cluster/entra-apps.tf` (they point at this tenant's
-object ids) and Apply Cluster creates both apps. The commands below are the
+**Steps:** none. Apply Cluster creates both apps on a fresh tenant (the
+Phase 7 `import` blocks that pointed at this tenant's object ids were
+removed on 2026-11-22, once both apps were in state). The commands below are the
 original manual route, kept for reference:
 ```fish
 az ad app create --display-name launchpad-platform-api

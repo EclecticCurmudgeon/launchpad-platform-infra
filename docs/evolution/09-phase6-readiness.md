@@ -104,7 +104,7 @@ updated in this change.
 | Decide D5 (which repos go public) | any publication | owner |
 | S5: set the no-reply address for future commits on this workstation: `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com` (the ID is shown at github.com/settings/emails) | publication | owner |
 | S4 + R3: domain and owner as variables in the remaining code (API config, workflow and pipeline defaults); placeholders in docs examples | publishing platform-infra, platform-api | Claude (develop PRs) |
-| R2: remove the two `import` blocks | fresh-tenant bootstrap | Claude (PR); owner merges to main; Plan Cluster shows no change |
+| R2: remove the two `import` blocks | fresh-tenant bootstrap | **done in develop** (platform-infra PR after #81); reaches main with the next develop→main PR; Plan Cluster should show no change |
 | R1: dependency refresh | staying current | Claude (PRs); owner applies cluster plans |
 | After publishing: turn on GitHub secret scanning, push protection and branch protection | public repos | owner (repository settings) |
 | Demo kit (R4): refresh it, version it, or retire it in favour of the demo guide | demos | owner decides |
