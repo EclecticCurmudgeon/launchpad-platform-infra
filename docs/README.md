@@ -40,7 +40,7 @@ when written; superseded by the pages above.
 
 | Symptom | See |
 |---|---|
-| `kubernetes`/`helm` provider auth fails on a from-scratch cluster | [cluster.md § Local apply](./cluster.md#local-apply-alternative--also-how-you-destroy) (stage the first apply) |
+| `kubernetes`/`helm` provider auth fails on a from-scratch cluster | [cluster.md § Local apply](./cluster.md#local-apply-also-how-you-destroy) (stage the first apply) |
 | Storage account or Key Vault name collision / length error | [modules.md § Naming](./modules.md#naming) |
 | Pod stuck `ContainerCreating` waiting on a CSI volume | [chart.md § Secrets troubleshooting](./chart.md#secrets-troubleshooting) |
 | A plan shows changes nobody made | the ledger of expected diffs: [handoff §11](./architecture/08-claude-code-handoff.md#11-consolidated-gotcha-ledger) (34, 87, 88) |
