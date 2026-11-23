@@ -57,7 +57,7 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 ## Current open items (2026-11-22)
 
 The list is in `docs/evolution/09-phase6-readiness.md` → "What remains":
-decide which repos go public (D5), the no-reply commit address (S5, owner),
+publishing the four platform repos (D5 decided; the owner runs P13 as the very last step, after their own testing, so don't prompt for it), the no-reply commit address (S5, owner),
 identifiers as variables (S4/R3), the two `import` blocks in
 `cluster/entra-apps.tf` (R2), the Dependabot backlog (R1: don't merge the
 major Terraform provider bumps as-is), the unversioned demo kit (R4). The
