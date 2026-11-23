@@ -7,23 +7,14 @@
 #   launchpad-agent-caller   the client agents use (client credentials; its
 #                            secret is identity.tf's)
 #
-# The existing apps are imported, not recreated. Terraform owns their names
+# This tenant's existing apps were imported in Phase 7 (the `import` blocks
+# were removed once they were in state, 2026-11-22, so a fresh tenant simply
+# creates them). Terraform owns their names
 # and identifier URIs (what a fresh tenant would get); everything else on the
 # existing apps (owners, notes, any portal edits) is left as it is. The
 # Platform.Operate scope and the portal's pre-authorization are separate
 # resources (portal.tf), so `api` is ignored here.
 # ---------------------------------------------------------------------------
-
-import {
-  to = azuread_application.platform_api
-  id = "/applications/b3042e58-3c9f-48a9-bc6a-474cbf48ec89"
-}
-
-import {
-  to = azuread_application.agent_caller
-  id = "/applications/b8f3edb1-936f-4fd8-98e5-44984a86d90a"
-}
-
 
 resource "azuread_application" "platform_api" {
   display_name    = "launchpad-platform-api"

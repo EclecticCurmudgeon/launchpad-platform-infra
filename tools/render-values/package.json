@@ -4,8 +4,16 @@
   "private": true,
   "description": "Renders an app environment's chart values.yaml + instance.yaml for launchpad-gitops (used by the create-environment workflow).",
   "type": "module",
-  "bin": { "render-values": "./cli.mjs" },
-  "scripts": { "test": "node --test" },
-  "engines": { "node": ">=20" },
-  "dependencies": { "js-yaml": "^4.1.0" }
+  "bin": {
+    "render-values": "./cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "js-yaml": "^5.5.0"
+  }
 }

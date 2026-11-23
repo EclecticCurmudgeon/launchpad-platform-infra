@@ -31,7 +31,7 @@ flowchart LR
   P9 --> P11[P11 platform admins group]
 ```
 
-| # | Item | Status (2026-10-30) |
+| # | Item | Status (2026-11-22) |
 |---|---|---|
 | P0 | Accounts and rights | done |
 | P1 | Workstation tools | done |
@@ -44,8 +44,9 @@ flowchart LR
 | P8 | `launchpad-platform-api` repo private key secret (variables now automated by bootstrap) | done |
 | P9 | Anthropic API key | done (2026-11-01) |
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
-| P11 | Entra group `launchpad-platform-admins` | not yet (Phase 8) |
+| P11 | Entra group `launchpad-platform-admins` | done (Phase 8, v0.8.0; `PLATFORM_ADMINS_GROUP_ID` set) |
 | P12 | Azure DevOps organization connected to Entra, Azure Pipelines GitHub App, service connections, Terraform identity | done 2026-11-16 (GitHub connection `github.com_EclecticCurmudgeon`, Azure connection `launchpad-azure`) |
+| P13 | Publish the four platform repos (`scripts/publish-repos.sh --apply`) | **owner runs it as the very last step**, after their own verification and testing (decided 2026-11-23; gitops stays private) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
@@ -114,9 +115,9 @@ is the caller's secret (since 2026-10-29). The old hand-made caller secret
 (`be51e0c6…`) no longer exists (checked 2026-11-01: the caller app has only
 the `terraform-managed` secret).
 
-**Steps:** none on this tenant. On a **fresh** tenant, remove the two
-`import` blocks from `cluster/entra-apps.tf` (they point at this tenant's
-object ids) and Apply Cluster creates both apps. The commands below are the
+**Steps:** none. Apply Cluster creates both apps on a fresh tenant (the
+Phase 7 `import` blocks that pointed at this tenant's object ids were
+removed on 2026-11-22, once both apps were in state). The commands below are the
 original manual route, kept for reference:
 ```fish
 az ad app create --display-name launchpad-platform-api
@@ -364,3 +365,45 @@ settings; the GitHub App installation in the GitHub account settings
 (Applications); both service connections in project `grot-launchpad`; the federated
 credential `ado-grot-launchpad-grot-launchpad-launchpad-azure` on the
 `launchpad-app-workflows` app registration.
+
+## P13. Publish the platform repos (evolution Phase 6, D5)
+
+**Why.** The owner decided (2026-11-22) that the repos go public unless there
+is a security concern. The audit ([09 Phase 6 readiness](./evolution/09-phase6-readiness.md))
+found none for the four platform repos: no secrets in any ref, no real IP
+addresses, fork pull requests get no secrets or Azure access (every
+`pull_request` workflow is `contents: read` and secret-free; the federated
+credentials trust only `main`/`develop` refs and the cluster's service
+account), and generated app repos are created private. `launchpad-gitops`
+stays **private**: it holds no secrets but maps every app's hostnames,
+identities and Key Vault names, and the ingress allowlist is open. Changing
+visibility is outward-facing, so the owner runs it (Claude's tooling refuses).
+Publishing also turns on what GitHub's free plan only offers public repos:
+secret scanning with push protection and branch protection.
+
+**When.** Last, after everything else: the owner first does their own
+verification and testing of the released platform (decided 2026-11-23). Until
+then the repos stay private and nothing else depends on this step.
+
+**Steps** (fish or bash, from `launchpad-platform-infra`):
+```fish
+./scripts/publish-repos.sh            # check: current visibility and protections
+./scripts/publish-repos.sh --apply    # type 'publish' when asked
+```
+It makes `launchpad-platform-infra`, `launchpad-platform-api`,
+`launchpad-app-infra-template` and `launchpad-dotnet-app-template` public, then
+per repo: secret scanning + push protection, Dependabot alerts, branch
+protection on `main` and `develop` (pull request required, no required
+approvals, no force push, no deletion) and approval for workflows from
+outside contributors' fork PRs.
+
+**Verify:** `./scripts/publish-repos.sh` prints `visibility=public`,
+`secret-scanning=enabled`, `push-protection=enabled` and both branches
+protected for all four repos; `gh api repos/EclecticCurmudgeon/launchpad-gitops -q .visibility`
+still prints `private`.
+**Stored:** GitHub repository settings (visibility, Code security, Branches,
+Actions → fork pull request workflows).
+
+Note: commit history keeps the owner's name and personal email as commit
+author (decision D6: accept rather than rewrite history; use the no-reply
+address for new commits, see the readiness report S5).
