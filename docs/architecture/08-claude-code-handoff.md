@@ -33,7 +33,7 @@ engagement) and §9 (the open issue).
 
 ## 1. State in 90 seconds
 
-> **Current (2026-11-22): platform v0.12.0, every evolution phase done.**
+> **Current (2026-11-23): platform v0.13.0 on `main` (Phase 6/7, API `BASE_DOMAIN`, deps refresh, .NET 10, job guard), every evolution phase done.** Publishing the repos (P13) is the owner's last step, after their own testing.
 > ArgoCD deploys apps through the root Application `launchpad-apps-root`, which
 > syncs `launchpad-gitops/applications/<app>/<env>/application.yaml`
 > (App-of-Apps; the ApplicationSet and `manifests/` are gone; ledger 82–83).
