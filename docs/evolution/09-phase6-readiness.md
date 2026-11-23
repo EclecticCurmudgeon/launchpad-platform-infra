@@ -126,7 +126,7 @@ Done before D5, for what changes when a repo is public:
 
 | Item | Needed for | Who |
 |---|---|---|
-| D5 **decided 2026-11-22**: platform-infra, platform-api and both templates public; gitops and generated app repos private. Run `scripts/publish-repos.sh --apply` (prerequisite P13: visibility, secret scanning + push protection, branch protection, fork-PR approval) | publication | **owner runs** (visibility changes are outward-facing; Claude's tooling refuses them) |
+| D5 **decided 2026-11-22**: platform-infra, platform-api and both templates public; gitops and generated app repos private. Run `scripts/publish-repos.sh --apply` (prerequisite P13: visibility, secret scanning + push protection, branch protection, fork-PR approval) | publication | **owner runs it as the very last step**, after their own verification and testing (2026-11-23). Visibility changes are outward-facing; Claude's tooling refuses them |
 | S5: set the no-reply address for future commits on this workstation: `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com` (the ID is shown at github.com/settings/emails) | publication | owner |
 | R3 ✅ in develop (API `BASE_DOMAIN`). S4 **accepted 2026-11-22**: the remaining domain/owner values are this deployment's defaults (`cluster/variables.tf`, workflow/pipeline inputs, docs), which a fork overrides; the domain is public DNS and none is a credential | — | — |
 | R2: remove the two `import` blocks | fresh-tenant bootstrap | **done in develop** (platform-infra PR after #81); reaches main with the next develop→main PR; Plan Cluster should show no change |

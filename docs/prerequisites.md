@@ -46,7 +46,7 @@ flowchart LR
 | P10 | GitHub App `launchpad-env-dispatcher` | done (2026-10-31) |
 | P11 | Entra group `launchpad-platform-admins` | done (Phase 8, v0.8.0; `PLATFORM_ADMINS_GROUP_ID` set) |
 | P12 | Azure DevOps organization connected to Entra, Azure Pipelines GitHub App, service connections, Terraform identity | done 2026-11-16 (GitHub connection `github.com_EclecticCurmudgeon`, Azure connection `launchpad-azure`) |
-| P13 | Publish the four platform repos (`scripts/publish-repos.sh --apply`) | **owner to run** (decided 2026-11-22; gitops stays private) |
+| P13 | Publish the four platform repos (`scripts/publish-repos.sh --apply`) | **owner runs it as the very last step**, after their own verification and testing (decided 2026-11-23; gitops stays private) |
 
 Values that are **not** secret (ids, names) are fine in chat, docs and
 commit messages. Values that **are** secret (tokens, keys, `.pem` files) go
@@ -380,6 +380,10 @@ identities and Key Vault names, and the ingress allowlist is open. Changing
 visibility is outward-facing, so the owner runs it (Claude's tooling refuses).
 Publishing also turns on what GitHub's free plan only offers public repos:
 secret scanning with push protection and branch protection.
+
+**When.** Last, after everything else: the owner first does their own
+verification and testing of the released platform (decided 2026-11-23). Until
+then the repos stay private and nothing else depends on this step.
 
 **Steps** (fish or bash, from `launchpad-platform-infra`):
 ```fish
