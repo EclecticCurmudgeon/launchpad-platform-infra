@@ -27,7 +27,7 @@ flowchart LR
   end
   subgraph APPS["App environments"]
     R["app Terraform folder → modules/app-environment@vX.Y.Z"]
-    S[("&lt;app&gt;/&lt;env&gt;.tfstate")]
+    S[("{app}/{env}.tfstate")]
   end
   C -- "OIDC issuer, ACR, platform-api principal<br/>(pipeline variables)" --> R
   B -- "app state account, app identity" --> S

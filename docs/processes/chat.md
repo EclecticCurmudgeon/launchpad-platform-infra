@@ -28,7 +28,7 @@ sequenceDiagram
   U->>A: your message (+ results of drafts you ran)
   A->>C: system prompt + tool definitions + conversation (cached prefix)
   C-->>A: streamed text, tool calls
-  A-->>U: text as it arrives; tool calls become draft cards
+  A-->>U: text as it arrives, tool calls become draft cards
   A->>A: save conversation (blob, 30-day retention)
   U->>M: Run a draft (your token, audit log)
   M-->>U: result

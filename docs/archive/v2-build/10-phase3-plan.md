@@ -33,7 +33,7 @@ sequenceDiagram
   API->>SRC: create, configure (build starts)
   API->>INF: create, configure, dispatch create-environment(ci)
   INF->>WF: create-environment
-  WF->>WF: wait for first image; terraform apply (state app/ci)
+  WF->>WF: wait for first image, terraform apply (state app/ci)
   WF->>GO: commit manifests/app/ci/
   A->>A: deploy app-ci → https://app-ci.launchpad.grot.io
   Note over SRC,A: every push to app-src main
