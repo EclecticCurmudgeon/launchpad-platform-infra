@@ -43,6 +43,17 @@ resource "azurerm_storage_account" "chat" {
   shared_access_key_enabled       = false
   allow_nested_items_to_be_public = false
 
+  # Chat history: deleted blobs and containers recoverable for 7 days
+  # (CKV2_AZURE_38).
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+    container_delete_retention_policy {
+      days = 7
+    }
+  }
+
   depends_on = [time_sleep.wait_for_cluster_apply_blob_data]
 }
 
