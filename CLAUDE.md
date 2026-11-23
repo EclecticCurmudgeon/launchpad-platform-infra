@@ -15,8 +15,8 @@ Paths are relative to `launchpad-platform-infra/`.
 
 ## Current state (2026-11-23)
 
-* **v0.13.0 is live on `main`** in every repo (gitops unchanged). No apps are deployed.
-* **v0.14.0 is in progress on `develop`**: azurerm 5, azuread/kubernetes/helm 3, checkov fixes, SqlClient 7 + Redis 3 in the .NET template; `v0.14.0-rc.1` is tagged and being live-tested.
+* **v0.14.0 is tagged and live-tested** (azurerm 5, azuread/kubernetes/helm 3, checkov fixes, SqlClient 7 + Redis 3 in the .NET template); it reaches `main` through the open develop → main PRs. Until they merge, `main` and the cluster run v0.13.0.
+* No apps are deployed.
 * Release history: `docs/processes/release-platform.md` and the git tags.
 
 ## The repos
