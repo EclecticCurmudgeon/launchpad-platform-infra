@@ -232,6 +232,8 @@ fb2dae0).
 * **Storage soft delete in `modules/storage`** (checkov): with a module
   release, live-tested on an app.
 * **AKS auto-upgrade channel** (checkov): disruptive, the owner decides.
+* **Remove the v0.12 ApplicationSet hand-off step** from `apply-cluster.yml`
+  (a no-op since v0.12.0).
 * **The demo kit** (R4) is outside the repos and unversioned.
 * **13. Federated-credential cap.** 20 per identity on
   `launchpad-app-workflows` (about 10 GitHub apps); fine for the POC

@@ -9,9 +9,11 @@
 Every app's repos live on GitHub. Its pipelines (build, create, promote and
 destroy environments, apply settings) run in **Azure DevOps** or in **GitHub
 Actions**. platform-api works out which one for each existing app on its own:
-an app is on Azure DevOps when its `<app>-infra` repo has
-`pipelines/create-environment.yaml` and the `<app>-create-environment` pipeline
-exists in Azure DevOps. So the only real choice is where **new** apps go:
+an app is on Azure DevOps when its infra repo (`{app}-infra`, or `{app}` in
+the single layout) has a filled-in `pipelines/create-environment.yaml` and
+the `{app}-create-environment` pipeline exists in Azure DevOps. Which
+pipeline or workflow runs each operation:
+[where an app's operations run](./README.md#where-an-apps-operations-run). So the only real choice is where **new** apps go:
 
 * **Per app:** `scaffold_service` takes `pipelines: azure-devops | github`; in the
   portal it's the **pipelines** dropdown on the New app form. Both kinds run side
@@ -60,22 +62,22 @@ earlier choice if it was Azure DevOps (its GitHub workflows are already gone).
    default = "github"
    ```
 
-   Open a PR into `develop` and merge it.
+   Open a PR into `develop` and merge it; it reaches `main` with the next
+   `develop` → `main` PR.
 
-2. Plan, review, apply and restart (fish):
+2. Once it's on `main`: plan, review, apply and restart (fish):
 
    ```fish
    cd ~/code/launchpad/launchpad-platform-infra
-   gh workflow run plan-cluster.yml --ref develop
-   # open the run; its plan must show ONLY:
+   gh workflow run plan-cluster.yml --ref main
+   # open the run; its plan must show the ConfigMap change
    #   kubernetes_config_map.platform_api  ~ "NEW_APP_PIPELINES" = "azure-devops" -> "github"
-   #   (plus the harmless AKS upgrade_settings drift, ledger 34)
-   gh workflow run apply-cluster.yml --ref develop -f confirm=apply -f plan_run_id=<plan run id>
+   #   plus only the expected diffs in the ledger (34, 87, 88)
+   gh workflow run apply-cluster.yml --ref main -f confirm=apply -f plan_run_id=<plan run id>
    kubectl rollout restart deploy/platform-api -n launchpad-platform
    ```
 
-   Use `--ref develop` until develop is merged to main. Without it, GitHub runs
-   `main`'s code.
+   ([cluster apply](./cluster-apply.md); applies run from `main` only.)
 
 3. Check:
 
@@ -115,13 +117,11 @@ platform-api's identity in the organization). P12 is done.
 | The default | `cluster/variables.tf`: `new_app_pipelines`, `azure_devops_org_url`, `azure_devops_project` |
 | How it reaches platform-api | `cluster/platform-api.tf`, ConfigMap `platform-api-config` (`NEW_APP_PIPELINES`, `AZURE_DEVOPS_*`) |
 | What platform-api does with it | launchpad-platform-api `docs/azure-devops.md` |
-| Azure DevOps pipelines for an app | `provision-pipelines.md` |
+| Azure DevOps pipelines for an app | [provision pipelines](./provision-pipelines.md) |
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
 | A new app got the wrong kind of pipelines | pass `pipelines` explicitly; if you changed the default, the pod wasn't restarted: `kubectl rollout restart deploy/platform-api -n launchpad-platform` |
-| The plan wants to remove `AZURE_DEVOPS_*` keys | you planned `main`, which doesn't have the settings yet; plan with `--ref develop` |
-| scaffold fails: templates have no `pipelines/*.yaml` | the templates' `main` predates Azure DevOps callers; they've had them since v0.9.0 |
 | An Azure DevOps operation fails with HTTP 203/401 or `TF215106` | platform-api's access in Azure DevOps (P12, ledger 68): see `provision-pipelines.md` and launchpad-platform-api `docs/azure-devops.md` |

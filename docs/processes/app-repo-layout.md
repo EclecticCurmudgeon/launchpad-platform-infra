@@ -1,8 +1,8 @@
 # Choose an app's repo layout (one repo or two)
 
 > **In one sentence:** each new app chooses whether its code and
-> infrastructure live in two GitHub repos (`<app>-src` + `<app>-infra`, the
-> default) or one (`<app>`, with the infrastructure in `infrastructure/`).
+> infrastructure live in two GitHub repos (`{app}-src` + `{app}-infra`, the
+> default) or one (`{app}`, with the infrastructure in `infrastructure/`).
 
 ## Executive summary
 
@@ -38,16 +38,16 @@ flowchart LR
 In the portal: **Apps → New app → repoLayout**. The job's first steps say
 which layout was used ("repo layout: single (shop, infrastructure/)"), and
 `get_service_status`, `list_apps` and the app's card show it afterwards.
-`single` needs the repo name `<app>` to be free.
+`single` needs the repo name `{app}` to be free.
 
 | | split | single |
 |---|---|---|
-| Repos | `<app>-src`, `<app>-infra` | `<app>` |
-| Terraform | root of `<app>-infra` | `<app>/infrastructure/` |
-| Per-environment overrides | `<app>-infra/environments/` | `<app>/infrastructure/environments/` |
-| App's own extras | `<app>-infra/custom.tf` | `<app>/infrastructure/custom.tf` |
-| Pipeline callers | `pipelines/` in each repo | `<app>/pipelines/` (all five) |
-| Image | `<app>-src` | `<app>-src` |
+| Repos | `{app}-src`, `{app}-infra` | `{app}` |
+| Terraform | root of `{app}-infra` | `{app}/infrastructure/` |
+| Per-environment overrides | `{app}-infra/environments/` | `{app}/infrastructure/environments/` |
+| App's own extras | `{app}-infra/custom.tf` | `{app}/infrastructure/custom.tf` |
+| Pipeline callers | `pipelines/` in each repo | `{app}/pipelines/` (all five) |
+| Image | `{app}-src` | `{app}-src` |
 | Federated credentials (GitHub Actions apps) | 2 | 1 |
 
 ### Change the default
@@ -72,10 +72,10 @@ reviewed cluster apply plus a pod restart.
 | What | Where |
 |---|---|
 | The choice | `scaffold_service` input `repoLayout`; default `new_app_repo_layout` (`cluster/variables.tf`) → ConfigMap `NEW_APP_REPO_LAYOUT` |
-| How platform-api finds an app's repos | launchpad-platform-api `src/repoLayout.ts` (`<app>-infra` exists → split; `<app>` with `infrastructure/main.tf` → single) |
+| How platform-api finds an app's repos | launchpad-platform-api `src/repoLayout.ts` (`{app}-infra` exists → split; `{app}` with `infrastructure/main.tf` → single) |
 | How pipelines find the Terraform | Azure DevOps `pipelines/scripts/find-infra-dir.sh`; GitHub `wf-*` step *Find the Terraform folder* |
 | Azure DevOps pipelines per layout | `azure-devops/app` variable `repo_layout` |
-| Design | [`../evolution/07-phase2-plan.md`](../archive/evolution/07-phase2-plan.md) |
+| Design (history) | [archive/evolution/07-phase2-plan.md](../archive/evolution/07-phase2-plan.md) |
 
 ## Troubleshooting
 
@@ -84,4 +84,4 @@ reviewed cluster apply plus a pod restart.
 | "A repo named … already exists and isn't a Launchpad app" | choose another app name, or `repoLayout: split` |
 | "earlier scaffold used the … repo layout" | a resumed scaffold keeps its layout: pass the same `repoLayout`, or decommission first |
 | A push to `infrastructure/` started a build | the app's build caller predates v0.10.0 (no path filter): bump the app |
-| Tools say `<app>-src` not found for a single-repo app | `<app>/infrastructure/main.tf` is missing, so the app looks split: restore it from the template |
+| Tools say `{app}-src` not found for a single-repo app | `{app}/infrastructure/main.tf` is missing, so the app looks split: restore it from the template |
