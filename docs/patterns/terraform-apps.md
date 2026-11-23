@@ -25,7 +25,7 @@ Contents:
 3. [Principles](#3-principles)
 4. [State](#4-state)
 5. [Identity and authentication](#5-identity-and-authentication)
-6. [The app root: thin, per app repo](#6-the-app-root-thin-per-app-repo)
+6. [The app's Terraform folder: thin, per app repo](#6-the-apps-terraform-folder-thin-per-app-repo)
 7. [The `app-environment` module](#7-the-app-environment-module)
 8. [Resource modules: the menu](#8-resource-modules-the-menu)
 9. [Consuming platform releases](#9-consuming-platform-releases)
@@ -79,7 +79,7 @@ flowchart TB
 
 | Piece | How many | State | Runs as | Owned by |
 |---|---|---|---|---|
-| app root (`main.tf`, `variables.tf`, `outputs.tf`, `providers.tf`) | 1 per app | — | — | platform (template; rewritten by releases) |
+| the app's Terraform folder (`main.tf`, `variables.tf`, `outputs.tf`, `providers.tf`) | 1 per app | — | — | platform (template; rewritten by releases) |
 | `custom.tf`, `environments/*.tfvars` | 1 per app | — | — | the app |
 | one apply of that root | 1 per app per env | `<app>/<env>.tfstate` (app state account) | `launchpad-app-workflows` | — |
 | `modules/app-environment`, `modules/<type>` | 1 each | none | — | platform (released by tag) |
@@ -92,7 +92,7 @@ flowchart TB
 2. **Everything per environment.** Resource group, managed identity,
    federated credential, resources: environments share nothing in Azure.
    (§7)
-3. **Roots are thin, modules are thick.** The app root passes inputs to one
+3. **Roots are thin, modules are thick.** The app's Terraform folder passes inputs to one
    module call; the logic lives in versioned modules. (§6, §7)
 4. **Desired state is data.** What an environment contains comes from
    `descriptor.yaml` (`resources: [...]`), passed as a list; modules switch
@@ -110,16 +110,23 @@ flowchart TB
 
 ## 4. State
 
-| Account (resource group `launchpad-tfstate-rg`) | Container | Keys | Writer |
+**In short: one state file per app environment, and nothing app-wide.**
+
+| State | One per | Contains | Written by |
 |---|---|---|---|
-| app state account | `tfstate` | `<app>/<env>.tfstate` | `launchpad-app-workflows` |
+| `<app>/<env>.tfstate` (app state account, container `tfstate`) | app + environment | that environment's resource group, managed identity and resources | the app's environment pipeline, as `launchpad-app-workflows` |
+| `azure-devops/apps/<app>.tfstate` (**platform** state account) | app, Azure DevOps apps only | the app's Azure DevOps pipelines, environments and permissions; no Azure resources | the platform (`provision-pipelines.yml`), as `launchpad-cluster-apply` ([platform pattern §8](./terraform-platform.md#8-platform-roots-that-manage-a-saas-azure-devops)) |
+
+Every environment applies the **same Terraform folder** with a different
+state key. The app's repos, GitOps folders and GitHub settings aren't in
+Terraform; platform-api creates them through the GitHub API.
 
 **Rule:** the key encodes ownership: `<app>/<env>.tfstate`.
 
 **Why:** one container serves every app; a decommission knows exactly
 which blobs belong to an app; there is no per-app backend to provision.
 
-**Rule:** the app root declares an empty backend and gets it at `init`:
+**Rule:** the app's Terraform folder declares an empty backend and gets it at `init`:
 
 ```bash
 terraform init -input=false \
@@ -168,7 +175,11 @@ app's identity *Key Vault Secrets User* (read) on it.
 rejected (`AADSTS700213`) for a minute or more after creation. The
 environment pipelines retry Terraform only on that error (30/60/90/120 s).
 
-## 6. The app root: thin, per app repo
+## 6. The app's Terraform folder: thin, per app repo
+
+(Terraform calls the folder you run `apply` in a *root module*; here that's
+the folder in the app's repo. It has no state of its own: each environment's
+apply gets its own state, §4.)
 
 Launchpad: [`launchpad-app-infra-template`](https://github.com/EclecticCurmudgeon/launchpad-app-infra-template)
 → every `<app>-infra` repo (split layout) or `<app>/infrastructure/`
@@ -367,7 +378,7 @@ keeps existing callers unchanged (`create_app_secret_placeholder`).
 until their pin moves and their environments are re-applied.
 
 **Rule:** a provider major upgrade (azurerm 4 → 5 in v0.14.0) changes the
-app root's `required_providers` and the modules in the same release; the
+app folder's `required_providers` and the modules in the same release; the
 first apply after the bump upgrades the environment's state. Live-test the
 bump path on an app created on the previous release, not only fresh apps.
 
@@ -440,7 +451,7 @@ then got `Missing expression`. Name variables for what they are.
 3. **An `app-environment` module**: RG + managed identity + federated
    credential + one `count`-gated block per type, a validated
    `enabled_resources`, outputs as the renderer contract.
-4. **An app root template**: providers, empty backend, one module call,
+4. **An app Terraform folder template**: providers, empty backend, one module call,
    `custom.tf` and `environments/` as app-owned extension points.
 5. **Pipeline wrappers**: pinned Terraform, OIDC, partial backend init,
    input validation, defined `-var` precedence, per-environment
@@ -448,7 +459,7 @@ then got `Missing expression`. Name variables for what they are.
 6. **Release by tag**; apps pin one ref; a script moves pins; test the bump
    path for every breaking change.
 
-Minimal app root and pipeline step:
+Minimal app Terraform folder and pipeline step:
 
 ```hcl
 # providers.tf
@@ -490,6 +501,6 @@ terraform output -json > tf-outputs.json
 ---
 
 Where things live in Launchpad: `modules/app-environment/`, `modules/<type>/`,
-`launchpad-app-infra-template/` (app root), `pipelines/templates/*-environment.yml`
+`launchpad-app-infra-template/` (the app's Terraform folder), `pipelines/templates/*-environment.yml`
 and `.github/workflows/wf-*-environment.yml` (wrappers),
 `scripts/bump-platform-ref.sh`.

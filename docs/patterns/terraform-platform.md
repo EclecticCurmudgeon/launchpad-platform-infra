@@ -254,7 +254,7 @@ locals { cluster = data.terraform_remote_state.cluster.outputs }
 
 **Look up what something else created, by name, with data sources**
 (service connections made by the setup script, the platform's variable
-groups from the app root). A root owns only what it creates.
+groups from `azure-devops/app`). A root owns only what it creates.
 
 **Expand to stable maps for `for_each`** so plans don't churn when a list
 changes order:
@@ -316,7 +316,7 @@ side of releasing them:
 * `modules/*` and the pipeline templates are released together as **one
   tag** of the platform repo (`vX.Y.Z`); release candidates (`-rc.N`) are
   live-tested on both pipeline systems before the final tag.
-* Provider major upgrades in modules are breaking for apps: the app root's
+* Provider major upgrades in modules are breaking for apps: the app Terraform folder's
   own `required_providers` must move in the same release (azurerm 4 → 5
   moved the modules and the app template together in v0.14.0).
 * A module change used by the platform itself (local path) reaches the
