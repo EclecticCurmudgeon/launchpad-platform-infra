@@ -8,7 +8,7 @@
 #
 # The wildcard DNS record and wildcard certificate mean a new hostname needs
 # no DNS, certificate or allowlist work: an Ingress is enough. Design:
-# docs/architecture/09-platform-v2-design.md §3.
+# docs/archive/v2-build/09-platform-v2-design.md §3.
 # ---------------------------------------------------------------------------
 
 locals {
@@ -79,6 +79,7 @@ resource "azurerm_key_vault_secret" "cloudflare_api_token" {
   name         = "cloudflare-api-token"
   value        = var.cloudflare_api_token
   key_vault_id = module.platform_keyvault.id
+  content_type = "api-token" # CKV_AZURE_114; value is Terraform-managed, so a new version repeats it
 
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }

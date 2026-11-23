@@ -1,7 +1,7 @@
 # 1. Current state (v0.8.1)
 
 The authoritative end-to-end explanation is
-[`how-launchpad-works.md`](../how-launchpad-works.md); this page is the audit
+[`how-launchpad-works.md`](../../how-launchpad-works.md); this page is the audit
 view: what exists, what depends on what, and which code paths the evolution
 touches.
 
@@ -56,14 +56,14 @@ Pins: every generated repo names the platform release in four places (the
 
 | Process | Trigger | Path through the repos | Process page |
 |---|---|---|---|
-| Scaffold a service | `scaffold_service` | API → create `<app>-src`, `<app>-infra` from templates → federated credentials → first build → `create-environment ci` | [scaffold-service](../processes/scaffold-service.md) |
-| Ship a change | push to `<app>-src` main | `build-push.yml` → `wf-build-and-deploy` → (descriptor changed? → `create-environment ci`) → GitOps commit → ArgoCD | [continuous-deployment](../processes/continuous-deployment.md) |
-| Create / update an environment | `create_environment`, `update_service`, the build above | `create-environment.yml` → `wf-create-environment`: decide resources → `terraform apply` → SQL user → render values → GitOps commit | [create-environment](../processes/create-environment.md) |
-| Promote / deploy / roll back | `promote`, `deploy` | `wf-promote` or a `commit`-pinned build; same image moves | [promote](../processes/promote.md), [deploy](../processes/deploy.md) |
-| Environment settings | portal form or commit to `environments/<env>.k8s.yaml` | `apply-settings.yml` → `wf-apply-environment-settings` → re-render → GitOps commit | [environment-settings](../processes/environment-settings.md) |
-| Destroy / decommission | `destroy_environment`, `decommission_service` | `wf-destroy-environment` (GitOps folder, then RG); decommission also deletes repos, vault, credentials | [destroy-environment](../processes/destroy-environment.md), [decommission-service](../processes/decommission-service.md) |
-| Platform release | owner, per release | tag `launchpad-platform-infra` → re-pin templates → `bump-platform-ref.sh` | [release-platform](../processes/release-platform.md) |
-| Cluster change | owner | `plan-cluster.yml` → reviewed plan → `apply-cluster.yml` (fingerprint gate) | [cluster-apply](../processes/cluster-apply.md) |
+| Scaffold a service | `scaffold_service` | API → create `<app>-src`, `<app>-infra` from templates → federated credentials → first build → `create-environment ci` | [scaffold-service](../../processes/scaffold-service.md) |
+| Ship a change | push to `<app>-src` main | `build-push.yml` → `wf-build-and-deploy` → (descriptor changed? → `create-environment ci`) → GitOps commit → ArgoCD | [continuous-deployment](../../processes/continuous-deployment.md) |
+| Create / update an environment | `create_environment`, `update_service`, the build above | `create-environment.yml` → `wf-create-environment`: decide resources → `terraform apply` → SQL user → render values → GitOps commit | [create-environment](../../processes/create-environment.md) |
+| Promote / deploy / roll back | `promote`, `deploy` | `wf-promote` or a `commit`-pinned build; same image moves | [promote](../../processes/promote.md), [deploy](../../processes/deploy.md) |
+| Environment settings | portal form or commit to `environments/<env>.k8s.yaml` | `apply-settings.yml` → `wf-apply-environment-settings` → re-render → GitOps commit | [environment-settings](../../processes/environment-settings.md) |
+| Destroy / decommission | `destroy_environment`, `decommission_service` | `wf-destroy-environment` (GitOps folder, then RG); decommission also deletes repos, vault, credentials | [destroy-environment](../../processes/destroy-environment.md), [decommission-service](../../processes/decommission-service.md) |
+| Platform release | owner, per release | tag `launchpad-platform-infra` → re-pin templates → `bump-platform-ref.sh` | [release-platform](../../processes/release-platform.md) |
+| Cluster change | owner | `plan-cluster.yml` → reviewed plan → `apply-cluster.yml` (fingerprint gate) | [cluster-apply](../../processes/cluster-apply.md) |
 
 ## 1.4 State and ownership boundaries
 
@@ -76,7 +76,7 @@ Pins: every generated repo names the platform release in four places (the
 ## 1.5 Code paths that know the current layouts
 
 These are the places the target architecture changes; each is a migration
-item in [04](./04-migration-compatibility.md).
+item in [04](04-migration-compatibility.md).
 
 | Assumption | Where |
 |---|---|

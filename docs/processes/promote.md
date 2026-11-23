@@ -5,48 +5,58 @@
 
 ## Executive summary
 
-Builds happen once, in `<app>-src`, and land in `ci` automatically.
-Promoting copies that exact image (the commit SHA) from one environment to
-another, so what you tested is what you release. Only the deployment record
-in `launchpad-gitops` changes; ArgoCD rolls the target environment forward
-within a few minutes. With the MCP `promote` (or the portal), a target
-environment that doesn't exist yet is **created** with that image and that
-build's resource types; the GitHub **Promote** button needs both to exist.
+Builds happen once and land in `ci` automatically. Promoting copies that
+exact image (the commit SHA) from one environment to another, so what you
+tested is what you release. Normally only the deployment record in
+`launchpad-gitops` changes; ArgoCD rolls the target forward within a few
+minutes. Through the portal or MCP, promote also:
 
-If the build's `descriptor.yaml` lists different resource types than the
-target has, the MCP `promote` also changes the target's resources first
-(additions; removals wait for confirmation), see
-[update an app](./update-an-app.md). The GitHub **Promote** button refuses
-that case and only moves images.
+* **creates** the target environment if it doesn't exist (with that image
+  and that build's resource types);
+* **changes the target's resources first** when the build's
+  `descriptor.yaml` lists different types (additions; removals wait for
+  confirmation, see [update an app](./update-an-app.md)).
+
+Run by hand, the app's promote pipeline (`{app}-promote` on Azure DevOps,
+**Promote** on GitHub Actions) only moves images between existing
+environments and refuses when the resources differ.
 
 ## Workflow
 
 ```mermaid
 flowchart LR
-  A[promote app ci → qa] --> B[wf-promote reads applications/app/ci image tag]
-  B --> C[writes it into applications/app/qa/values.yaml]
-  C --> D[ArgoCD rolls app-qa]
+  A[promote app ci to qa] --> X{qa exists?}
+  X -- no --> C[create-environment qa with ci's image]
+  X -- yes --> R{resources differ?}
+  R -- yes --> E[create-environment qa: resources, then image]
+  R -- no --> P[promote pipeline: copy ci's image tag to qa]
+  P --> D[ArgoCD rolls app-qa]
+  E --> D
+  C --> D
 ```
 
 ## Run it
 
-MCP: `promote {"appName":"orders-service","from":"ci","to":"qa"}`, then
-`get_job`. Or `<app>-infra` → Actions → **Promote**.
+Portal: **Promote from here** on the source environment. MCP:
+`promote {"appName":"orders-service","from":"ci","to":"qa"}`, then `get_job`.
+By hand: `{app}-promote` in Azure DevOps (parameters `from`, `to`), or the
+infra repo → Actions → **Promote**.
 
 ## Automated vs manual
 
-Fully automated. In Phase 3 a promotion moves the **image** only;
-resource-type changes travelling with a build arrive in Phase 4b
-(design §6.8).
+Fully automated.
 
 ## Where things live
 
-`.github/workflows/wf-promote.yml`; caller
-`launchpad-app-infra-template/.github/workflows/promote.yml`.
+| What | Where |
+|---|---|
+| Shared steps | `pipelines/templates/promote.yml` (Azure DevOps), `.github/workflows/wf-promote.yml` (GitHub) |
+| Callers | `launchpad-app-infra-template/pipelines/promote.yaml`, `.github/workflows/promote.yml` |
+| API (create or reconcile first) | `launchpad-platform-api/src/environments.ts` (`promote`) |
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "<app>-qa doesn't exist" | [create it](./create-environment.md) first |
 | "already runs <sha>" | nothing to do |
+| Pipeline by hand: "{app}-qa doesn't exist" or "resources differ" | use the portal or MCP `promote` |

@@ -165,7 +165,7 @@ launchpad-gitops/
 
 ## 6. Security posture (target)
 
-Covered in [05](./05-public-readiness.md): no environment-specific values in
+Covered in [05](05-public-readiness.md): no environment-specific values in
 public repos (parameterized via variables and repo/pipeline variables), state
 storage with versioning, soft delete and a delete lock, secret scanning
 (gitleaks) and dependency/container/IaC scanning in CI, least-privilege

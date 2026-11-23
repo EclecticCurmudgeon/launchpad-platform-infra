@@ -1,6 +1,6 @@
 # ---------------------------------------------------------------------------
 # The API's own Entra apps (prerequisite P3, made by hand in 2026-09; managed
-# by Terraform since Phase 7, docs/architecture/15-phase7-plan.md):
+# by Terraform since Phase 7, docs/archive/v2-build/15-phase7-plan.md):
 #
 #   launchpad-platform-api   the resource: agents and the portal get tokens
 #                            for api://<tenant>/launchpad-platform-api

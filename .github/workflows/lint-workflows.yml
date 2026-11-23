@@ -4,7 +4,7 @@
 # On every push or PR touching workflows or scripts: the log-hygiene rules in
 # scripts/check-log-hygiene.sh (no set -x, no printed secrets, masked
 # Key Vault reads) and actionlint (syntax, expressions, shellcheck of run:
-# blocks). Design: docs/architecture/09-platform-v2-design.md §5.4.
+# blocks). Design: docs/archive/v2-build/09-platform-v2-design.md §5.4.
 # ---------------------------------------------------------------------------
 
 name: Lint Workflows

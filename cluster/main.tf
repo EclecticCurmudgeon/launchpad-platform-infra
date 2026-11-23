@@ -56,6 +56,20 @@ resource "azurerm_kubernetes_cluster" "this" {
     type = "SystemAssigned"
   }
 
+  # Required since azurerm 5. "Manual" is what the cluster already has (node
+  # pools are defined here, not auto-provisioned by AKS), so this states the
+  # live value and plans as no change.
+  node_provisioning_profile {
+    mode = "Manual"
+  }
+
+  lifecycle {
+    # azurerm 5 fills default_node_pools with "Auto"; the live cluster has it
+    # unset (it only matters with node auto-provisioning, which this cluster
+    # doesn't use). Ignoring it keeps the upgrade a no-op on AKS (ledger 88).
+    ignore_changes = [node_provisioning_profile[0].default_node_pools]
+  }
+
   # Managed AKS add-on: this alone installs the Secrets Store CSI Driver +
   # the Azure Key Vault provider on the cluster. It's the AKS-native
   # equivalent of the manual Helm install the plan describes, and is what
@@ -75,7 +89,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   workload_identity_enabled = true
 
   # Entra ID sign-in for the Kubernetes API, with Azure RBAC deciding what
-  # each identity may do (D1 in docs/architecture/09-platform-v2-design.md).
+  # each identity may do (D1 in docs/archive/v2-build/09-platform-v2-design.md).
   # The API server stays publicly reachable (GitHub runner IPs can't be
   # allowlisted), so authentication is the gate. NOTE: Azure doesn't allow
   # turning Entra integration off again once it's on.

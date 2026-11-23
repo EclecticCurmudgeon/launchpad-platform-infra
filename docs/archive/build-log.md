@@ -1,16 +1,36 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-22 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-23 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-22: evolution Phase 6/7 done (read this first)
+## Update 2026-11-23: v0.13.0 released (read this first)
+
+* **v0.13.0 is on `main`** in platform-infra (#90), platform-api (#40) and
+  both templates (#27, #32); gitops is unchanged. Contents:
+  * Phase 6/7 docs; the `import` blocks removed (R2); `BASE_DOMAIN` for the API (R3);
+  * dependency refresh: API/portal npm, render-values js-yaml 5, .NET 10 in the template;
+  * a guard against concurrent jobs for the same app (ledger 85).
+* **Tested and deployed.** rc.1 was live-tested on both pipeline systems
+  (v13gh: GitHub, split layout; v13ado: Azure DevOps, single layout), from
+  scaffold through destroying the qa environment; both apps are decommissioned
+  and their ACR images deleted. Cluster apply (run 45199030412): 0 added,
+  2 changed (ConfigMap `BASE_DOMAIN`, AKS drift), 0 destroyed. The new
+  platform-api pod started cleanly and answers MCP calls.
+* **On `develop` since the release** (for v0.14):
+  * provider upgrades azuread 3, kubernetes 3, helm 3 (#87);
+  * safe checkov fixes (#88).
+  The develop plan shows 0 add, 14 change, 0 destroy; ledger 87 explains it.
+* **Publishing the repos (P13) is the owner's very last step**, after their own
+  verification and testing (decided 2026-11-23). Don't prompt for it.
+
+## Update 2026-11-22: evolution Phase 6/7 done
 
 * v0.12.0 is on `main` in all five repos (owner merged 2026-11-21);
   platform-api `791546b` rolled out healthy.
 * **Phase 6 (verification):** audit re-run,
-  [`../evolution/09-phase6-readiness.md`](../evolution/09-phase6-readiness.md).
+  [`../evolution/09-phase6-readiness.md`](evolution/09-phase6-readiness.md).
   gitleaks over every ref of the five repos: 0 findings; CI scans green on
   main and develop; 0 npm advisories; state storage hardened (N2 was already
   done by `bootstrap-platform.sh` on 2026-11-16; ledger 84).
@@ -48,7 +68,7 @@ milestone.
   `launchpad-apps` ApplicationSet is gone. The cut-over orphaned its
   Applications and the root app adopted them: no pod restarted (G4
   rehearsal on `p4cut`, torn down; results in
-  `docs/evolution/08-phase4-plan.md`).
+  `docs/archive/evolution/08-phase4-plan.md`).
 * Writers still dual-write `manifests/` until G6; nothing reads it now
   except the pipelines' own reads.
 * **Gap found:** without `allowEmpty`, removing the last app leaves its
@@ -62,7 +82,7 @@ milestone.
   `manifests/` in the same commit. ArgoCD still reads `manifests/` through
   the ApplicationSet. platform-api reads `applications/` first. Released as
   **v0.11.0**; templates pin it on `develop`. Plan:
-  `docs/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
+  `docs/archive/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
   torn down.
 * **Next needs the owner:** the G4 rehearsal, which performs G5 (root app +
   AppProject, ApplicationSet removed) in one cluster apply. G3 was dropped:
@@ -257,7 +277,7 @@ placeholders — and each has its own `docs/` folder:
 
 - `launchpad-platform-infra` — cluster Terraform, `storage`/`keyvault`
   modules, the generic Helm chart with Workload Identity support,
-  `docs/runbook.md` (the full apply-through-demo sequence), and this
+  `docs/archive/v1/runbook.md` (the full apply-through-demo sequence), and this
   `docs/architecture/` directory. `cluster/` has a GitHub Actions path to
   apply it (`.github/workflows/apply-cluster.yml` +
   `docs/cluster.md#ci-driven-apply`): OIDC-federated login (an Entra app
@@ -307,7 +327,7 @@ environment gotcha along the way: `az acr login`'s default path shells out
 to Docker and fails with `DOCKER_COMMAND_ERROR` when Docker isn't
 installed — worked around with `az acr login --expose-token` +
 `helm registry login` instead (documented in `docs/chart.md`'s publish
-section and `docs/runbook.md` step 2). That's runbook step 2 done.
+section and `docs/archive/v1/runbook.md` step 2). That's runbook step 2 done.
 
 **Steps 3 through 7 of the runbook are now done, and `orders-service` is
 real.** In order:
@@ -461,7 +481,7 @@ permissions, since neither has been exercised against a real tenant yet.
 In short: **the codebase is complete, internally consistent, and now
 proven end to end — the cluster, the chart, and a real generated app
 (`orders-service`) are all live against Azure.**
-`launchpad-platform-infra/docs/runbook.md` step 8 (`catalog-service`) is
+`launchpad-platform-infra/docs/archive/v1/runbook.md` step 8 (`catalog-service`) is
 the natural next thing to run, now that the pipeline it exercises is
 known-good.
 

@@ -4,7 +4,7 @@
 (v0.4.0 + two fixes found by the live test). `orders-service` moved to
 v0.4.2 the same day (rollout step 5): ci and qa each applied with
 `0 added, 1 changed (storage account, in place), 0 destroyed`; both healthy.
-Implements Phase 4 of [`09-platform-v2-design.md`](./09-platform-v2-design.md) §6.5.
+Implements Phase 4 of [`09-platform-v2-design.md`](09-platform-v2-design.md) §6.5.
 
 ## Executive summary
 
@@ -42,7 +42,7 @@ flowchart LR
 | 4.7 | .NET template: SDK clients + `/health/dependencies` | `launchpad-dotnet-app-template` | **verified live** (compiles in ACR; `InvariantGlobalization` off for SqlClient) |
 | 4.8 | **Plan Cluster Infrastructure** workflow (plan-only) | platform-infra | lint clean |
 | 4.9 | `bump-platform-ref.sh` re-syncs template-owned files (needed: old infra repos pin azurerm 3.x) | platform-infra | syntax checked |
-| 4.10 | Docs: [`../resources.md`](../resources.md), process pages | platform-infra | written |
+| 4.10 | Docs: [`../resources.md`](../../resources.md), process pages | platform-infra | written |
 
 ## Decisions
 

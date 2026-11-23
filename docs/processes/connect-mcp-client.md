@@ -5,8 +5,9 @@
 
 ## Executive summary
 
-The platform's tools (`scaffold_service`, `get_service_status`,
-`decommission_service`, and more from Phase 3) are an MCP server hosted in
+The platform's tools (`scaffold_service`, `create_environment`, `promote`,
+`deploy`, `get_service_status`, `decommission_service`, ...; full list in
+launchpad-platform-api `docs/mcp-api/tools.md`) are an MCP server hosted in
 AKS. A client proves who it is with an Entra token for the
 `launchpad-agent-caller` app; `scripts/get-caller-token.sh` mints one from a
 Terraform-managed secret in Key Vault, so nobody handles the secret. The
@@ -36,8 +37,8 @@ set -x TOKEN (./scripts/get-caller-token.sh)
 
 Client settings: transport **Streamable HTTP**, URL
 `https://api.launchpad.grot.io/mcp`, header `Authorization: Bearer $TOKEN`.
-In MCP Inspector, raise the request timeout (scaffolding is long until Phase 3
-makes it asynchronous).
+Long operations return a job id at once; follow them with `get_job`
+([jobs](./jobs.md)).
 
 ## Automated vs manual
 

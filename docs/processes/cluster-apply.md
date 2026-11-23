@@ -31,8 +31,9 @@ flowchart LR
 
 1. Plan (changes nothing):
    ```fish
-   gh workflow run plan-cluster.yml -R EclecticCurmudgeon/launchpad-platform-infra
+   gh workflow run plan-cluster.yml -R EclecticCurmudgeon/launchpad-platform-infra --ref main
    ```
+   (`--ref develop` previews what the next release would change.)
 2. Open the run page (Actions → Plan Cluster Infrastructure → latest), read
    the plan in its summary. The summary ends with the exact apply command,
    including this run's id.
@@ -43,15 +44,14 @@ flowchart LR
 
 From scratch only: `-f confirm=apply -f bootstrap=true` (no plan run).
 
-Both run from `main` only: the `launchpad-cluster-apply` identity trusts
-only `refs/heads/main` (a branch run fails with AADSTS700213), so a cluster
-change is reviewed as a PR and applied after it reaches `main`.
+The `launchpad-cluster-apply` identity trusts only `main` and `develop`
+(a feature branch fails with AADSTS700213). Plans run from either; the apply
+uses a plan made from `main`, so a cluster change is reviewed as a PR,
+merged to `main`, planned, reviewed and applied. Expected diffs that appear
+in every plan are listed in the ledger (34, 87, 88).
 
-Between the plan check and the apply, the run hands the old
-`launchpad-apps` ApplicationSet's Applications over to the root
-Application (`kubectl delete --cascade=orphan`; evolution Phase 4 G5). It
-does nothing when there is no ApplicationSet or the commit still defines
-one.
+(The apply still has a one-time step from v0.12 that handed the old
+ApplicationSet's Applications to the root Application; it does nothing now.)
 
 ## Automated vs manual
 
@@ -79,3 +79,4 @@ allowlist), so they never overlap.
 | "No value for required variable" | a GitHub variable/secret is missing; run `bootstrap-platform.sh --check` |
 | Kubernetes `Unauthorized` | the CI identity lost "Azure Kubernetes Service RBAC Cluster Admin" ([Kubernetes access](./kubernetes-access.md)) |
 | AKS shows "1 changed" every run | harmless `upgrade_settings` drift (handoff ledger 34) |
+| Plan from a feature branch fails AADSTS700213 | plan from `develop` or `main` |

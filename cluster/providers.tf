@@ -4,15 +4,15 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.81"
+      version = "~> 5.14"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
-      version = "~> 2.29"
+      version = "~> 3.5"
     }
     helm = {
       source  = "hashicorp/helm"
-      version = "~> 2.13"
+      version = "~> 3.3"
     }
     random = {
       source  = "hashicorp/random"
@@ -20,7 +20,7 @@ terraform {
     }
     azuread = {
       source  = "hashicorp/azuread"
-      version = "~> 2.47"
+      version = "~> 3.10"
     }
     time = {
       source  = "hashicorp/time"
@@ -61,7 +61,7 @@ provider "azurerm" {
 # apply-cluster.yml GitHub Actions workflow already does this as two
 # explicit steps.
 
-# Kubernetes API access is Entra-only (D1, docs/architecture/09-platform-v2-design.md
+# Kubernetes API access is Entra-only (D1, docs/archive/v2-build/09-platform-v2-design.md
 # §11): kubelogin turns the current `az` session into an Entra token for the
 # AKS server application. In CI that session is launchpad-cluster-apply's
 # (azure/login with OIDC); locally it's yours. Both hold "Azure Kubernetes
@@ -89,11 +89,11 @@ provider "kubernetes" {
 }
 
 provider "helm" {
-  kubernetes {
+  kubernetes = {
     host                   = azurerm_kubernetes_cluster.this.kube_config[0].host
     cluster_ca_certificate = base64decode(azurerm_kubernetes_cluster.this.kube_config[0].cluster_ca_certificate)
 
-    exec {
+    exec = {
       api_version = local.kubelogin_exec.api_version
       command     = local.kubelogin_exec.command
       args        = local.kubelogin_exec.args

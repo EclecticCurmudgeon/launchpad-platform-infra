@@ -1,7 +1,7 @@
 # platform-api in AKS
 
 `https://api.launchpad.grot.io` (REST, and MCP at `/mcp`), running in
-namespace `launchpad-platform`. Design: [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md) §7.
+namespace `launchpad-platform`. Design: [`architecture/09-platform-v2-design.md`](archive/v2-build/09-platform-v2-design.md) §7.
 
 ## Who owns what
 

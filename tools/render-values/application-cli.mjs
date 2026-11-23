@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // application-cli: writes one instance's application.yaml (evolution Phase 4),
 // for instances that already have values.yaml (backfill, promote to a new
-// instance folder). See docs/evolution/08-phase4-plan.md.
+// instance folder). See docs/archive/evolution/08-phase4-plan.md.
 //
 //   node application-cli.mjs --app shop --env qa \
 //     --acr-login-server <acr>.azurecr.io \

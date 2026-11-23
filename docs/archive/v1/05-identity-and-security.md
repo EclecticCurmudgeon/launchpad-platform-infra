@@ -1,8 +1,8 @@
 # Identity and security, end to end
 
 > **Superseded: this describes the v1 design (Sept-Oct 2026: laptop-hosted API, one long synchronous scaffold, ci only).** The current end-to-end explanation (platform v2, v0.7.0) is
-> [`how-launchpad-works.md`](../how-launchpad-works.md); one page per process in
-> [`processes/`](../processes/README.md). Kept for history.
+> [`how-launchpad-works.md`](../../how-launchpad-works.md); one page per process in
+> [`processes/`](../../processes/README.md). Kept for history.
 
 Two entirely separate auth mechanisms exist in this project, easy to
 conflate but serving different purposes:

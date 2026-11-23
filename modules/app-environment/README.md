@@ -4,7 +4,7 @@ One environment of one app: everything it needs in Azure. Every app's
 infrastructure folder calls this module once, and that folder is applied
 once per environment (`ci`, `qa`, …), each with its own state
 `<app>/<env>.tfstate`. Evolution Phase 2
-([`../../docs/evolution/07-phase2-plan.md`](../../docs/evolution/07-phase2-plan.md)).
+([`../../docs/evolution/07-phase2-plan.md`](../../docs/archive/evolution/07-phase2-plan.md)).
 
 ## What it creates
 

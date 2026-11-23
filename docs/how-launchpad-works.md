@@ -6,7 +6,7 @@
 > per environment, and its deployment, then keeps it running, promoted and
 > updated, with every step automated, versioned and audited.
 
-Current as of platform **v0.12.0** (2026-11-22). Each process has its own
+Current as of platform **v0.14.0** (2026-11-23). Each process has its own
 page in [`processes/`](./processes/README.md); this page is the map.
 
 ## Executive summary (the elevator pitch)
@@ -244,7 +244,7 @@ back to the chat. It can't act on its own. [Chat](./processes/chat.md)
 The shared cluster is Terraform in `launchpad-platform-infra/cluster/`:
 **Plan Cluster** shows the change, **Apply Cluster** applies only that
 reviewed plan. Changes that affect apps (pipeline steps, modules) are released
-as a **tag** (`v0.12.0`): templates point at it, and existing apps move to it
+as a **tag** (`v0.14.0`): templates point at it, and existing apps move to it
 with `scripts/bump-platform-ref.sh`, so a platform change reaches an app
 only when you choose. [Cluster apply](./processes/cluster-apply.md),
 [release](./processes/release-platform.md)
@@ -296,7 +296,7 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 * Run the demo: [`poc-demo-guide.md`](./poc-demo-guide.md)
 * Every process, one page each: [`processes/`](./processes/README.md)
 * One-time manual setup: [`prerequisites.md`](./prerequisites.md)
-* Why things are the way they are: [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md)
+* Why things are the way they are: [`architecture/09-platform-v2-design.md`](archive/v2-build/09-platform-v2-design.md)
   (design), `architecture/10`-`16` (phase plans and live results) and
-  [`evolution/`](./evolution/README.md) (the Azure DevOps move and what's next)
+  [`evolution/`](archive/evolution/README.md) (the Azure DevOps move and what's next)
 * Lessons learned (the gotcha ledger): [`architecture/08-claude-code-handoff.md`](./architecture/08-claude-code-handoff.md) §11

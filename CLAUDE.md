@@ -7,13 +7,17 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 
 ## Read these first (in this order)
 
-0. `launchpad-platform-infra/docs/how-launchpad-works.md` — **the current end-to-end explanation (v2)**: parts, flows, security, glossary.
-1. `launchpad-platform-infra/docs/architecture/08-claude-code-handoff.md` — full state, rules, gotchas, backlog. **Read before doing anything non-trivial.**
-2. `launchpad-platform-infra/docs/evolution/09-phase6-readiness.md` — **the latest audit (2026-11-22)**: what is closed, what remains before any repo goes public. (The old #2, `architecture/07-requester-workflow-mcp-to-cloud.md`, describes the superseded v1 design; read it only for history.)
-3. `launchpad-platform-infra/docs/poc-demo-guide.md` — how to run the demo from scratch.
-4. `launchpad-platform-infra/docs/architecture/06-build-status-and-handoff.md` — chronological status, kept current.
-5. `launchpad-platform-infra/docs/architecture/09-platform-v2-design.md` — **the accepted v2 design and build plan. Phase 1 (Edge) done 2026-10-30 (`docs/edge.md`); Phases 1–8 done; platform released as v0.9.0 (apps pinned; `docs/processes/release-platform.md`; Phase 4 = SQL/Service Bus/Redis, `11-phase4-plan.md`; Phase 4b = update an app, `12-phase4b-plan.md`; Phase 5 = portal + deploy, `13-phase5-plan.md`; Phase 6 = chat panel, `14-phase6-plan.md`; Phase 7 = live logs, apply gate, tidy-ups, `15-phase7-plan.md`; Phase 8 = app logs, costs, secrets, environment settings, admins group, `16-phase8-plan.md`). Platform at v0.11.0 (2026-11-20: App-of-Apps dual write, evolution Phase 4 G1–G2, `docs/evolution/08-phase4-plan.md`; Platform at **v0.12.0** (2026-11-21): evolution Phase 4 done, App-of-Apps live (root `launchpad-apps-root` replaced the ApplicationSet with no pod restart; `applications/` only, `manifests/` deleted)). v0.10.1 (2026-11-20): security checks, evolution N3–N5, `docs/processes/security-checks.md`; ledger 79–81. v0.10.0 (2026-11-19): shared environment module and per-app repo layout, evolution Phase 2; ledger 73–78. Phase 5 done 2026-11-20 (platform-api `docs/mcp-api/`, `skills/mcp-service/`). v0.9.0 (2026-11-18): Azure DevOps app pipelines.**
-6. `launchpad-platform-infra/docs/evolution/README.md` — **platform evolution (Phase 1 audit, 2026-11-16)**: current state, Terraform duplication, target architecture (shared `app-environment` module, Azure DevOps pipelines with repos staying on GitHub, App-of-Apps), migration, public-readiness report, plan. **All evolution phases done (Phase 6/7 verification 2026-11-22, `09-phase6-readiness.md`).** Phase 3 A1–A3, A5 and A6 done (v0.9.0, 2026-11-18; each new app chooses Azure DevOps or GitHub (`pipelines`), default Azure DevOps: `docs/processes/app-pipelines-default.md`; A4 folded into Phase 2). Phase 2 done (v0.10.0, 2026-11-19): shared `modules/app-environment`, each app chooses its repo layout (`repoLayout`: split = `<app>-src` + `<app>-infra`, single = `<app>` with `infrastructure/`; `docs/processes/app-repo-layout.md`; plan `docs/evolution/07-phase2-plan.md`). No apps are deployed.**
+1. `docs/how-launchpad-works.md`: how Launchpad works today (parts, flows, security, glossary).
+2. `docs/architecture/08-claude-code-handoff.md`: current state, rules, quirks, backlog and the gotcha ledger. **Read before doing anything non-trivial.**
+3. `docs/README.md`: the map of everything else (processes, patterns, reference). History (v1, the v2 build plans, the evolution audit, the build log) is in `docs/archive/`; read it only for background.
+
+Paths are relative to `launchpad-platform-infra/`.
+
+## Current state (2026-11-23)
+
+* **v0.14.0 is tagged and live-tested** (azurerm 5, azuread/kubernetes/helm 3, checkov fixes, SqlClient 7 + Redis 3 in the .NET template); it reaches `main` through the open develop → main PRs. Until they merge, `main` and the cluster run v0.13.0.
+* No apps are deployed.
+* Release history: `docs/processes/release-platform.md` and the git tags.
 
 ## The repos
 
@@ -22,8 +26,8 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 | `launchpad-platform-infra` | Terraform foundation (AKS, ACR, ArgoCD, Key Vault), shared modules, shared Helm chart, all architecture docs |
 | `launchpad-platform-api` | The platform's one application: MCP tools (`/mcp`), the portal (`/portal`), chat (`/portal/api`) |
 | `launchpad-gitops` | `applications/<app>/<env>/` (App-of-Apps: one `application.yaml` per instance, synced by the root app) + `platform/` |
-| `launchpad-app-infra-template` | GitHub template → `<app>-infra` (per-app Terraform + create/promote/destroy environment workflows) |
-| `launchpad-dotnet-app-template` | GitHub template → `<app>-src` (.NET app + `build-push.yml`) |
+| `launchpad-app-infra-template` | GitHub template → the app's Terraform root (calls `modules/app-environment`) and its environment pipeline callers; `<app>-infra` (split layout) or `infrastructure/` in `<app>` (single) |
+| `launchpad-dotnet-app-template` | GitHub template → the app's code: .NET app, Dockerfile, build pipeline callers; `<app>-src` (split) or `<app>` (single) |
 
 ## Non-negotiable working rules
 
@@ -54,34 +58,10 @@ other repos' `CLAUDE.md` files and the workspace-root one point here.
 * platform-api commands: `npm install`, `npm run typecheck`, `npm run dev`, `npm test`.
 * Terraform gotchas: one `required_providers` per module; every declared var must be passed in CI even with `-target`.
 
-## Current open items (2026-11-22)
+## Open items
 
-The list is in `docs/evolution/09-phase6-readiness.md` → "What remains":
-publishing the four platform repos (D5 decided; the owner runs P13 as the very last step, after their own testing, so don't prompt for it), the no-reply commit address (S5, owner),
-identifiers as variables (S4/R3), the two `import` blocks in
-`cluster/entra-apps.tf` (R2), the Dependabot backlog (R1: don't merge the
-major Terraform provider bumps as-is), the unversioned demo kit (R4). The
-ingress allowlist is open on purpose (owner's decision); don't raise it.
+The backlog is handoff §10. Standing owner decisions:
 
-## Resolved issues (history, as of 2026-10-29)
-
-Resolved and verified 2026-10-28/29: ArgoCD sync, image name, missing
-`db-connection-string`, Key Vault name `--`, federated-credential
-propagation race, unseeded platform Key Vault, `npm install`. A freshly
-scaffolded service deploys healthy end to end. See handoff §9.
-
-Also done 2026-10-29: platform-api runs in **Key Vault mode** (`.env` holds no
-secrets); the hand-made duplicate `launchpad-orchestrator` (`3b6cbf1a…`) was
-deleted (restorable from Entra's deleted items for 30 days); the stale
-`launchpad-acr-helm` secret was removed. An MCP call (`get_service_status`) works in
-Key Vault mode.
-
-1. Caller tokens: `scripts/get-caller-token.sh` (Terraform-managed secret in KV). The old
-   hand-made caller secret (`be51e0c6…`) is gone (checked 2026-11-01); both API Entra apps
-   are Terraform-managed since Phase 7 (`cluster/entra-apps.tf`).
-2. `decommission_service` MCP tool: **verified** 2026-10-29 by fully removing `inventory-service` (repos, RG, vault purged, credentials, GitOps folder), including an idempotent re-run after a transient Graph 409.
-3. Module-read access moved from the expiring `PLATFORM_INFRA_READ_TOKEN` PAT to the
-   `launchpad-module-reader` GitHub App (2026-10-29). platform-api's own `GITHUB_TOKEN`
-   is still a classic PAT (no expiry); an app can't reliably create repos in a personal
-   account, so that stays until/unless the owner becomes an org.
-4. Leftover `.git/objects/*/tmp_obj_*` files from the old sandbox are harmless; `git gc` expires them. (Stale lock files were removed 2026-10-29.)
+* **Publishing the four platform repos (P13) is the owner's very last step**, after their own verification and testing. Don't prompt for it.
+* The ingress allowlist is open on purpose. Don't raise it.
+* platform-api's `GITHUB_TOKEN` is a classic PAT on purpose (a GitHub App can't reliably create repos in a personal account).
