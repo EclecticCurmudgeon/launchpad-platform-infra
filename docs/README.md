@@ -30,8 +30,11 @@ Read these in order the first time through:
 
 **Reusing a pattern elsewhere?** [`patterns/`](./patterns/README.md) explains
 Launchpad's patterns in project-independent terms, starting with
-[layered Terraform](./patterns/terraform.md) (bootstrap, platform root,
-versioned modules, state per app environment, keyless auth).
+Terraform, as two separate patterns: [the core platform](./patterns/terraform-platform.md)
+(bootstrap, cluster root, reviewed applies, releasing modules) and
+[app environments](./patterns/terraform-apps.md) (state per app environment,
+the `app-environment` module, resource modules, consuming releases);
+[overview](./patterns/terraform.md).
 
 ## How the three fit together
 
