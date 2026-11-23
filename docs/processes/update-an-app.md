@@ -8,8 +8,8 @@
 ## Executive summary
 
 An app's Azure resource types (`storage`, `keyvault`, `sql`, `servicebus`,
-`redis`) are listed in `descriptor.yaml` in its `<app>-src` repo, so they
-travel with the code. Adding one is automatic: `ci` gets it on the push that
+`redis`) are listed in `descriptor.yaml` in its code repo (`{app}-src`, or `{app}`
+in the single layout), so they travel with the code. Adding one is automatic: `ci` gets it on the push that
 adds it, and every other environment when that build is promoted to it. The
 resource is always created **before** the code that needs it is deployed.
 Removing one never happens by itself: the environment keeps it as **pending
@@ -20,7 +20,7 @@ only once that environment is healthy on code that no longer uses it.
 
 ```mermaid
 flowchart TD
-  A[descriptor.yaml changed<br/>commit, or update_service resources] --> B[build-and-deploy in app-src]
+  A[descriptor.yaml changed<br/>commit, or update_service resources] --> B[the app's build pipeline]
   B --> C{ci's resources change?}
   C -- no --> D[deploy image to ci]
   C -- yes --> E[create-environment ci<br/>add new resources, then deploy]
@@ -54,8 +54,8 @@ environment:
 update_service { "appName": "orders-service", "env": "ci", "confirmRemove": ["redis"] }
 ```
 
-Or edit `descriptor.yaml` in `<app>-src` and push; the effect is the same as
-`update_service resources`.
+Or edit `descriptor.yaml` in the code repo and push; the effect is the same
+as `update_service resources`.
 
 ## Rules
 
@@ -67,28 +67,31 @@ Or edit `descriptor.yaml` in `<app>-src` and push; the effect is the same as
   current image. The data is gone (no backups in this POC). The workflow
   refuses a removal combined with a new image.
 * **Promotion carries resource changes.** The image's own commit decides
-  what the target environment should have. The GitHub **Promote** button
-  (`promote.yml` in `<app>-infra`) refuses when the resources differ; use
-  the MCP `promote` (decision U3).
+  what the target environment should have. The promote pipeline run by hand
+  (`{app}-promote` / **Promote**) refuses when the resources differ; use the
+  portal or MCP `promote` (decision U3).
 * Destroying an environment or decommissioning the app removes its whole
   resource group regardless (`prevent_deletion_if_contains_resources =
   false`).
 
 ## Automated vs manual
 
-Automated once [prerequisite P10](../prerequisites.md#p10-github-app-launchpad-env-dispatcher-phase-4b)
-(the `launchpad-env-dispatcher` GitHub App) is done. Without it, a
-descriptor change to `ci`'s resources fails the build with a pointer to
-P10, and `ci` stays as it was. Confirming a removal is manual by design.
+Automated. On Azure DevOps the build queues `{app}-create-environment` with
+its own token. On GitHub Actions the build dispatches **Create environment**
+through the `launchpad-env-dispatcher` GitHub App
+([prerequisite P10](../prerequisites.md#p10-github-app-launchpad-env-dispatcher-phase-4b));
+without it a descriptor change to `ci`'s resources fails the build with a
+pointer to P10, and `ci` stays as it was. Confirming a removal is manual by
+design.
 
 ## Where things live
 
 | What | Where |
 |---|---|
-| Desired types | `<app>-src/descriptor.yaml` (at the image's commit) |
-| Applied types, pending removals | `launchpad-gitops/applications/<app>/<env>/instance.yaml` (`resources`, `pendingRemoval`) |
-| Decide add/keep/remove | `wf-create-environment.yml` step "Decide resources" |
-| Hand-off from the build | `wf-build-and-deploy.yml` step "Compare descriptor with ci" |
+| Desired types | `descriptor.yaml` in the code repo (at the image's commit) |
+| Applied types, pending removals | `launchpad-gitops/applications/{app}/{env}/instance.yaml` (`resources`, `pendingRemoval`) |
+| Decide add/keep/remove | create-environment, step "Decide resources" (`pipelines/templates/create-environment.yml`, `wf-create-environment.yml`) |
+| Hand-off from the build | build-and-deploy, step "Compare descriptor with ci" (`pipelines/templates/build-and-deploy.yml`, `wf-build-and-deploy.yml`) |
 | API logic | `launchpad-platform-api/src/environments.ts` (`updateService`, `promote`), `src/resourceChanges.ts` |
 | Health check | `src/argocd.ts`, reading Applications via the Kubernetes API (Role `platform-api-read-applications`, `cluster/platform-api.tf`) |
 
@@ -96,8 +99,8 @@ P10, and `ci` stays as it was. Confirming a removal is manual by design.
 
 | Symptom | Fix |
 |---|---|
-| Build fails: "no ENV_DISPATCHER_APP_ID" | Do P10, then `update_service` once for that app (it sets the app up), or run `create_environment` for ci |
+| GitHub: build fails "no ENV_DISPATCHER_APP_ID" | Do P10, then `update_service` once for that app (it sets the app up), or run `create_environment` for ci |
 | `confirmRemove`: "isn't Synced and Healthy" | Wait for the rollout (`get_service_status`), then retry |
 | `confirmRemove`: "Nothing to confirm for X" | X isn't pending in that environment (already removed, or still wanted) |
-| Promote button: "resources differ" | Use MCP `promote` |
-| `update_service` job: dispatcher "has no installation" | The app isn't installed on your account; P10 step 4 |
+| Promote pipeline by hand: "resources differ" | Use the portal or MCP `promote` |
+| GitHub: `update_service` job: dispatcher "has no installation" | The App isn't installed on your account; P10 step 4 |

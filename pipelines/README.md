@@ -1,15 +1,16 @@
 # Azure DevOps pipeline templates
 
-Evolution Phase 3 moves pipeline execution from GitHub Actions to Azure DevOps
-Pipelines (organization `grot-launchpad`, project `grot-launchpad`). **All
-repositories stay on GitHub.** These templates are the Azure DevOps
-counterpart of `.github/workflows/wf-*.yml`: app repos keep only thin caller
-files (`pipelines/*.yaml`) that `extends:` a template here at a release tag,
-exactly as today's callers `uses: wf-*@vX.Y.Z`.
-
-Status: **A1 + A2 run live end to end on a throwaway app (2026-11-17, `v0.9.0-rc.7`).** The pipeline
-definitions, environments and variable groups come from the provisioning
-Terraform (step A2). See [evolution plan](../docs/archive/evolution/06-implementation-plan.md).
+The Azure DevOps side of an app's pipelines (organization and project
+`grot-launchpad`; **every repository stays on GitHub**). These templates are
+the counterpart of `.github/workflows/wf-*.yml`: an app's repos keep thin
+callers (`pipelines/*.yaml`, from the app templates) that `extends:` a
+template here at the release tag the app pins, as GitHub callers
+`uses: wf-*@vX.Y.Z`. Each app chooses one system at scaffold
+([choose pipelines](../docs/processes/app-pipelines-default.md)); the
+pipeline definitions, environments and permissions come from
+[provision pipelines](../docs/processes/provision-pipelines.md). Which
+pipeline runs which operation:
+[where an app's operations run](../docs/processes/README.md#where-an-apps-operations-run).
 
 ## Layout
 
@@ -17,34 +18,33 @@ Terraform (step A2). See [evolution plan](../docs/archive/evolution/06-implement
 |---|---|
 | `templates/<name>.yml` | One template per shared workflow (table below) |
 | `scripts/` | Helpers the templates run from a checkout of this repo (`checkout: platform`), so a template and its scripts always come from the same tag |
-| `examples/` | Example app callers (the app templates will ship these in step A3) |
+| `examples/` | Example app callers (the real callers are in the app templates' `pipelines/`) |
 
-## Port status
+## Templates
 
-| GitHub workflow | Template | Status |
+| Template | GitHub counterpart | Run by |
 |---|---|---|
-| `wf-build-and-deploy.yml` | `templates/build-and-deploy.yml` | run live (adotest, 2026-11-17) |
-| `wf-create-environment.yml` | `templates/create-environment.yml` | run live (adotest, 2026-11-17) |
-| `wf-apply-environment-settings.yml` | `templates/apply-environment-settings.yml` | run live (adotest, 2026-11-17) |
-| `wf-promote.yml` | `templates/promote.yml` | run live (adotest, 2026-11-17) |
-| `wf-destroy-environment.yml` | `templates/destroy-environment.yml` | run live (adotest, 2026-11-17) |
+| `templates/build-and-deploy.yml` | `wf-build-and-deploy.yml` | `{app}-build` (push to main, or `deploy`) |
+| `templates/create-environment.yml` | `wf-create-environment.yml` | `{app}-create-environment` |
+| `templates/apply-environment-settings.yml` | `wf-apply-environment-settings.yml` | `{app}-apply-settings` (platform-api or by hand; no push trigger) |
+| `templates/promote.yml` | `wf-promote.yml` | `{app}-promote` |
+| `templates/destroy-environment.yml` | `wf-destroy-environment.yml` | `{app}-destroy-environment` |
 
-What changed in the port, beyond syntax:
+Differences from the GitHub workflows, beyond syntax:
 
 * **No `platform_ref` input.** Tools (`tools/render-values`, `pipelines/scripts`)
   come from `checkout: platform`, which is the template's own tag.
 * **No Azure login retries.** One service connection credential for all apps
   replaces the per-repo credential and its propagation race (ledger 58).
-* **Terraform 1.11.4** (was 1.9.8): the azurerm backend accepts Azure
+* **Terraform 1.11.4** (GitHub: 1.9.8): the azurerm backend accepts Azure
   DevOps' OIDC token (`ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID` with
-  `System.AccessToken`/`System.OidcRequestUri`) only from 1.11.2; 1.10.5
-  treated the request URL as GitHub's and failed with HTTP 405 (first live
-  run, 2026-11-17). **Cut-over consequence:** once an app's state is written
-  by 1.11, its GitHub workflows need 1.11 too for a rollback.
+  `System.AccessToken`/`System.OidcRequestUri`) only from 1.11.2 (ledger 61).
+  State written by 1.11 can't be read by the GitHub workflows' 1.9.8, so an
+  app doesn't switch systems after its first apply.
 * **No env-dispatcher GitHub App.** build-and-deploy queues
   `<app>-create-environment` with `System.AccessToken`.
-* **`infraPath`** parameter for the Terraform root (`.` today,
-  `infrastructure` if repos are consolidated, D3).
+* **The Terraform folder is found** by `scripts/find-infra-dir.sh` (`.` in
+  the split layout, `infrastructure` in the single).
 * Runtime parameters are camelCase (`imageTag`, `secretNames`,
   `confirmRemove`, `imageFrom`); empty optional values are passed as `" "`
   and trimmed by the caller (Azure DevOps rejects empty run parameters).
@@ -73,36 +73,6 @@ What changed in the port, beyond syntax:
 | `gitops-writer-app-id`, `gitops-writer-private-key`, `module-reader-app-id`, `module-reader-private-key` | group `launchpad-platform-secrets` (Key Vault) | GitOps writes; private module reads |
 | `appName` | template parameter (caller) | all |
 
-Today `APP_LOCATION` is per app (a repo variable set at scaffold). Until the
-provisioning adds a per-app variable group, the shared group's value applies;
-`environments/<env>.tfvars` and the `location` run parameter still win.
-
-## Open items
-
-* Done: Key Vault Secrets User for `launchpad-app-workflows` on the platform
-  vault (`cluster/keyvault.tf`, applied 2026-11-17).
-* Done (A2, run live 2026-11-17): pipeline definitions, environments
-  `<app>-<env>` with exclusive locks (provisioned per environment, including
-  ones created later, via `add_env`), the two variable groups, and per-pipeline
-  authorizations: `azure-devops/` + `provision-pipelines.yml`
-  ([process page](../docs/processes/provision-pipelines.md)).
-* Done: Queue builds + Edit queue build configuration for the build service
-  on `<app>-create-environment` (`azure-devops/app`, ledger 67).
-* GitHub and Azure DevOps both react to a push while both exist: two
-  create-environment runs for one state (the state lock serializes them).
-  The cut-over (A6) removes the app's GitHub workflows; the test removed
-  `build-push.yml` to isolate Azure DevOps.
-* Once an app's state is written by Terraform 1.11 (Azure DevOps), the
-  GitHub workflows (1.9.8) can't use it. Done in A5: platform-api runs an
-  app's operations (including `decommission_service`'s destroys) where its
-  pipelines are: Azure DevOps once `<app>-create-environment` exists and
-  `<app>-infra` has the filled-in caller.
-* `<app>-apply-settings` doesn't yet run on a push that changes
-  `environments/*.k8s.yaml` (the GitHub workflow does); needed before the
-  cut-over (A6).
-* Done in A5: `scaffold_service` writes the callers with the app name filled
-  in (from the templates at `TEMPLATE_REF`), in both modes;
-  `bump-platform-ref.sh` does it on re-sync.
-* Verified live: `scripts/github-app-token.sh`, the Terraform Azure DevOps OIDC
-  settings (backend and provider, 1.11.4), `yq`/`UseNode@1` on the hosted image,
-  the Key Vault-linked variable group.
+`APP_LOCATION` is per app (a repo variable set at scaffold, passed to a new
+environment's create-environment by platform-api); `environments/<env>.tfvars`
+and the `location` run parameter still win.

@@ -2,43 +2,45 @@
 
 > **In one sentence:** long platform operations return a job id at once;
 > `get_job` shows their progress and result, and `get_job_activity` (the
-> portal's Jobs page) shows live what they're doing: GitHub steps and logs,
-> and the rollout in the cluster.
+> portal's Jobs page) shows live what they're doing: pipeline steps and
+> logs, and the rollout in the cluster.
 
 ## Executive summary
 
-Scaffolding an app, creating, promoting or destroying an environment and
-decommissioning all take minutes, longer than most MCP clients wait for a
-reply. So each returns a **job id** immediately and keeps working in the
-background. `get_job` shows the job's status (running, succeeded, failed),
-the steps so far, links to the GitHub workflow runs it started, and the
-result or error. Jobs are kept in the API's memory: a restart forgets the
-tracking, but not the work, and `get_service_status` always shows the outcome.
+Scaffolding an app, deploying, creating, promoting or destroying an
+environment, changing resources or settings, and decommissioning all take
+minutes, longer than most MCP clients wait for a reply. So each returns a
+**job id** immediately and keeps working in the background. `get_job` shows
+the job's status (running, succeeded, failed), the steps so far, links to
+the pipeline runs it started (Azure DevOps or GitHub Actions, wherever the
+app's pipelines are), and the result or error. Jobs are kept in the API's
+memory: a restart forgets the tracking, not the work, and
+`get_service_status` always shows the outcome. One scaffold or decommission
+runs per app at a time.
 
-**Live activity (Phase 7):** `get_job_activity` adds, for each GitHub run,
-its jobs and steps (done / running / waiting, with timings) and the last
-lines of each job's log, and for operations on an environment, that
-environment's ArgoCD sync/health, its pods (ready, waiting reason such as
-`ImagePullBackOff`, restarts, image) and recent Kubernetes events. The
-portal's **Jobs** page shows this under **Activity** and refreshes it every
-5 seconds while the job runs. Nothing is stored: it's read live from GitHub
-(which keeps run logs 90 days, secrets masked) and the cluster.
+`get_job_activity` adds, for each run, its jobs and steps (done / running /
+waiting, with timings) and the last lines of each job's log, and for
+operations on an environment, its ArgoCD sync/health, pods (ready, waiting
+reason such as `ImagePullBackOff`, restarts, image) and recent Kubernetes
+events. The portal's **Jobs** page shows this under **Activity**, refreshed
+every 5 seconds while the job runs. Nothing is stored: it's read live from
+Azure DevOps or GitHub and the cluster.
 
 ## Workflow
 
 ```mermaid
 sequenceDiagram
-  participant C as MCP client
+  participant C as MCP client or portal
   participant API as platform-api
-  participant GH as GitHub Actions
+  participant P as Azure DevOps or GitHub Actions
   C->>API: scaffold_service / create_environment / ...
-  API-->>C: { jobId }
-  API->>GH: dispatch workflow(s)
+  API-->>C: jobId
+  API->>P: run the app's pipeline(s)
   loop until done
-    C->>API: get_job { jobId }
+    C->>API: get_job (jobId)
     API-->>C: status, steps, run links
-    C->>API: get_job_activity { jobId }
-    API->>GH: run → jobs → steps, job logs
+    C->>API: get_job_activity (jobId)
+    API->>P: run, jobs, steps, logs
     API->>API: ArgoCD Application, pods, events (read-only)
     API-->>C: live detail
   end
@@ -56,16 +58,18 @@ Automated.
 
 ## Where things live
 
-`launchpad-platform-api/src/jobs.ts`, `src/activity.ts` (live detail),
-`portal/src/Activity.tsx`; read-only cluster access: ClusterRole
-`platform-api-rollout-read` (`cluster/platform-api.tf`). Decisions J1 in
-[`../architecture/10-phase3-plan.md`](../archive/v2-build/10-phase3-plan.md), L1/L2 in
-[`../architecture/15-phase7-plan.md`](../archive/v2-build/15-phase7-plan.md).
+| What | Where |
+|---|---|
+| Jobs | `launchpad-platform-api/src/jobs.ts` |
+| Live detail | `src/activity.ts`; Azure DevOps runs `src/azureDevOps/activity.ts`; portal `portal/src/Activity.tsx` |
+| Cluster read access | ClusterRole `platform-api-rollout-read` (`cluster/platform-api.tf`) |
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "GitHub shows this job's log once the job finishes" | Normal: GitHub serves a job's log only after it finishes (verified; ledger 56). The steps update live meanwhile |
-| No cluster section | Not an environment operation, or the API isn't in the cluster |
-| "No live detail (the API restarted…)" | Jobs are in memory; follow the GitHub run links, or `get_service_status` |
+| GitHub: "GitHub shows this job's log once the job finishes" | normal: GitHub serves a job's log only after it finishes (ledger 56); the steps update live meanwhile |
+| Azure DevOps: a run sits "waiting" | the free tier runs one job at a time, or another run holds the environment's lock |
+| No cluster section | not an environment operation, or the API isn't in the cluster |
+| "No live detail (the API restarted…)" | jobs are in memory; follow the run links, or `get_service_status` |
+| "already has a running … job" | one scaffold or decommission per app at a time |

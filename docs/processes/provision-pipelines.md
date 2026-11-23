@@ -7,8 +7,8 @@
 
 ## Executive summary
 
-Evolution Phase 3 runs app pipelines in Azure DevOps (organization and
-project `grot-launchpad`) while every repository stays on GitHub. The app
+Apps on Azure DevOps run their pipelines in organization and project
+`grot-launchpad` while their repositories stay on GitHub. The app
 repos carry thin callers (`pipelines/*.yaml`, from the app templates) that
 `extends:` the platform's `pipelines/templates/` at a release tag.
 Something has to create the matching pipeline definitions and the resources
@@ -18,9 +18,9 @@ workflow **Provision Azure DevOps pipelines** (`provision-pipelines.yml`):
 | Root | Creates | State key (cluster state account) |
 |---|---|---|
 | `azure-devops/platform` | variable groups `launchpad-platform` (values from cluster state and Entra) and `launchpad-platform-secrets` (linked to the platform Key Vault) | `azure-devops/platform.tfstate` |
-| `azure-devops/app` | pipelines `<app>-build`, `-create-environment`, `-apply-settings`, `-promote`, `-destroy-environment` (folder `\<app>`); environments `<app>-<env>` with an exclusive lock; authorization of both service connections, both variable groups and the app's environments for each of its pipelines | `azure-devops/apps/<app>.tfstate` |
+| `azure-devops/app` | pipelines `{app}-build`, `-create-environment`, `-apply-settings`, `-promote`, `-destroy-environment` (folder `\{app}`); environments `{app}-{env}` with an exclusive lock; authorization of both service connections, both variable groups and the app's environments for each of its pipelines | `azure-devops/apps/{app}.tfstate` |
 
-The app's environments are its resource groups `<app>-<env>-rg` plus
+The app's environments are its resource groups `{app}-{env}-rg` plus
 `add_env`, so a re-run is always safe and destroyed environments drop out.
 
 ## Workflow
@@ -53,8 +53,7 @@ the definitions themselves can be created first.
 Automated: everything above. Manual, once (prerequisite P12): the
 organization's Entra connection, the GitHub App installation, both service
 connections, and `launchpad-cluster-apply` in the organization
-(`scripts/setup-azure-devops.sh`). platform-api (step A5) runs this workflow
-itself: `scaffold_service` for an app on Azure DevOps (before the
+(`scripts/setup-azure-devops.sh`). platform-api runs this workflow itself: `scaffold_service` for an app on Azure DevOps (before the
 first push, `add_env=ci`), `create_environment` / `promote` for an
 environment Azure DevOps doesn't have yet (`add_env`), and
 `decommission_service` (`action=destroy`, after the environments). It
@@ -74,7 +73,7 @@ dispatches it at `PLATFORM_INFRA_REF` (default `main`) with its GitHub token.
 |---|---|
 | Azure login fails `AADSTS700213` (no matching federated identity) | the workflow ran from a branch `launchpad-cluster-apply` doesn't trust; run it from `main` or `develop` (`bootstrap-platform.sh` section 2) |
 | A run stops at "This pipeline needs permission to access a resource" | the resource isn't in `shared_resources` / the environment list; re-run target=app (with `add_env` for a new environment) |
-| `VS800075` / environment `<app>-<env>` not found | the environment wasn't provisioned: re-run target=app with `add_env=<env>` before create-environment |
+| `VS800075` / environment `{app}-{env}` not found | the environment wasn't provisioned: re-run target=app with `add_env={env}` before create-environment |
 | Variable group shows no secrets / "Key Vault access denied" | `launchpad-app-workflows` needs Key Vault Secrets User on the platform vault (`cluster/keyvault.tf`) |
-| `<app>-build` can't queue `<app>-create-environment`: HTTP 500 `TF215106 ... needs Queue builds` / `Edit queue build configuration` | the app root grants both to the build service on that pipeline; re-run target=app (ledger 67) |
+| `{app}-build` can't queue `{app}-create-environment`: HTTP 500 `TF215106 ... needs Queue builds` / `Edit queue build configuration` | the app root grants both to the build service on that pipeline; re-run target=app (ledger 67) |
 | `TF400898: An Internal Error Occurred` on `azuredevops_pipeline_authorization` | parallel authorizations of the same resource collide; the workflow applies the app root with `-parallelism=1`. Re-run if it still appears |

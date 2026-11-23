@@ -7,7 +7,7 @@
 ## Executive summary
 
 Azure Cost Management records the actual cost of every resource group.
-platform-api reads it (free to query) and groups it: each `<app>-<env>-rg`
+platform-api reads it (free to query) and groups it: each `{app}-{env}-rg`
 is an app environment; `launchpad-rg` and AKS's node resource group are the
 shared platform. The Apps page shows the platform's cost for the latest day
 Azure has data for and month to date, and the same two numbers per

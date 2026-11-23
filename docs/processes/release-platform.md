@@ -1,76 +1,87 @@
 # Release the platform (tag and pin)
 
-> **In one sentence:** tag `launchpad-platform-infra`, point the templates
-> and every generated app at the tag, so platform changes reach apps only
-> when you choose.
+> **In one sentence:** tag `launchpad-platform-infra`, live-test the tag,
+> point the templates and every generated app at it, so platform changes
+> reach apps only when you choose.
 
 ## Executive summary
 
-Generated apps call the platform's reusable workflows (`wf-*.yml`) and
-Terraform modules from `launchpad-platform-infra`. They are **pinned to a
-release tag** (e.g. `v0.3.0`), so a push to the platform's `main` doesn't
-change any app until a release is made. Releasing means: tag the platform,
-move the two templates to the tag (new apps get it), and run
-`bump-platform-ref.sh` to move existing apps (one commit per repo). It
-re-syncs every template-owned file of an app's infrastructure (the thin
-`main.tf` that calls `modules/app-environment`, `variables.tf`, `outputs.tf`,
-`providers.tf`, docs, callers), in both repo layouts (`<app>-infra`, or
-`infrastructure/` of a single repo `<app>`). Never touched: `custom.tf`,
-`environments/`, and the app's code (only its build callers are re-synced).
+Apps use the platform's pipeline steps (Azure DevOps templates
+`pipelines/templates/*.yml`, GitHub reusable workflows `wf-*.yml`) and its
+Terraform modules, **pinned to a release tag** (`vX.Y.Z`), so nothing an app
+runs changes until a release. A release is: tag a release candidate on
+`develop`, pin the templates' `develop` to it, live-test it with one app per
+pipeline system, tag the final version, pin the templates, open the
+`develop` → `main` pull requests (the owner merges; cluster changes are
+applied in between), then move existing apps with `bump-platform-ref.sh`.
+New apps get the release from the templates' `main`.
+
+The bump re-syncs every template-owned file of an app (the thin `main.tf`
+calling `modules/app-environment`, `variables.tf`, `outputs.tf`,
+`providers.tf`, docs, callers) in both repo layouts. Never touched:
+`custom.tf`, `environments/`, and the app's code (only its build callers).
 GitHub workflows are re-synced only for apps on GitHub Actions; an Azure
-DevOps app keeps none. One tag pins pipeline steps and modules together
-(decision D2).
+DevOps app keeps none. One tag pins pipeline steps and modules together.
 
 ## Workflow
 
 ```mermaid
-flowchart LR
-  A[changes merged to platform-infra main] --> B[git tag vX.Y.Z + push tag]
-  B --> C[templates: @vX.Y.Z, platform_ref, ?ref=vX.Y.Z]
-  B --> D[bump-platform-ref.sh vX.Y.Z]
-  D --> E[review diffs]
-  E --> F[bump-platform-ref.sh vX.Y.Z --push]
-  F --> G[apps use vX.Y.Z on their next run]
+flowchart TD
+  A[work merged into platform-infra develop] --> B[tag vX.Y.Z-rc.N on develop]
+  B --> C[pin both templates' develop to the rc]
+  C --> D[live test: local platform-api on develop,<br/>one Azure DevOps app and one GitHub app]
+  D -->|fails| A
+  D -->|passes| E[decommission the test apps, tag vX.Y.Z]
+  E --> F[pin both templates' develop to vX.Y.Z]
+  F --> G[develop to main PRs: owner merges,<br/>platform-infra first, cluster apply, then platform-api]
+  G --> H[bump-platform-ref.sh vX.Y.Z for existing apps]
 ```
 
 ## Run it
 
 ```fish
 cd ~/code/launchpad/launchpad-platform-infra
-git tag v0.3.0; and git push origin v0.3.0
-# templates: edit @…, platform_ref, ?ref= to the tag, commit, push (both template repos)
-./scripts/bump-platform-ref.sh v0.3.0          # prepare + show diffs
-./scripts/bump-platform-ref.sh v0.3.0 --push   # push them
+git tag -a v0.14.0-rc.1 -m "v0.14.0 release candidate 1" origin/develop
+git push origin v0.14.0-rc.1
+# templates: change every pin (@…, platform_ref:, ?ref=, refs/tags/…) on a branch, PR into develop
+
+# live test against develop (from launchpad-platform-api), then decommission the apps
+set -x TEMPLATE_REF develop; set -x PLATFORM_INFRA_REF develop; set -x BASE_DOMAIN launchpad.grot.io
+npx tsx src/index.ts
+
+# existing apps, after the templates' main has the release
+./scripts/bump-platform-ref.sh v0.14.0          # prepare + show diffs
+./scripts/bump-platform-ref.sh v0.14.0 --push   # push them
 ```
 
-While platform work is integrated on `develop` (before the big merge to
-`main`), the templates' new pins are only on their `develop`; read them from
-there (fish):
-
-```fish
-set -x TEMPLATE_REF develop
-./scripts/bump-platform-ref.sh v0.3.0
-```
+Before the templates' `main` has the new pins, read them from `develop`:
+`set -x TEMPLATE_REF develop` before `bump-platform-ref.sh`. A bump to a
+release with a provider major upgrade (azurerm 4 → 5 in v0.14.0) upgrades
+the environment's state on its next apply; the live test covers that by
+bumping an app created on the previous release.
 
 ## Automated vs manual
 
-The bump of existing apps is scripted; choosing and pushing the tag is a
-deliberate manual step. Pushing the generated repos needs your `gh` login.
+The bump is scripted; tagging, the live test and the merge order are
+deliberate steps. Merging to `main` and applying cluster changes are the
+owner's. Pushing generated repos needs a `gh` login.
 
 ## Where things live
 
-`scripts/bump-platform-ref.sh`; the pins: `launchpad-app-infra-template`
-(`main.tf` module source `?ref=`, `.github/workflows/*.yml` `@` and
-`platform_ref`, `pipelines/*.yaml` `ref: refs/tags/…`),
-`launchpad-dotnet-app-template` (`.github/workflows/build-push.yml`,
-`pipelines/build.yaml`).
+| What | Where |
+|---|---|
+| Bump script | `scripts/bump-platform-ref.sh` |
+| Pins in `launchpad-app-infra-template` | `main.tf` (`?ref=`), `.github/workflows/*.yml` (`@`, `platform_ref:`), `pipelines/*.yaml` (`ref: refs/tags/…`) |
+| Pins in `launchpad-dotnet-app-template` | `.github/workflows/build-push.yml`, `pipelines/build.yaml` |
+| Branch and merge rules | [handoff §7](../architecture/08-claude-code-handoff.md#7-branches-releases-and-testing) |
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "… doesn't pin vX yet" while the pin PR is merged into `develop` | set `TEMPLATE_REF=develop` (the script reads the templates' `main` by default) |
-| "Tag … doesn't exist" | push the tag first (`git push origin <tag>`) |
-| A caller fails "workflow was not found" after a bump | the tag lacks that `wf-*.yml`; release from a commit that has it |
+| "… doesn't pin vX yet" while the pin PR is merged into `develop` | `set -x TEMPLATE_REF develop` (the script reads the templates' `main` by default) |
+| "Tag … doesn't exist" | push the tag first |
+| A caller fails "workflow was not found" or "template not found" after a bump | the tag lacks that `wf-*.yml` / template; release from a commit that has it |
 | `uses:` and `platform_ref` differ | re-run the script; it sets both |
-| After a bump, Terraform plans to destroy and re-create an app's resources | the app predates v0.10.0 and its `main.tf` lost the `moved` blocks: restore them from the template (they re-key state to `module.environment`); check first with create-environment `plan_only` |
+| After a bump, Terraform plans to destroy and re-create an app's resources | the app predates v0.10.0 and its `main.tf` lost the `moved` blocks: restore them from the template; check first with create-environment `plan_only` |
+| The new platform-api pod doesn't start after its main merge | the cluster apply that adds its settings hasn't run; apply, then it starts |
