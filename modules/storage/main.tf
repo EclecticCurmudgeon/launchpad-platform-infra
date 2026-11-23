@@ -12,6 +12,17 @@ resource "azurerm_storage_account" "this" {
   account_tier             = "Standard"
   account_replication_type = "LRS"
   min_tls_version          = "TLS1_2"
+
+  # Soft delete (checkov CKV2_AZURE_38): a deleted blob or container can be
+  # restored for 7 days, as for the platform's chat account.
+  blob_properties {
+    delete_retention_policy {
+      days = 7
+    }
+    container_delete_retention_policy {
+      days = 7
+    }
+  }
 }
 
 resource "azurerm_role_assignment" "blob_data_contributor" {
