@@ -102,10 +102,10 @@ resource "random_password" "portal_cookie_secret" {
   special = false
 }
 
-resource "kubernetes_secret" "oauth2_proxy" {
+resource "kubernetes_secret_v1" "oauth2_proxy" {
   metadata {
     name      = "oauth2-proxy"
-    namespace = kubernetes_namespace.platform.metadata[0].name
+    namespace = kubernetes_namespace_v1.platform.metadata[0].name
   }
   data = {
     "client-id"     = azuread_application.portal.client_id
@@ -119,12 +119,12 @@ resource "helm_release" "oauth2_proxy" {
   repository = "https://oauth2-proxy.github.io/manifests"
   chart      = "oauth2-proxy"
   version    = var.oauth2_proxy_chart_version
-  namespace  = kubernetes_namespace.platform.metadata[0].name
+  namespace  = kubernetes_namespace_v1.platform.metadata[0].name
 
   values = [
     yamlencode({
       config = {
-        existingSecret = kubernetes_secret.oauth2_proxy.metadata[0].name
+        existingSecret = kubernetes_secret_v1.oauth2_proxy.metadata[0].name
         configFile     = <<-EOT
           provider = "oidc"
           oidc_issuer_url = "https://login.microsoftonline.com/${data.azurerm_client_config.current.tenant_id}/v2.0"
@@ -145,7 +145,7 @@ resource "helm_release" "oauth2_proxy" {
           # token: the portal app's group_membership_claims).
           oidc_groups_claim = "groups"
           %{if local.has_admins}allowed_groups = ["${local.admin_group}"]%{endif}
-          upstreams = ["http://platform-api.${kubernetes_namespace.platform.metadata[0].name}.svc.cluster.local:80"]
+          upstreams = ["http://platform-api.${kubernetes_namespace_v1.platform.metadata[0].name}.svc.cluster.local:80"]
           pass_access_token = true
           skip_provider_button = true
           reverse_proxy = true
