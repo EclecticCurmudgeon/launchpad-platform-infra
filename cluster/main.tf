@@ -63,6 +63,13 @@ resource "azurerm_kubernetes_cluster" "this" {
     mode = "Manual"
   }
 
+  lifecycle {
+    # azurerm 5 fills default_node_pools with "Auto"; the live cluster has it
+    # unset (it only matters with node auto-provisioning, which this cluster
+    # doesn't use). Ignoring it keeps the upgrade a no-op on AKS (ledger 88).
+    ignore_changes = [node_provisioning_profile[0].default_node_pools]
+  }
+
   # Managed AKS add-on: this alone installs the Secrets Store CSI Driver +
   # the Azure Key Vault provider on the cluster. It's the AKS-native
   # equivalent of the manual Helm install the plan describes, and is what
