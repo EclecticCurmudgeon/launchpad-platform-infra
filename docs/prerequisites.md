@@ -320,7 +320,7 @@ platform's Terraform creates each app's pipeline definitions as the
 existing `launchpad-cluster-apply` service principal. Both need the
 organization to accept Entra identities from the Launchpad tenant. Connecting
 a directory and granting organization access need an organization owner, so
-you do this once. See [evolution plan](./evolution/06-implementation-plan.md).
+you do this once. See [evolution plan](archive/evolution/06-implementation-plan.md).
 
 **Steps:**
 1. Connect the organization to the Launchpad Entra tenant (owner only, UI):
@@ -369,7 +369,7 @@ credential `ado-grot-launchpad-grot-launchpad-launchpad-azure` on the
 ## P13. Publish the platform repos (evolution Phase 6, D5)
 
 **Why.** The owner decided (2026-11-22) that the repos go public unless there
-is a security concern. The audit ([09 Phase 6 readiness](./evolution/09-phase6-readiness.md))
+is a security concern. The audit ([09 Phase 6 readiness](archive/evolution/09-phase6-readiness.md))
 found none for the four platform repos: no secrets in any ref, no real IP
 addresses, fork pull requests get no secrets or Azure access (every
 `pull_request` workflow is `contents: read` and secret-free; the federated

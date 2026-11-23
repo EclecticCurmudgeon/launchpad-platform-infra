@@ -7,9 +7,9 @@
 > root Application that reads an explicit `application.yaml` per instance
 > under `applications/<app>/<instance>/`, without restarting any pod.
 
-Design: [03 §5](./03-target-architecture.md#5-gitops-app-of-apps).
-Migration: [04 §3](./04-migration-compatibility.md#3-applicationset-to-app-of-apps-phase-4).
-Plan rows G1–G6: [06](./06-implementation-plan.md#phase-4-gitops-app-of-apps-can-run-in-parallel-with-phase-2).
+Design: [03 §5](03-target-architecture.md#5-gitops-app-of-apps).
+Migration: [04 §3](04-migration-compatibility.md#3-applicationset-to-app-of-apps-phase-4).
+Plan rows G1–G6: [06](06-implementation-plan.md#phase-4-gitops-app-of-apps-can-run-in-parallel-with-phase-2).
 
 ## Why
 

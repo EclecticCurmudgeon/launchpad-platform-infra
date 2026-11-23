@@ -243,7 +243,7 @@ jobs:
           fi
           echo "Change list matches the reviewed plan ($(wc -l < "$RUNNER_TEMP/plan-changes.txt") changes, fingerprint $(sha256sum "$RUNNER_TEMP/plan-changes.txt" | cut -c1-12))."
 
-      # Evolution Phase 4 G5 (docs/evolution/08-phase4-plan.md), safe to
+      # Evolution Phase 4 G5 (docs/archive/evolution/08-phase4-plan.md), safe to
       # re-run: the launchpad-apps ApplicationSet is replaced by the root
       # Application launchpad-apps-root (cluster/argocd.tf). If Helm deleted
       # the ApplicationSet, Kubernetes would garbage-collect its Applications

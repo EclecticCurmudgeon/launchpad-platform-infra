@@ -134,7 +134,7 @@ variable "argocd_admin_enabled" {
 
 # --- platform-api in AKS (platform-api.tf) ---
 # Where generated <app>-infra repos keep their Terraform state. Not managed by
-# this Terraform (a one-time prerequisite, docs/runbook.md); passed from the
+# this Terraform (a one-time prerequisite, docs/archive/v1/runbook.md); passed from the
 # APP_TF_STATE_* GitHub Actions variables.
 
 variable "app_tf_state_resource_group" {

@@ -54,5 +54,5 @@ root. Moving `main.tf`/`variables.tf`/`outputs.tf` into a versioned
 `modules/app-environment` module, and leaving each app a ~40-line root that
 calls it, removes it while keeping the state key, backend, providers,
 workflows and resource ownership unchanged. See
-[03 §2](./03-target-architecture.md#2-terraform) and
-[04 §1](./04-migration-compatibility.md#1-terraform-root-to-shared-module).
+[03 §2](03-target-architecture.md#2-terraform) and
+[04 §1](04-migration-compatibility.md#1-terraform-root-to-shared-module).

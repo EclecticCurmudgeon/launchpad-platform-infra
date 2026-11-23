@@ -296,7 +296,7 @@ only when you choose. [Cluster apply](./processes/cluster-apply.md),
 * Run the demo: [`poc-demo-guide.md`](./poc-demo-guide.md)
 * Every process, one page each: [`processes/`](./processes/README.md)
 * One-time manual setup: [`prerequisites.md`](./prerequisites.md)
-* Why things are the way they are: [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md)
+* Why things are the way they are: [`architecture/09-platform-v2-design.md`](archive/v2-build/09-platform-v2-design.md)
   (design), `architecture/10`-`16` (phase plans and live results) and
-  [`evolution/`](./evolution/README.md) (the Azure DevOps move and what's next)
+  [`evolution/`](archive/evolution/README.md) (the Azure DevOps move and what's next)
 * Lessons learned (the gotcha ledger): [`architecture/08-claude-code-handoff.md`](./architecture/08-claude-code-handoff.md) §11

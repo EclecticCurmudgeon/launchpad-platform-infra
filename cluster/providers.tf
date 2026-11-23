@@ -61,7 +61,7 @@ provider "azurerm" {
 # apply-cluster.yml GitHub Actions workflow already does this as two
 # explicit steps.
 
-# Kubernetes API access is Entra-only (D1, docs/architecture/09-platform-v2-design.md
+# Kubernetes API access is Entra-only (D1, docs/archive/v2-build/09-platform-v2-design.md
 # §11): kubelogin turns the current `az` session into an Entra token for the
 # AKS server application. In CI that session is launchpad-cluster-apply's
 # (azure/login with OIDC); locally it's yours. Both hold "Azure Kubernetes

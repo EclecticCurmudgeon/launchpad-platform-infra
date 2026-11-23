@@ -10,7 +10,7 @@ Everything public goes through one entry point (`cluster/edge.tf`):
   -> argocd.launchpad.grot.io, later portal./api./<app>-<env>.
 ```
 
-Design and rationale: [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md) §3.
+Design and rationale: [`architecture/09-platform-v2-design.md`](archive/v2-build/09-platform-v2-design.md) §3.
 
 ## Pieces
 

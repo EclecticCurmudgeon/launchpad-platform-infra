@@ -31,7 +31,7 @@ Three identities touch it:
   via the Secrets Store CSI Driver (see `argocd.tf` and below). This
   deliberately does NOT reuse the per-app workload-identity pattern —
   ArgoCD is shared cluster infrastructure, not a tenant app, so the
-  per-app isolation `docs/architecture/05-identity-and-security.md`
+  per-app isolation `docs/archive/v1/05-identity-and-security.md`
   insists on doesn't apply to it.
 - **The identity actually running this Terraform** (`launchpad-cluster-apply`,
   logged in via OIDC -- see `docs/cluster.md`), granted "Key Vault Secrets

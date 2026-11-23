@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# launchpad-platform-api, hosted in AKS (Phase 2, docs/architecture/09-platform-v2-design.md §7)
+# launchpad-platform-api, hosted in AKS (Phase 2, docs/archive/v2-build/09-platform-v2-design.md §7)
 #
 # Ownership split:
 #   * Terraform (this file): namespace, ServiceAccount + its workload identity,

@@ -4,7 +4,7 @@
 #
 # Makes the four platform repos public and turns on the protections GitHub
 # only offers public repos on a free plan (evolution Phase 6, decision D5:
-# docs/evolution/09-phase6-readiness.md). launchpad-gitops and every
+# docs/archive/evolution/09-phase6-readiness.md). launchpad-gitops and every
 # generated app repo stay private (they map the live deployment).
 #
 # Per repo, with --apply:

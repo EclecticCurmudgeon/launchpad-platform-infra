@@ -76,7 +76,7 @@ Or edit `descriptor.yaml` in `<app>-src` and push; the effect is the same as
 
 ## Automated vs manual
 
-Automated once [prerequisite P10](../prerequisites.md#p10-github-app-launchpad-env-dispatcher)
+Automated once [prerequisite P10](../prerequisites.md#p10-github-app-launchpad-env-dispatcher-phase-4b)
 (the `launchpad-env-dispatcher` GitHub App) is done. Without it, a
 descriptor change to `ci`'s resources fails the build with a pointer to
 P10, and `ci` stays as it was. Confirming a removal is manual by design.

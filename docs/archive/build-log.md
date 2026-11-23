@@ -30,7 +30,7 @@ milestone.
 * v0.12.0 is on `main` in all five repos (owner merged 2026-11-21);
   platform-api `791546b` rolled out healthy.
 * **Phase 6 (verification):** audit re-run,
-  [`../evolution/09-phase6-readiness.md`](../evolution/09-phase6-readiness.md).
+  [`../evolution/09-phase6-readiness.md`](evolution/09-phase6-readiness.md).
   gitleaks over every ref of the five repos: 0 findings; CI scans green on
   main and develop; 0 npm advisories; state storage hardened (N2 was already
   done by `bootstrap-platform.sh` on 2026-11-16; ledger 84).
@@ -68,7 +68,7 @@ milestone.
   `launchpad-apps` ApplicationSet is gone. The cut-over orphaned its
   Applications and the root app adopted them: no pod restarted (G4
   rehearsal on `p4cut`, torn down; results in
-  `docs/evolution/08-phase4-plan.md`).
+  `docs/archive/evolution/08-phase4-plan.md`).
 * Writers still dual-write `manifests/` until G6; nothing reads it now
   except the pipelines' own reads.
 * **Gap found:** without `allowEmpty`, removing the last app leaves its
@@ -82,7 +82,7 @@ milestone.
   `manifests/` in the same commit. ArgoCD still reads `manifests/` through
   the ApplicationSet. platform-api reads `applications/` first. Released as
   **v0.11.0**; templates pin it on `develop`. Plan:
-  `docs/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
+  `docs/archive/evolution/08-phase4-plan.md`. Live-tested on p4gh and p4ado, both
   torn down.
 * **Next needs the owner:** the G4 rehearsal, which performs G5 (root app +
   AppProject, ApplicationSet removed) in one cluster apply. G3 was dropped:
@@ -277,7 +277,7 @@ placeholders — and each has its own `docs/` folder:
 
 - `launchpad-platform-infra` — cluster Terraform, `storage`/`keyvault`
   modules, the generic Helm chart with Workload Identity support,
-  `docs/runbook.md` (the full apply-through-demo sequence), and this
+  `docs/archive/v1/runbook.md` (the full apply-through-demo sequence), and this
   `docs/architecture/` directory. `cluster/` has a GitHub Actions path to
   apply it (`.github/workflows/apply-cluster.yml` +
   `docs/cluster.md#ci-driven-apply`): OIDC-federated login (an Entra app
@@ -327,7 +327,7 @@ environment gotcha along the way: `az acr login`'s default path shells out
 to Docker and fails with `DOCKER_COMMAND_ERROR` when Docker isn't
 installed — worked around with `az acr login --expose-token` +
 `helm registry login` instead (documented in `docs/chart.md`'s publish
-section and `docs/runbook.md` step 2). That's runbook step 2 done.
+section and `docs/archive/v1/runbook.md` step 2). That's runbook step 2 done.
 
 **Steps 3 through 7 of the runbook are now done, and `orders-service` is
 real.** In order:
@@ -481,7 +481,7 @@ permissions, since neither has been exercised against a real tenant yet.
 In short: **the codebase is complete, internally consistent, and now
 proven end to end — the cluster, the chart, and a real generated app
 (`orders-service`) are all live against Azure.**
-`launchpad-platform-infra/docs/runbook.md` step 8 (`catalog-service`) is
+`launchpad-platform-infra/docs/archive/v1/runbook.md` step 8 (`catalog-service`) is
 the natural next thing to run, now that the pipeline it exercises is
 known-good.
 

@@ -12,7 +12,7 @@ Every structural move of the evolution brief is live: the shared
 `app-environment` Terraform module and per-app repo layout (v0.10.0), Azure
 DevOps pipelines with repos on GitHub (v0.9.0), App-of-Apps GitOps (v0.12.0),
 CI security checks in every repo (v0.10.1) and the MCP/API docs and skill.
-This re-audit repeats the original checks ([05](./05-public-readiness.md)).
+This re-audit repeats the original checks ([05](05-public-readiness.md)).
 gitleaks 8.30.1 over **every ref** of all five repos (698 commits) finds
 nothing, and so does each repo's CI scan of `main` and `develop`. Terraform
 state storage now has versioning, soft delete, TLS 1.2, no shared-key access
@@ -45,7 +45,7 @@ No value is reproduced here; findings name files and settings only.
 | S3 | 12 npm advisories in platform-api | High | **Closed** (N3, platform-api #15): 0 advisories in the API and the portal. |
 | S4 | Tenant-specific identifiers in tracked files | Medium | **Reduced, still open.** Tenant and subscription IDs: 0 occurrences in all repos (they come from variables). The `/32` examples are the documentation range `203.0.113.0/24`. What remains: the domain (platform-infra 89, mostly docs; api 8; gitops 2), the owner name (platform-infra 63, templates 13 + 5: mostly reusable-workflow `uses:` lines and pipeline `resources`, which must be literal), two Entra object IDs in `cluster/entra-apps.tf` `import` blocks (R2). All other GUIDs are Microsoft's fixed IDs (Graph, Azure DevOps, the AKS Entra server, a role template) or placeholders. |
 | S5 | Personal email in commit metadata | Medium | **Open, owner action.** Commits made from this workstation still use the personal address (gitops 19 of 217; others 33–181); merges made on GitHub use the no-reply address. D6 recommended switching future commits to the no-reply address and keeping history. |
-| S6 | No branch protection, no automated scanning | Medium | **Scanning closed** (N5, v0.10.1): gitleaks, Dependabot, tflint, checkov, Trivy, actionlint ([security checks](../processes/security-checks.md)); 85 existing checkov findings baselined and triaged. **Branch protection still unavailable** on private repos ("Upgrade to GitHub Pro or make this repository public"); the develop/main split is a convention. |
+| S6 | No branch protection, no automated scanning | Medium | **Scanning closed** (N5, v0.10.1): gitleaks, Dependabot, tflint, checkov, Trivy, actionlint ([security checks](../../processes/security-checks.md)); 85 existing checkov findings baselined and triaged. **Branch protection still unavailable** on private repos ("Upgrade to GitHub Pro or make this repository public"); the develop/main split is a convention. |
 | S7 | `.gitignore` gaps; classic PAT; stale `applicationset.yaml` | Low | `.gitignore` and the stale file **closed** (N4). The classic PAT is **unchanged** (platform-api's `github-token`; a GitHub App can't create repos in a personal account). |
 
 ## New findings
@@ -107,7 +107,7 @@ deploys, or the new pod fails its config check (the old one keeps serving).
 executive brief, user guide; last changed 2026-11-03) is a plain folder, not
 a repo, and predates Azure DevOps pipelines, repo layouts, App-of-Apps and the
 v2 portal features since v0.7.0. It was scanned (no secrets) but not changed.
-The maintained demo procedure is [`poc-demo-guide.md`](../poc-demo-guide.md),
+The maintained demo procedure is [`poc-demo-guide.md`](../../poc-demo-guide.md),
 updated in this change.
 
 ## Publication security review (2026-11-22)
@@ -133,7 +133,7 @@ Done before D5, for what changes when a repo is public:
 | R1: dependency refresh: npm, renderer and .NET 10 ✅ in develop; Terraform providers, SqlClient 7, Redis 3 remain | staying current | Claude (PRs); owner applies cluster plans |
 | After publishing: turn on GitHub secret scanning, push protection and branch protection | public repos | owner (repository settings) |
 | Demo kit (R4): refresh it, version it, or retire it in favour of the demo guide | demos | owner decides |
-| 85 baselined checkov findings | hardening beyond the POC | owner decides scope ([security checks](../processes/security-checks.md)) |
+| 85 baselined checkov findings | hardening beyond the POC | owner decides scope ([security checks](../../processes/security-checks.md)) |
 
 ### Repository readiness
 

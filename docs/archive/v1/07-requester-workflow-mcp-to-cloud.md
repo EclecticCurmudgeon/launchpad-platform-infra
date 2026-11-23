@@ -1,15 +1,15 @@
 # The requester's workflow: MCP → API → tool calls → running service
 
 > **Superseded: this describes the v1 design (Sept-Oct 2026: laptop-hosted API, one long synchronous scaffold, ci only).** The current end-to-end explanation (platform v2, v0.7.0) is
-> [`how-launchpad-works.md`](../how-launchpad-works.md); one page per process in
-> [`processes/`](../processes/README.md). Kept for history.
+> [`how-launchpad-works.md`](../../how-launchpad-works.md); one page per process in
+> [`processes/`](../../processes/README.md). Kept for history.
 
 **Audience:** anyone who needs to understand — or debug, or extend — what
 happens between *"someone asks for a new service"* and *"a service is
 running in the cluster"*. This is the focused, end-to-end walkthrough of
 that one path. It is deliberately long and literal. For the one-minute
-version read [`00-executive-summary.md`](./00-executive-summary.md); for the
-non-technical picture read [`00-system-overview.md`](./00-system-overview.md).
+version read [`00-executive-summary.md`](00-executive-summary.md); for the
+non-technical picture read [`00-system-overview.md`](00-system-overview.md).
 
 Everything in this document was derived by reading the actual source in
 `launchpad-platform-api` (`src/orchestrator.ts`, `src/mcp/**`,
@@ -27,7 +27,7 @@ is inferred rather than read from code it is marked **(inferred)**.
 > **Update 2026-10-28:** sync, the image name and a missing Key Vault
 > secret are all fixed and verified; the existing apps run healthy. See
 > `08-claude-code-handoff.md` §9. See [section 12](#12-what-is-not-working-yet-open-issue) and
-> [`06-build-status-and-handoff.md`](./06-build-status-and-handoff.md).
+> [`06-build-status-and-handoff.md`](../build-log.md).
 
 ---
 
@@ -69,7 +69,7 @@ is inferred rather than read from code it is marked **(inferred)**.
 Five repos are involved. The two **template** repos are copied per service;
 the **gitops** repo is appended to; **platform-api** is the code that does
 the copying/appending; **platform-infra** is the foundation underneath
-everything. See [`04-repository-map.md`](./04-repository-map.md).
+everything. See [`04-repository-map.md`](04-repository-map.md).
 
 ---
 
@@ -753,7 +753,7 @@ Already resolved on the way (so do not chase them again):
   Applications will fail to render. **This alone may explain the symptom.**
 
 Other hypotheses to test, cheapest first (details and exact commands are in
-[`08-claude-code-handoff.md`](./08-claude-code-handoff.md#9-the-open-issue-argocd-applications-not-syncing)):
+[`08-claude-code-handoff.md`](./argocd-sync-investigation.md)):
 
 1. ACR anonymous pull not yet enabled (above).
 2. The seed script was run with placeholder or wrong values, so ArgoCD's

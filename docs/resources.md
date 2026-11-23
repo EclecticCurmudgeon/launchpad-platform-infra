@@ -103,4 +103,4 @@ A module under `modules/`, a conditional block + outputs in the infra
 template (and its allowed list), its env vars in `tools/render-values`, the
 literal in platform-api's `KNOWN_RESOURCES`, a client + health check in the
 .NET template, a row here; then [release](./processes/release-platform.md).
-Design: [`architecture/11-phase4-plan.md`](./architecture/11-phase4-plan.md).
+Design: [`architecture/11-phase4-plan.md`](archive/v2-build/11-phase4-plan.md).

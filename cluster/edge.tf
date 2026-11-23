@@ -8,7 +8,7 @@
 #
 # The wildcard DNS record and wildcard certificate mean a new hostname needs
 # no DNS, certificate or allowlist work: an Ingress is enough. Design:
-# docs/architecture/09-platform-v2-design.md §3.
+# docs/archive/v2-build/09-platform-v2-design.md §3.
 # ---------------------------------------------------------------------------
 
 locals {
