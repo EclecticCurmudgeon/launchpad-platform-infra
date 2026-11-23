@@ -50,9 +50,6 @@ uses a plan made from `main`, so a cluster change is reviewed as a PR,
 merged to `main`, planned, reviewed and applied. Expected diffs that appear
 in every plan are listed in the ledger (34, 87, 88).
 
-(The apply still has a one-time step from v0.12 that handed the old
-ApplicationSet's Applications to the root Application; it does nothing now.)
-
 ## Automated vs manual
 
 Automated once [bootstrap](./platform-bootstrap.md) and prerequisites
