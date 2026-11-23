@@ -229,8 +229,6 @@ fb2dae0).
 * **No-reply commit address** (S5): owner's choice; `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com`.
 * **Delete `cluster/migrate-kubernetes-v1.tf`** after the v0.15.0 cluster
   apply (ledger 89).
-* **Storage soft delete in `modules/storage`** (checkov): with a module
-  release, live-tested on an app.
 * **AKS auto-upgrade channel** (checkov): disruptive, the owner decides.
 * **The demo kit** (R4) is outside the repos and unversioned.
 * **13. Federated-credential cap.** 20 per identity on
