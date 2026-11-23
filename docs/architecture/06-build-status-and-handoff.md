@@ -1,11 +1,31 @@
 # Build status and how to pick this back up
 
-**Last updated:** 2026-11-22 (see the update blocks directly below). Earlier: 2026-09-29. Update this
+**Last updated:** 2026-11-23 (see the update blocks directly below). Earlier: 2026-09-29. Update this
 section (and only this section, generally) as the project progresses —
 it's meant to always reflect current reality, not the state at some past
 milestone.
 
-## Update 2026-11-22: evolution Phase 6/7 done (read this first)
+## Update 2026-11-23: v0.13.0 released (read this first)
+
+* **v0.13.0 is on `main`** in platform-infra (#90), platform-api (#40) and
+  both templates (#27, #32); gitops is unchanged. Contents:
+  * Phase 6/7 docs; the `import` blocks removed (R2); `BASE_DOMAIN` for the API (R3);
+  * dependency refresh: API/portal npm, render-values js-yaml 5, .NET 10 in the template;
+  * a guard against concurrent jobs for the same app (ledger 85).
+* **Tested and deployed.** rc.1 was live-tested on both pipeline systems
+  (v13gh: GitHub, split layout; v13ado: Azure DevOps, single layout), from
+  scaffold through destroying the qa environment; both apps are decommissioned
+  and their ACR images deleted. Cluster apply (run 45199030412): 0 added,
+  2 changed (ConfigMap `BASE_DOMAIN`, AKS drift), 0 destroyed. The new
+  platform-api pod started cleanly and answers MCP calls.
+* **On `develop` since the release** (for v0.14):
+  * provider upgrades azuread 3, kubernetes 3, helm 3 (#87);
+  * safe checkov fixes (#88).
+  The develop plan shows 0 add, 14 change, 0 destroy; ledger 87 explains it.
+* **Publishing the repos (P13) is the owner's very last step**, after their own
+  verification and testing (decided 2026-11-23). Don't prompt for it.
+
+## Update 2026-11-22: evolution Phase 6/7 done
 
 * v0.12.0 is on `main` in all five repos (owner merged 2026-11-21);
   platform-api `791546b` rolled out healthy.
