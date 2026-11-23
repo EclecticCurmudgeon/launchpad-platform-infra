@@ -26,7 +26,7 @@ flowchart LR
     REL["release tag vX.Y.Z<br/>(modules + pipeline templates)"]
   end
   subgraph APPS["App environments"]
-    R["app root → modules/app-environment@vX.Y.Z"]
+    R["app Terraform folder → modules/app-environment@vX.Y.Z"]
     S[("&lt;app&gt;/&lt;env&gt;.tfstate")]
   end
   C -- "OIDC issuer, ACR, platform-api principal<br/>(pipeline variables)" --> R
