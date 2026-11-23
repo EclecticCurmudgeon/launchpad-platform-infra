@@ -56,6 +56,13 @@ resource "azurerm_kubernetes_cluster" "this" {
     type = "SystemAssigned"
   }
 
+  # Required since azurerm 5. "Manual" is what the cluster already has (node
+  # pools are defined here, not auto-provisioned by AKS), so this states the
+  # live value and plans as no change.
+  node_provisioning_profile {
+    mode = "Manual"
+  }
+
   # Managed AKS add-on: this alone installs the Secrets Store CSI Driver +
   # the Azure Key Vault provider on the cluster. It's the AKS-native
   # equivalent of the manual Helm install the plan describes, and is what
