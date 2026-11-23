@@ -37,7 +37,7 @@ sequenceDiagram
     M-->>A: result
     A->>C: tool_result, continue
   end
-  A-->>U: streamed text; a write tool comes back as a DRAFT
+  A-->>U: streamed text, a write tool comes back as a DRAFT
   U->>U: prefilled form, edit, click Run (typed confirm if destructive)
   U->>M: tools/call (your token, audit-logged)
   M-->>U: result / job id

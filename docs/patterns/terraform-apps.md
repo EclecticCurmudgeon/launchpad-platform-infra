@@ -57,8 +57,8 @@ Don't use it for a single app with one environment: one root and a
 flowchart TB
   D["descriptor.yaml<br/>resources: [keyvault, sql, redis]"] --> W
 
-  subgraph REPO["app repo: &lt;app&gt;-infra (split) or &lt;app&gt;/infrastructure (single)"]
-    R["main.tf : module &quot;environment&quot; (?ref=vX.Y.Z)<br/>custom.tf : the app's own extras<br/>environments/&lt;env&gt;.tfvars : overrides"]
+  subgraph REPO["app repo: {app}-infra (split) or {app}/infrastructure (single)"]
+    R["main.tf : module environment (?ref=vX.Y.Z)<br/>custom.tf : the app's own extras<br/>environments/{env}.tfvars : overrides"]
   end
 
   W["environment pipeline<br/>(GitHub reusable workflow or Azure DevOps template)"] --> R
@@ -73,7 +73,7 @@ flowchart TB
   end
 
   R -- "source = git::...//modules/app-environment?ref=vX.Y.Z" --> AE
-  R --> ST[("state: &lt;app&gt;/&lt;env&gt;.tfstate")]
+  R --> ST[("state: {app}/{env}.tfstate")]
   R -- "terraform output -json" --> G["renderer → GitOps values"]
 ```
 
