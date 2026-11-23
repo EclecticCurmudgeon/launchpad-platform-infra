@@ -9,8 +9,11 @@
 #   yet, so the old address is forgotten (`removed`, destroy = false) and the
 #   same object is imported at the new one.
 #
-# The plan shows 7 moves, 6 forgets and 6 imports, with 0 to add and 0 to
-# destroy (handoff ledger 89). DELETE THIS FILE after the apply that includes
+# The plan shows 7 moves, 6 forgets and 6 imports, 0 to add and 0 to destroy,
+# plus 10 one-time in-place updates that change only Terraform state: empty
+# metadata labels/annotations -> null on the moved resources, and
+# wait_for_service_account_token = true (a provider default) on the imported
+# secrets (handoff ledger 89). DELETE THIS FILE after the apply that includes
 # it: the import blocks would fail a from-scratch bootstrap, where these
 # objects don't exist yet.
 
