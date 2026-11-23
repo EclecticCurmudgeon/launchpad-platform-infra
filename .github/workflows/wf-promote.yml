@@ -7,7 +7,7 @@
 # If the two environments have different resource types, this stops: the
 # promotion also has to change `to`'s resources, which platform-api's
 # `promote` does (it runs create-environment). Decision U3,
-# docs/architecture/12-phase4b-plan.md.
+# docs/archive/v2-build/12-phase4b-plan.md.
 # Process page: docs/processes/promote.md.
 # ---------------------------------------------------------------------------
 

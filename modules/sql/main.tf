@@ -10,7 +10,7 @@
 # Serverless + auto-pause keeps an idle database to storage cost only. The
 # SQL free offer is not used: azurerm doesn't expose it, and Azure allows it
 # on one database per subscription, which doesn't fit one database per
-# environment (docs/architecture/11-phase4-plan.md).
+# environment (docs/archive/v2-build/11-phase4-plan.md).
 
 data "azurerm_client_config" "current" {}
 

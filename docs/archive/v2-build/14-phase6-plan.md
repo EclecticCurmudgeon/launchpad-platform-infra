@@ -6,7 +6,7 @@ included, needs a click)**, **C3 alternative (conversations saved per user,
 30-day retention)**, C4 as recommended (streaming). Effort `medium` (chat;
 cost). Refusal fallbacks dropped: that default is for Opus/Fable; refusals
 are shown in the panel. **Done and verified live 2026-11-01** (storage fix: ledger 54).
-Process page: [`../processes/chat.md`](../processes/chat.md). Design: [`09-platform-v2-design.md` §8.2](./09-platform-v2-design.md).
+Process page: [`../processes/chat.md`](../../processes/chat.md). Design: [`09-platform-v2-design.md` §8.2](09-platform-v2-design.md).
 Needs prerequisite **P9** (Anthropic API key).
 
 ## Executive summary

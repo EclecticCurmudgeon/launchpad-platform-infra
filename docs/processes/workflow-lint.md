@@ -33,4 +33,4 @@ Automated.
 ## Where things live
 
 `.github/workflows/lint-workflows.yml`, `scripts/check-log-hygiene.sh`;
-rules: [`../architecture/09-platform-v2-design.md`](../architecture/09-platform-v2-design.md) §5.4.
+rules: [`../architecture/09-platform-v2-design.md`](../archive/v2-build/09-platform-v2-design.md) §5.4.

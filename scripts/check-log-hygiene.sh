@@ -3,7 +3,7 @@
 # check-log-hygiene.sh
 #
 # Fails if a GitHub Actions workflow contains a pattern that commonly leaks
-# secrets into logs (design: docs/architecture/09-platform-v2-design.md §5.4).
+# secrets into logs (design: docs/archive/v2-build/09-platform-v2-design.md §5.4).
 # Run by .github/workflows/lint-workflows.yml; run it locally too:
 #
 #   ./scripts/check-log-hygiene.sh [workflow files or dirs ...]

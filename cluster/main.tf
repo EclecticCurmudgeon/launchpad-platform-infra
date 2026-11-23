@@ -89,7 +89,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   workload_identity_enabled = true
 
   # Entra ID sign-in for the Kubernetes API, with Azure RBAC deciding what
-  # each identity may do (D1 in docs/architecture/09-platform-v2-design.md).
+  # each identity may do (D1 in docs/archive/v2-build/09-platform-v2-design.md).
   # The API server stays publicly reachable (GitHub runner IPs can't be
   # allowlisted), so authentication is the gate. NOTE: Azure doesn't allow
   # turning Entra integration off again once it's on.

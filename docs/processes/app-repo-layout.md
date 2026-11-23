@@ -75,7 +75,7 @@ reviewed cluster apply plus a pod restart.
 | How platform-api finds an app's repos | launchpad-platform-api `src/repoLayout.ts` (`<app>-infra` exists → split; `<app>` with `infrastructure/main.tf` → single) |
 | How pipelines find the Terraform | Azure DevOps `pipelines/scripts/find-infra-dir.sh`; GitHub `wf-*` step *Find the Terraform folder* |
 | Azure DevOps pipelines per layout | `azure-devops/app` variable `repo_layout` |
-| Design | [`../evolution/07-phase2-plan.md`](../evolution/07-phase2-plan.md) |
+| Design | [`../evolution/07-phase2-plan.md`](../archive/evolution/07-phase2-plan.md) |
 
 ## Troubleshooting
 

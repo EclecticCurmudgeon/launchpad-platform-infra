@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Portal sign-in (portal.<base_domain>), Phase 5 (docs/architecture/13-phase5-plan.md)
+# Portal sign-in (portal.<base_domain>), Phase 5 (docs/archive/v2-build/13-phase5-plan.md)
 #
 #   browser -> Traefik -> oauth2-proxy (Entra sign-in, session cookie)
 #           -> platform-api (serves /portal, and /mcp with YOUR access token)

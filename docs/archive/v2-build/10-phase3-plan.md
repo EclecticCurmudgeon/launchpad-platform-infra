@@ -1,7 +1,7 @@
 # 10 — Phase 3 plan: multi-environment core
 
 **Status:** ✅ done 2026-10-30, released as platform **v0.3.0**. Implements §6 and §7 of
-[`09-platform-v2-design.md`](./09-platform-v2-design.md).
+[`09-platform-v2-design.md`](09-platform-v2-design.md).
 
 ## Executive summary
 

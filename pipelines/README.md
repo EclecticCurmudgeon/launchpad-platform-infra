@@ -9,7 +9,7 @@ exactly as today's callers `uses: wf-*@vX.Y.Z`.
 
 Status: **A1 + A2 run live end to end on a throwaway app (2026-11-17, `v0.9.0-rc.7`).** The pipeline
 definitions, environments and variable groups come from the provisioning
-Terraform (step A2). See [evolution plan](../docs/evolution/06-implementation-plan.md).
+Terraform (step A2). See [evolution plan](../docs/archive/evolution/06-implementation-plan.md).
 
 ## Layout
 

@@ -50,7 +50,7 @@ resource "azurerm_role_assignment" "platform_kv_reader_admins" {
 # kubelet identity + useVMManagedIdentity.
 #
 # This is deliberately NOT the pattern used for generated apps' own
-# secrets: docs/architecture/05-identity-and-security.md explicitly
+# secrets: docs/archive/v1/05-identity-and-security.md explicitly
 # rejects useVMManagedIdentity for those, because sharing the cluster's
 # one identity across tenant apps breaks the per-app isolation the whole
 # design promises. ArgoCD is shared cluster infrastructure, not a tenant

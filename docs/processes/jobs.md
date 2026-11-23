@@ -59,8 +59,8 @@ Automated.
 `launchpad-platform-api/src/jobs.ts`, `src/activity.ts` (live detail),
 `portal/src/Activity.tsx`; read-only cluster access: ClusterRole
 `platform-api-rollout-read` (`cluster/platform-api.tf`). Decisions J1 in
-[`../architecture/10-phase3-plan.md`](../architecture/10-phase3-plan.md), L1/L2 in
-[`../architecture/15-phase7-plan.md`](../architecture/15-phase7-plan.md).
+[`../architecture/10-phase3-plan.md`](../archive/v2-build/10-phase3-plan.md), L1/L2 in
+[`../architecture/15-phase7-plan.md`](../archive/v2-build/15-phase7-plan.md).
 
 ## Troubleshooting
 

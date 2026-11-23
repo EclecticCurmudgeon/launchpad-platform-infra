@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------
-# Chat conversations (Phase 6, docs/architecture/14-phase6-plan.md)
+# Chat conversations (Phase 6, docs/archive/v2-build/14-phase6-plan.md)
 #
 # platform-api saves each portal chat conversation as one JSON blob,
 # chat/users/<user object id>/<conversation id>.json, so you can come back to

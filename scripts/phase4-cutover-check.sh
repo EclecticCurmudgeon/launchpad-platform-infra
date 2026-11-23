@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # phase4-cutover-check.sh record|compare <file> [app...]
 #
-# Evolution Phase 4, G4/G5 (docs/evolution/08-phase4-plan.md). Proves the
+# Evolution Phase 4, G4/G5 (docs/archive/evolution/08-phase4-plan.md). Proves the
 # cut-over from the ApplicationSet to the App-of-Apps root restarts nothing.
 #
 #   record  <file> app...  writes every pod UID (and its ReplicaSet) in the

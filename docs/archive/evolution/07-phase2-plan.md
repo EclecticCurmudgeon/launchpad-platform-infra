@@ -6,7 +6,7 @@
 
 **Status:** planned and built 2026-11-19 (owner: repo layout choice "as part of
 Phase 2"); live tests passed (below); released as v0.10.0.
-Replaces the Phase 2 rows T1–T6 of [06](./06-implementation-plan.md), which
+Replaces the Phase 2 rows T1–T6 of [06](06-implementation-plan.md), which
 were written before the Azure DevOps move and the 2026-11-18 decommissions.
 
 ## Executive summary

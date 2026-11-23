@@ -89,7 +89,7 @@ plan. Regenerate the whole baseline only on purpose (`checkov -d .
 | Dependabot | `.github/dependabot.yml` in each repo (target branch `develop`) |
 | gitleaks false positives | `launchpad-gitops/.gitleaks.toml` (`secretProviderClassName:` lines name a SecretProviderClass, not a secret) |
 | Accepted checkov skips | inline `#checkov:skip=` with a reason, e.g. `launchpad-app-infra-template/main.tf` (CKV_TF_1: modules pinned by release tag) |
-| Plan and findings | [`../evolution/05-public-readiness.md`](../evolution/05-public-readiness.md) S6, [`../evolution/06-implementation-plan.md`](../evolution/06-implementation-plan.md) N5 |
+| Plan and findings | [`../evolution/05-public-readiness.md`](../archive/evolution/05-public-readiness.md) S6, [`../evolution/06-implementation-plan.md`](../archive/evolution/06-implementation-plan.md) N5 |
 
 ## Troubleshooting
 

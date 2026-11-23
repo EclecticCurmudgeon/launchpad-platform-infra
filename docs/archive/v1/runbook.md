@@ -1,16 +1,16 @@
 # End-to-end bootstrap runbook
 
 > **Superseded (v1 manual bootstrap and demo).** The current end-to-end explanation (platform v2, v0.7.0) is
-> [`how-launchpad-works.md`](./how-launchpad-works.md); one page per process in
-> [`processes/`](./processes/README.md). Kept for history.
+> [`how-launchpad-works.md`](../../how-launchpad-works.md); one page per process in
+> [`processes/`](../../processes/README.md). Kept for history.
 
-> **Superseded for running the demo.** [`poc-demo-guide.md`](./poc-demo-guide.md)
+> **Superseded for running the demo.** [`poc-demo-guide.md`](../../poc-demo-guide.md)
 > is the current, complete, from-scratch procedure (it includes the Key Vault
 > secrets automation, the ACR anonymous-pull two-step, and the known
 > blockers). This runbook is kept for its step-order rationale and the
 > repo-to-repo handoffs, but some commands (for example, manual
 > `kubectl create secret` and the `.env`-only secret handling) pre-date the
-> automation described in [`secrets.md`](./secrets.md).
+> automation described in [`secrets.md`](../../secrets.md).
 
 The full sequence to go from five prestaged, empty-of-real-infra repos to
 two running application instances plus a live third-app demo. Each step
@@ -38,7 +38,7 @@ the next.
 
 ## Step 1 — Apply the cluster
 
-Full detail: [`cluster.md`](./cluster.md).
+Full detail: [`cluster.md`](../../cluster.md).
 
 ```bash
 cd launchpad-platform-infra/cluster
@@ -68,7 +68,7 @@ terraform output -raw oidc_issuer_url
 
 ## Step 2 — Finish and publish the chart
 
-Full detail: [`chart.md`](./chart.md), [`modules.md`](./modules.md).
+Full detail: [`chart.md`](../../chart.md), [`modules.md`](../../modules.md).
 
 The chart and modules delivered in this repo are already complete for the
 MVP's two resource types (`storage`, `keyvault`) — this step is mostly
@@ -88,7 +88,7 @@ helm push launchpad-app-chart-0.1.0.tgz "oci://<acr_login_server from step 1>/he
 
 No Docker installed/running? `az acr login` fails with
 `DOCKER_COMMAND_ERROR` in that case — see
-[`chart.md`](./chart.md#publish-as-an-oci-chart) for the `--expose-token`
+[`chart.md`](../../chart.md#publish-as-an-oci-chart) for the `--expose-token`
 / `helm registry login` alternative, which skips Docker entirely.
 
 **Carry forward:** the chart version you just published (`0.1.0` if you
@@ -99,7 +99,7 @@ haven't changed `Chart.yaml`).
 ## Step 3 — One-time Terraform state backend (for generated app infra repos)
 
 Full detail: `launchpad-app-infra-template`'s
-[`docs/terraform.md`](../../launchpad-app-infra-template/docs/terraform.md#backend-setup-one-time-shared-across-all-app-instances).
+[`docs/terraform.md`](../../../../launchpad-app-infra-template/docs/terraform.md#backend-setup-one-time-shared-across-all-app-instances).
 
 ```bash
 az group create --name launchpad-tfstate-rg --location eastus
@@ -124,7 +124,7 @@ Two are for the *generated* app repos' workflows; one pair is for the
 platform API itself. Full detail:
 `launchpad-dotnet-app-template`'s and `launchpad-app-infra-template`'s
 `docs/workflow.md` (the shared "app workflow identity"), and
-`launchpad-platform-api`'s [`docs/auth.md`](../../launchpad-platform-api/docs/auth.md)
+`launchpad-platform-api`'s [`docs/auth.md`](../../../../launchpad-platform-api/docs/auth.md)
 (the platform API's own auth).
 
 ### 4a. The shared "generated app workflow" identity
@@ -154,7 +154,7 @@ Instead, `launchpad-platform-api`'s `scaffold_service` adds this app's
 federated credential itself, per repo, right after creating each
 `<app>-src`/`<app>-infra` repo and before dispatching that repo's first
 workflow run — see `launchpad-platform-api`'s
-[`docs/auth.md`](../../launchpad-platform-api/docs/auth.md#federated-credentials-for-generated-repos-scaffold_services-own-graph-auth)
+[`docs/auth.md`](../../../../launchpad-platform-api/docs/auth.md#federated-credentials-for-generated-repos-scaffold_services-own-graph-auth)
 for how, and for the one-time setup that section needs (a new
 `launchpad-orchestrator` app registration with `Application.ReadWrite.OwnedBy`
 over this one). That doc's one-time setup should be done as part of this
@@ -201,7 +201,7 @@ The root Application `launchpad-apps-root` and its AppProject
 (`local.launchpad_apps_root`, `local.launchpad_root_project`) and applied
 with the ArgoCD Helm release by *Apply Cluster Infrastructure* (Step 1).
 It syncs every `launchpad-gitops/applications/<app>/<instance>/application.yaml`
-(App-of-Apps, `docs/evolution/08-phase4-plan.md`).
+(App-of-Apps, `docs/archive/evolution/08-phase4-plan.md`).
 
 **Verify:** `kubectl get application launchpad-apps-root -n argocd` shows
 `Synced`, and no other app Applications exist yet: correct, since
@@ -211,7 +211,7 @@ It syncs every `launchpad-gitops/applications/<app>/<instance>/application.yaml`
 
 ## Step 6 — Configure and start `launchpad-platform-api`
 
-Full detail: [`local-dev.md`](../../launchpad-platform-api/docs/local-dev.md).
+Full detail: [`local-dev.md`](../../../../launchpad-platform-api/docs/local-dev.md).
 
 ```bash
 cd launchpad-platform-api
@@ -245,8 +245,8 @@ npm run dev
 ## Step 7 — Bootstrap `orders-service`
 
 Full detail: `launchpad-platform-api`'s
-[`docs/scaffold.md`](../../launchpad-platform-api/docs/scaffold.md) and
-[`docs/local-dev.md`](../../launchpad-platform-api/docs/local-dev.md)
+[`docs/scaffold.md`](../../../../launchpad-platform-api/docs/scaffold.md) and
+[`docs/local-dev.md`](../../../../launchpad-platform-api/docs/local-dev.md)
 (calling the MCP server by hand with the inspector, including obtaining a
 bearer token).
 

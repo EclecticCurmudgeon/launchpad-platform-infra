@@ -10,9 +10,9 @@ GitHub repos and have rights in an Azure subscription and Entra tenant.
 
 **Companion documents** (read if you want the "why"; not required to run):
 
-* [`architecture/00-executive-summary.md`](./architecture/00-executive-summary.md) — the pitch.
-* [`architecture/07-requester-workflow-mcp-to-cloud.md`](./architecture/07-requester-workflow-mcp-to-cloud.md) — exactly what happens inside the demo call.
-* [`architecture/08-claude-code-handoff.md`](./architecture/08-claude-code-handoff.md) — project state, conventions, gotchas.
+* [`architecture/00-executive-summary.md`](./00-executive-summary.md) — the pitch.
+* [`architecture/07-requester-workflow-mcp-to-cloud.md`](./07-requester-workflow-mcp-to-cloud.md) — exactly what happens inside the demo call.
+* [`architecture/08-claude-code-handoff.md`](../../architecture/08-claude-code-handoff.md) — project state, conventions, gotchas.
 * [`runbook.md`](./runbook.md) — the original, terser step order (this guide supersedes it where they differ).
 
 ---
@@ -316,7 +316,7 @@ expanded inside single quotes.)
 `identity.tf` creates Entra objects through Microsoft Graph; Azure RBAC does
 not cover that. Grant the CI service principal the **Application
 Administrator** directory role once (needs Privileged Role Administrator /
-Global Administrator). Exact script: [`secrets.md`](./secrets.md) → "What
+Global Administrator). Exact script: [`secrets.md`](../../secrets.md) → "What
 still needs one human action" → item 2. In short it: looks up
 `CI_SP_ID`, finds/activates the directory role with template id
 `9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3`, and POSTs the SP as a member.

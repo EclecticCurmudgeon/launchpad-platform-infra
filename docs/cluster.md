@@ -66,7 +66,7 @@ stage 1 gets recreated).
 ## Kubernetes API access (Entra only)
 
 Since 2026-10-30 the cluster accepts **only Entra ID** sign-in for its API
-(D1 in [`architecture/09-platform-v2-design.md`](./architecture/09-platform-v2-design.md)
+(D1 in [`architecture/09-platform-v2-design.md`](archive/v2-build/09-platform-v2-design.md)
 §11): Entra integration with Azure RBAC on, **local accounts disabled**, so
 the old client certificates (`az aks get-credentials --admin`) no longer work.
 The API server is still publicly reachable; authentication is the gate.

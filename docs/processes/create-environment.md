@@ -60,7 +60,7 @@ Fully automated.
 `.github/workflows/wf-create-environment.yml`; caller
 `launchpad-app-infra-template/.github/workflows/create-environment.yml`;
 renderer `tools/render-values/`; design §6 of
-[`../architecture/09-platform-v2-design.md`](../architecture/09-platform-v2-design.md).
+[`../architecture/09-platform-v2-design.md`](../archive/v2-build/09-platform-v2-design.md).
 
 ## Troubleshooting
 

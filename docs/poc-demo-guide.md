@@ -156,4 +156,4 @@ then the repos.
 [platform bootstrap](./processes/platform-bootstrap.md) and
 [cluster apply](./processes/cluster-apply.md) with `bootstrap=true`. The
 v1 guide (manual, laptop-hosted API) is kept in
-[`archive/poc-demo-guide-v1.md`](./archive/poc-demo-guide-v1.md).
+[`archive/poc-demo-guide-v1.md`](archive/v1/poc-demo-guide-v1.md).

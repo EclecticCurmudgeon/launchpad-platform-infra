@@ -3,8 +3,8 @@
 **Status:** decisions accepted 2026-10-31 (U1–U3 as recommended; no
 backups in the POC; destroying an env removes its whole resource group).
 **Done and verified live 2026-10-31, released as v0.5.1** (v0.5.0 + the
-REST dispatch fix, ledger 51); `orders-service` is on v0.5.1. Design: [`09-platform-v2-design.md` §6.8](./09-platform-v2-design.md).
-Process page: [`../processes/update-an-app.md`](../processes/update-an-app.md).
+REST dispatch fix, ledger 51); `orders-service` is on v0.5.1. Design: [`09-platform-v2-design.md` §6.8](09-platform-v2-design.md).
+Process page: [`../processes/update-an-app.md`](../../processes/update-an-app.md).
 
 ## Executive summary
 

@@ -4,8 +4,8 @@
 recommended; **P5-4 alternative: React + Vite** (built in platform-api's
 Dockerfile, served at `/portal`). **Rolled out 2026-10-31 as v0.6.0** (API fix
 `fd068c0`, ledger 52); verified live, including the
-owner's browser test (after the oauth2-proxy fix, ledger 53). Process pages: [`portal.md`](../processes/portal.md),
-[`deploy.md`](../processes/deploy.md). Design: [`09-platform-v2-design.md` §8.1](./09-platform-v2-design.md).
+owner's browser test (after the oauth2-proxy fix, ledger 53). Process pages: [`portal.md`](../../processes/portal.md),
+[`deploy.md`](../../processes/deploy.md). Design: [`09-platform-v2-design.md` §8.1](09-platform-v2-design.md).
 Chat (§8.2) is Phase 6.
 
 ## Executive summary
