@@ -26,12 +26,9 @@ numbers are kept so ledger and backlog references still resolve.)
 
 ## 1. State
 
-**2026-11-23.** Platform **v0.14.0** is tagged (azurerm 5,
-azuread/kubernetes/helm 3, checkov fixes, SqlClient 7 and Redis 3 in the
-.NET template) and passed the live test on both pipeline systems; the
-templates' `develop` pins it. It reaches `main` through the open develop →
-main PRs (platform-infra first, then the cluster apply, then the rest).
-Until then `main` and the cluster run v0.13.0. No apps are deployed.
+**2026-11-23.** Platform **v0.14.0** is on `main` in every repo and applied
+to the cluster (azurerm 5, azuread/kubernetes/helm 3, checkov fixes,
+SqlClient 7 and Redis 3 in the .NET template). No apps are deployed.
 Publishing the four platform repos is the owner's last step (P13), after
 their own testing.
 
@@ -226,8 +223,6 @@ fb2dae0).
 
 ## 10. Backlog
 
-**In progress:** v0.14.0 reaching `main` (see §1).
-
 **Open**
 
 * **Publish the platform repos** (P13): owner, last step.
@@ -349,7 +344,7 @@ Done items are in the release notes of each tag and the
 | 84 | Plans vs live state | The evolution plan listed N2 (state storage hardening) as pending for a week after `scripts/bootstrap-platform.sh` had already applied it (2026-11-16): the plan was written as "Terraform, owner applies", but the state account can't be in Terraform (it holds Terraform's own backend), so the bootstrap script became its code. Check the live setting (`az storage account show`, `blob-service-properties show`, `az lock list`) before re-planning an item a plan calls open. |
 | 85 | Jobs / concurrent decommission | Two `decommission_service` calls for the same app ran at once: both queued `<app>-destroy-environment` (Azure DevOps runs 91, 92 for `dn10t`); the first finished and deleted the app's pipelines, leaving run 92 stuck cancelling and the second job failed (teardown itself complete). Fixed in platform-api #39: scaffold/decommission refuse to start while any job of the app runs, and vice versa. Also: a `--no-push` `az acr build` validates a Dockerfile change without storing an image. |
 | 86 | Key Vault / `ignore_changes = [value]` | Any update to an `azurerm_key_vault_secret` (e.g. adding `content_type` or tags for a checkov finding) writes a **new secret version with the value in state**. For secrets seeded with a placeholder and protected by `ignore_changes = [value]` (ArgoCD's `argocd-gitops-repo-*`, app named secrets, `db-connection-string`), that overwrites the real value with the placeholder. Only touch attributes of secrets whose value Terraform itself manages, or add the attribute to `ignore_changes` as well. |
-| 87 | Terraform / helm provider 3 | After the provider upgrade (platform-infra #87) every `helm_release` shows as "update in-place" in the plan: `set`/`set_list`/`set_sensitive`/`postrender` go from empty to null, `upgrade_install = false` appears, and `metadata` becomes known after apply. No chart version and no values change; it is the provider 2 → 3 state format. The first apply runs one `helm upgrade` per release (new revision, identical manifests; oauth2-proxy uses an existing secret and no chart renders random values, so nothing restarts) and the diff then disappears | Expected once in the first cluster apply after #87 reaches main (develop plan after v0.13.0 was applied, 2026-11-23: 0 add, 13 change, 0 destroy = 5 Helm releases, 6 Key Vault `content_type` (#88, ledger 86), chat storage soft delete, AKS drift (ledger 34)). Anything beyond that in a Helm diff is a real change |
+| 87 | Terraform / helm provider 3 | After the provider upgrade (platform-infra #87) every `helm_release` shows as "update in-place" in the plan: `set`/`set_list`/`set_sensitive`/`postrender` go from empty to null, `upgrade_install = false` appears, and `metadata` becomes known after apply. No chart version and no values change; it is the provider 2 → 3 state format. The first apply runs one `helm upgrade` per release (new revision, identical manifests; oauth2-proxy uses an existing secret and no chart renders random values, so nothing restarts) and the diff then disappears | Applied with v0.14.0 (2026-11-23, Apply Cluster run 45237073722: 0 add, 13 change, 0 destroy); the next plan showed only the AKS drift (ledger 34). A Helm diff from now on is a real change |
 | 88 | Terraform / azurerm 5 on AKS | azurerm 5 makes `node_provisioning_profile` required, and fills `default_node_pools = "Auto"` when it is omitted. The live cluster has `mode = Manual` and `defaultNodePools` unset (`az aks show --query nodeProvisioningProfile`). Without care, the first plan shows an AKS update for a field that only matters with node auto-provisioning | `cluster/main.tf` sets `mode = "Manual"` and ignores `node_provisioning_profile[0].default_node_pools` (2026-11-23). The develop plan then shows no azurerm 5 change on AKS |
 
 ---
