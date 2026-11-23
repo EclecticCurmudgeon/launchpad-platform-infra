@@ -218,17 +218,6 @@ jobs:
             -target=azurerm_kubernetes_cluster.this \
             -target=azurerm_role_assignment.aks_acr_pull
 
-      # Entra sign-in (D1): fetch the regular kubeconfig, then make it get
-      # tokens from this job's az session (launchpad-cluster-apply). Used by
-      # the hand-off step below.
-      - name: Get cluster credentials
-        run: |
-          az aks get-credentials \
-            --resource-group "$(terraform output -raw resource_group_name)" \
-            --name "$(terraform output -raw aks_cluster_name)" \
-            --overwrite-existing
-          kubelogin convert-kubeconfig -l azurecli
-
       - name: Plan and compare with the reviewed plan
         if: inputs.bootstrap != 'true'
         run: |
@@ -242,42 +231,6 @@ jobs:
             exit 1
           fi
           echo "Change list matches the reviewed plan ($(wc -l < "$RUNNER_TEMP/plan-changes.txt") changes, fingerprint $(sha256sum "$RUNNER_TEMP/plan-changes.txt" | cut -c1-12))."
-
-      # Evolution Phase 4 G5 (docs/archive/evolution/08-phase4-plan.md), safe to
-      # re-run: the launchpad-apps ApplicationSet is replaced by the root
-      # Application launchpad-apps-root (cluster/argocd.tf). If Helm deleted
-      # the ApplicationSet, Kubernetes would garbage-collect its Applications
-      # (they carry it as owner), and their resources finalizer would delete
-      # every app's workloads. So, only once the plan above is accepted,
-      # delete it here with --cascade=orphan: the Applications stay, with the
-      # owner reference removed and their workloads untouched, and the root
-      # Application adopts them by name in the apply below (Helm skips the
-      # object it no longer finds). A no-op when there is no launchpad-apps,
-      # and skipped when this commit still defines one (a rollback).
-      - name: Hand the ApplicationSet's Applications to the root Application
-        run: |
-          set -euo pipefail
-          if grep -q 'kind *= *"ApplicationSet"' argocd.tf; then
-            echo "This commit still defines an ApplicationSet; nothing to hand off."
-            exit 0
-          fi
-          if ! kubectl get crd applicationsets.argoproj.io >/dev/null 2>&1 \
-             || ! kubectl get applicationset launchpad-apps -n argocd >/dev/null 2>&1; then
-            echo "No launchpad-apps ApplicationSet; nothing to hand off."
-            exit 0
-          fi
-          kubectl get applications -n argocd \
-            -o jsonpath='{range .items[*]}{.metadata.name} owner={.metadata.ownerReferences[0].kind}{"\n"}{end}'
-          echo "Deleting launchpad-apps with --cascade=orphan (its Applications and their workloads stay)."
-          kubectl delete applicationset launchpad-apps -n argocd --cascade=orphan --wait=true --timeout=5m
-          left="$(kubectl get applications -n argocd -o json \
-            | jq -r '.items[] | select(any(.metadata.ownerReferences[]?; .kind == "ApplicationSet")) | .metadata.name')"
-          if [ -n "$left" ]; then
-            echo "::error::Applications still owned by an ApplicationSet: $left. Stopping before the apply."
-            exit 1
-          fi
-          echo "Applications kept, no owner left:"
-          kubectl get applications -n argocd
 
       - name: Apply the reviewed plan
         if: inputs.bootstrap != 'true'
