@@ -13,20 +13,27 @@ AKS. A client proves who it is with an Entra token for the
 Terraform-managed secret in Key Vault, so nobody handles the secret. The
 endpoint is behind the IP allowlist, so it works from your machine.
 
-## Workflow
+## How it works
 
 ```mermaid
-sequenceDiagram
-  participant You
-  participant KV as Key Vault
-  participant Entra
-  participant API as api.launchpad.grot.io
-  You->>KV: get-caller-token.sh reads caller id/secret
-  You->>Entra: client-credentials grant
-  Entra-->>You: access token (1 hour)
-  You->>API: POST /mcp, Authorization: Bearer
-  API-->>You: tools/list, tools/call ...
+flowchart LR
+  A[get-caller-token.sh] --> B[Key Vault:<br/>caller id and secret]
+  B --> C[Entra: 1-hour<br/>access token]
+  C --> D[MCP client<br/>Bearer token]
+  D --> E[api.launchpad.grot.io/mcp<br/>tools/list, tools/call]
 ```
+
+1. **You run `scripts/get-caller-token.sh`.** It reads the
+   `launchpad-agent-caller` app's id and secret from Key Vault (Terraform
+   created and rotates them), so you never handle the secret.
+2. **Entra issues a one-hour token** for the platform API.
+3. **You point the client at the endpoint** with that token: transport
+   Streamable HTTP, URL `https://api.launchpad.grot.io/mcp`.
+4. **The API checks every request**: a valid token from an allowed caller.
+5. **You call tools.** Long ones return a job id; follow with `get_job`.
+
+The design behind this, reusable for other workloads: [MCP/API platform
+service pattern](../patterns/mcp-platform-service.md).
 
 ## Run it
 
@@ -46,10 +53,17 @@ The caller secret and its rotation are Terraform-managed. Manual: the two
 Entra apps on a fresh tenant ([prerequisites](../prerequisites.md) P3), being
 on the allowlist, and re-minting the token hourly.
 
-## Where things live
+## Repos and files involved
 
-`scripts/get-caller-token.sh`; API auth: `launchpad-platform-api/docs/auth.md`;
-hosting: [`../platform-api-hosting.md`](../platform-api-hosting.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `scripts/get-caller-token.sh` | mints the token |
+| | `cluster/entra-apps.tf`, `cluster/identity.tf` | the API and caller apps; the caller secret in Key Vault, rotated by Terraform |
+| `launchpad-platform-api` | `src/auth/entraAuth.ts`, `src/auth/authorize.ts` | token check and caller allow list (`PLATFORM_API_ALLOWED_CLIENTS`) |
+| | `docs/mcp-api/tools.md` | every tool and its inputs (generated) |
+| | `docs/auth.md` | setting up the Entra apps |
+
+Hosting: [`../platform-api-hosting.md`](../platform-api-hosting.md).
 
 ## Troubleshooting
 

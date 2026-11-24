@@ -11,16 +11,24 @@ admin role on both; the CI identity holds the cluster admin role so Terraform
 can run. Setting up `kubectl` is three commands once; ArgoCD needs only a
 browser. Break-glass steps exist for both if Entra access is ever lost.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[az login] --> B[kubelogin converts the kubeconfig]
-  B --> C[kubectl: Entra token, Azure RBAC]
-  A2[Browser] --> D[argocd.launchpad.grot.io]
-  D --> E[Entra sign-in, assigned users only]
-  E --> F[ArgoCD admin for your object id]
+  A[az login] --> B[kubelogin:<br/>Entra tokens for kubectl]
+  B --> C[kubectl,<br/>Azure RBAC]
+  D[browser] --> E[ArgoCD:<br/>Log in via Entra ID]
+  E --> F[ArgoCD admin<br/>for your account]
 ```
+
+1. **kubectl**: sign in with `az login`, fetch the kubeconfig, and let
+   `kubelogin` get Entra tokens. Local accounts are disabled; Azure RBAC
+   decides what you can do (you and the platform admins group are cluster
+   admins).
+2. **ArgoCD**: open `https://argocd.launchpad.grot.io` and use **Log in via
+   Entra ID**. Only assigned users get in; your account (and the group)
+   maps to the ArgoCD admin role.
+3. **Break-glass** steps exist on this page if Entra access is ever lost.
 
 ## Run it
 
@@ -45,10 +53,15 @@ and being on the allowlist for ArgoCD ([update the allowlist](./ingress-allowlis
 * ArgoCD: set `argocd_admin_enabled = true`, run *Apply Cluster*, then
   `kubectl port-forward svc/argocd-server -n argocd 8080:80`.
 
-## Where things live
+## Repos and files involved
 
-`cluster/main.tf` (AKS auth, roles), `cluster/identity.tf` + `cluster/argocd.tf`
-(ArgoCD SSO); reference [`../cluster.md`](../cluster.md), [`../edge.md`](../edge.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `cluster/main.tf` | AKS with Entra-only sign-in, Azure RBAC role assignments |
+| | `cluster/identity.tf`, `cluster/argocd.tf` | ArgoCD's Entra app and its role mapping |
+| | `scripts/add-platform-admin.sh` | add someone ([platform admins](./platform-admins.md)) |
+
+Reference: [`../cluster.md`](../cluster.md), [`../edge.md`](../edge.md).
 
 ## Troubleshooting
 

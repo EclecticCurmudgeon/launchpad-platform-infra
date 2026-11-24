@@ -14,21 +14,28 @@ If that commit's `descriptor.yaml` has different resource types, they're
 applied first, as on a push ([update an app](./update-an-app.md)). Only
 commits on `main` can be deployed.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  D[deploy app, commit] --> C{commit on main?}
-  C -- no --> X[refused]
-  C -- yes --> W[build pipeline with commit=SHA]
-  W --> I{image in ACR?}
-  I -- yes --> S[skip build]
-  I -- no --> BD[build]
-  S --> R{resources change?}
-  BD --> R
-  R -- no --> T[ci image tag = SHA]
-  R -- yes --> E[create-environment ci]
+  A[deploy app, commit] --> B{commit on main?}
+  B -- no --> X[refused]
+  B -- yes --> C[build pipeline<br/>commit=SHA]
+  C --> D[build only if ACR<br/>lacks the image]
+  D --> E[ci image tag = SHA,<br/>or create-environment ci]
+  E --> F[ArgoCD rolls app-ci]
 ```
+
+1. **You pick a commit** of `main` (default: the latest) in the portal or
+   with `deploy`.
+2. **platform-api checks** it's on `main` and runs the app's build pipeline
+   with that commit.
+3. **The pipeline reuses the image** if ACR already has it, otherwise
+   builds it.
+4. **It deploys to `ci`** the same way a push does: a new image tag in
+   `launchpad-gitops`, or create-environment ci first if that commit's
+   resource types differ.
+5. **ArgoCD rolls `ci`** to that build. This is how you roll `ci` back.
 
 ## Run it
 
@@ -41,12 +48,14 @@ or the code repo → Actions → **Build and deploy** → Run workflow (`commit`
 
 Automated.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| API | `launchpad-platform-api/src/environments.ts` (`deploy`) |
-| Pipeline | the build pipeline's `commit` parameter ([continuous deployment](./continuous-deployment.md#where-things-live)) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/environments.ts` (`deploy`) | checks the commit, runs the build pipeline, tracks the job |
+| App code repo | `pipelines/build.yaml`, `.github/workflows/build-push.yml` | the build pipeline, run with its `commit` parameter |
+| `launchpad-platform-infra` | `pipelines/templates/build-and-deploy.yml`, `.github/workflows/wf-build-and-deploy.yml` | shared steps ([continuous deployment](./continuous-deployment.md)) |
+| `launchpad-gitops` | `applications/{app}/ci/values.yaml` | the image tag that changes |
 
 ## Troubleshooting
 

@@ -14,15 +14,24 @@ runs as the app's destroy pipeline (`{app}-destroy-environment` on Azure
 DevOps, **Destroy environment** on GitHub Actions). To remove a whole app,
 use [decommission](./decommission-service.md).
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[destroy_environment app env confirm] --> P[destroy pipeline]
-  P --> B[delete applications/app/env]
-  B --> C[ArgoCD prunes app-env and its namespace]
-  P --> D[terraform destroy, state app/env]
+  A[destroy_environment<br/>typed confirm] --> B[destroy pipeline]
+  B --> C[delete applications/app/env<br/>in launchpad-gitops]
+  C --> D[ArgoCD removes the app<br/>and its namespace]
+  B --> E[terraform destroy<br/>state app/env]
 ```
+
+1. **You ask** to destroy `{app}-{env}` and type that name to confirm
+   (`ci` also needs `force`).
+2. **platform-api runs the app's destroy pipeline.**
+3. **It deletes the environment's folder** in `launchpad-gitops`; ArgoCD
+   removes the running app and its namespace.
+4. **It runs `terraform destroy`** from that environment's own state,
+   deleting its resource group, identity, resources and their data.
+5. Other environments are untouched.
 
 ## Run it
 
@@ -38,13 +47,15 @@ blob, and on Azure DevOps the environment `{app}-{env}` in the project
 (removed the next time the app's pipelines are provisioned, and with the
 app).
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Shared steps | `pipelines/templates/destroy-environment.yml` (Azure DevOps), `.github/workflows/wf-destroy-environment.yml` (GitHub) |
-| Callers | `launchpad-app-infra-template/pipelines/destroy-environment.yaml`, `.github/workflows/destroy-environment.yml` |
-| API | `launchpad-platform-api/src/environments.ts` (`destroyEnvironment`) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/environments.ts` (`destroyEnvironment`) | checks the confirmation, runs the pipeline |
+| App infra repo | `pipelines/destroy-environment.yaml`, `.github/workflows/destroy-environment.yml` | the pipeline caller |
+| `launchpad-platform-infra` | `pipelines/templates/destroy-environment.yml`, `.github/workflows/wf-destroy-environment.yml` | shared steps |
+| `launchpad-gitops` | `applications/{app}/{env}/` | deleted first |
+| Terraform state storage | `{app}/{env}.tfstate` | what `terraform destroy` reads (emptied, kept) |
 
 ## Troubleshooting
 

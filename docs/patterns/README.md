@@ -12,4 +12,4 @@ that taught them, and uses Launchpad's real files as the worked example.
 | How the two Terraform patterns meet | [terraform.md](./terraform.md) (overview) | 2026-11-23 |
 | Pipelines as thin callers of versioned templates (GitHub reusable workflows, Azure DevOps `extends:`), provisioned as code | — | candidate |
 | GitOps for many apps (ApplicationSet, then App-of-Apps) | — | candidate |
-| MCP/API platform service (tools, jobs, auth) | `launchpad-platform-api/docs/mcp-api/` (evolution Phase 5) | planned |
+| MCP/API platform service and its tooling: tools for agents, portal and chat on one implementation, jobs, guard rails, identity, hosting, how to duplicate it for another workload | [mcp-platform-service.md](./mcp-platform-service.md) (code recipe: `launchpad-platform-api/skills/mcp-service/`) | 2026-11-24 |

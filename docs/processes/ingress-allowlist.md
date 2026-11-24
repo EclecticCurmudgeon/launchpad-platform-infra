@@ -11,16 +11,24 @@ it reaches the cluster. Home IPs change, so `scripts/allow-my-ip.sh` detects
 your current address, updates the list and runs a small workflow that
 re-applies only the load balancer rules, in about a minute.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[allow-my-ip.sh] --> B[detect IPv4]
-  B --> C[gh variable set ALLOWED_CIDRS]
-  C --> D[Update Ingress Allowlist workflow]
-  D --> E[terraform apply -target=helm_release.traefik]
-  E --> F[AKS rewrites the NSG rule]
+  A[allow-my-ip.sh] --> B[GitHub variable<br/>ALLOWED_CIDRS]
+  B --> C[Update Ingress<br/>Allowlist workflow]
+  C --> D[Terraform re-applies<br/>Traefik only]
+  D --> E[AKS updates the<br/>load balancer rule]
 ```
+
+1. **You run `scripts/allow-my-ip.sh`.** It detects your public IPv4.
+2. **It updates the `ALLOWED_CIDRS` repo variable** and starts **Update
+   Ingress Allowlist**.
+3. **The workflow re-applies only the Traefik Helm release**
+   (`-target=helm_release.traefik`), whose service carries the source
+   ranges.
+4. **AKS rewrites the network security rule** in about a minute; Azure
+   drops traffic from anywhere else before it reaches the cluster.
 
 ## Run it
 
@@ -37,10 +45,15 @@ Running the script is the only manual part (you are the one whose IP
 changed). An empty list is rejected, because an empty allowlist would mean
 "open to everyone".
 
-## Where things live
+## Repos and files involved
 
-`scripts/allow-my-ip.sh`, `.github/workflows/update-allowlist.yml`,
-`cluster/edge.tf`; reference [`../edge.md`](../edge.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `scripts/allow-my-ip.sh` | detect the IP, set the variable, run the workflow |
+| | `.github/workflows/update-allowlist.yml` | the targeted apply |
+| | `cluster/edge.tf` | Traefik and its allowed source ranges |
+
+Reference: [`../edge.md`](../edge.md).
 
 ## Troubleshooting
 

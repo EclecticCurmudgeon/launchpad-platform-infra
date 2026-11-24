@@ -13,20 +13,26 @@ reads them from there. There are two equivalent ways: store the value as a
 `scripts/seed-platform-secrets.sh` with hidden prompts. Values never appear
 in logs or on a command line.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  subgraph W[Workflow path]
-    W1["gh secret set SEED_<NAME>"] --> W2[Seed Platform Secrets]
-  end
-  subgraph S[Script path]
-    S1[seed-platform-secrets.sh<br/>hidden prompts] --> S2[temporary Secrets Officer]
-  end
-  W2 --> KV[(Platform Key Vault)]
-  S2 --> KV
-  KV --> API[platform-api, ArgoCD, ...]
+  A[GitHub secret SEED_NAME<br/>then Seed Platform Secrets] --> KV[(platform<br/>Key Vault)]
+  B[seed-platform-secrets.sh<br/>hidden prompts] --> KV
+  KV --> C[platform-api, ArgoCD,<br/>pipelines read it]
 ```
+
+1. **Terraform creates every secret it can** (app passwords, OIDC client
+   secrets). Only values from outside (a GitHub token, a GitHub App's
+   private key, the Anthropic key) need seeding.
+2. **You put a value in the platform Key Vault once**, either way:
+   - store it as a `SEED_<NAME>` GitHub secret and run **Seed Platform
+     Secrets**; or
+   - run `scripts/seed-platform-secrets.sh`, which prompts with hidden input
+     and grants itself Secrets Officer only while it writes.
+3. **Everything reads it from Key Vault**: platform-api at startup, ArgoCD
+   through the CSI driver, Azure DevOps through the linked variable group.
+   Values never appear in logs or on a command line.
 
 ## Run it
 
@@ -47,10 +53,14 @@ skipped. Values that consumers load at startup need a restart afterwards
 Creating each value at its source is manual ([prerequisites](../prerequisites.md)
 P5–P9); getting it into Key Vault is automated.
 
-## Where things live
+## Repos and files involved
 
-`.github/workflows/seed-platform-secrets.yml`,
-`scripts/seed-platform-secrets.sh`; inventory [`../secrets.md`](../secrets.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `.github/workflows/seed-platform-secrets.yml` | workflow path |
+| | `scripts/seed-platform-secrets.sh` | script path |
+| | `cluster/keyvault.tf` | the platform Key Vault and who may read it |
+| | `docs/secrets.md` | inventory: every secret, where it lives, who reads it |
 
 ## Troubleshooting
 
