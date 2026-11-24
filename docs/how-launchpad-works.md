@@ -6,7 +6,7 @@
 > per environment, and its deployment, then keeps it running, promoted and
 > updated, with every step automated, versioned and audited.
 
-Current as of platform **v0.14.0** (2026-11-23). Each process has its own
+Current as of platform **v0.15.0** (2026-11-23). Each process has its own
 page in [`processes/`](./processes/README.md); this page is the map.
 
 ## Executive summary (the elevator pitch)
@@ -244,7 +244,7 @@ back to the chat. It can't act on its own. [Chat](./processes/chat.md)
 The shared cluster is Terraform in `launchpad-platform-infra/cluster/`:
 **Plan Cluster** shows the change, **Apply Cluster** applies only that
 reviewed plan. Changes that affect apps (pipeline steps, modules) are released
-as a **tag** (`v0.14.0`): templates point at it, and existing apps move to it
+as a **tag** (`v0.15.0`): templates point at it, and existing apps move to it
 with `scripts/bump-platform-ref.sh`, so a platform change reaches an app
 only when you choose. [Cluster apply](./processes/cluster-apply.md),
 [release](./processes/release-platform.md)

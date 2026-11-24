@@ -26,13 +26,11 @@ numbers are kept so ledger and backlog references still resolve.)
 
 ## 1. State
 
-**2026-11-23.** Platform **v0.14.0** is on `main` in every repo and applied
-to the cluster (azurerm 5, azuread/kubernetes/helm 3, checkov fixes,
-SqlClient 7 and Redis 3 in the .NET template). No apps are deployed.
-**v0.15.0** is tagged and live-tested on `develop` (kubernetes `_v1`
-resources, app storage soft delete, the old ApplicationSet hand-off step
-removed); it reaches `main` through the develop → main PRs (platform-infra
-first, then the cluster apply, then the templates).
+**2026-11-23.** Platform **v0.15.0** is on `main` (platform-infra and both
+templates; platform-api and gitops unchanged since v0.14.0) and applied to
+the cluster: kubernetes `_v1` resources, app storage soft delete, the old
+ApplicationSet hand-off step removed. v0.14.0 brought azurerm 5,
+azuread/kubernetes/helm 3 and SqlClient 7 + Redis 3. No apps are deployed.
 Publishing the four platform repos is the owner's last step (P13), after
 their own testing.
 
