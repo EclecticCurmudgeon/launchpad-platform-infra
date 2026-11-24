@@ -1,9 +1,12 @@
 # Processes
 
 Each process has its own page: a one-sentence summary, an **executive
-summary**, a **workflow** diagram, then how to run it, what's automated vs
-manual, where things live and troubleshooting. One-time manual steps are in
-[**prerequisites**](../prerequisites.md).
+summary**, **how it works** (a high-level diagram and numbered steps in
+plain words), how to run it, what's automated vs manual, the **repos and
+files involved**, and troubleshooting. One-time manual steps are in
+[**prerequisites**](../prerequisites.md). The service behind the portal and
+MCP tools, as a reusable design: [MCP/API platform service
+pattern](../patterns/mcp-platform-service.md).
 
 ## App processes
 
@@ -78,10 +81,12 @@ Azure DevOps templates in `pipelines/templates/`, GitHub reusable workflows
 ```markdown
 # <Process name>
 > **In one sentence:** ...
-## Executive summary   (3–5 sentences: what, why, outcome)
-## Workflow            (mermaid diagram or numbered steps)
-## Run it              (exact commands, fish)
-## Automated vs manual (link prerequisites for anything manual)
-## Where things live
+## Executive summary          (3–5 sentences: what, why, outcome)
+## How it works               (a high-level mermaid flow, 4–7 boxes, then
+                              numbered steps in plain words; a detailed
+                              diagram goes in a <details> block)
+## Run it                     (exact commands, fish)
+## Automated vs manual        (link prerequisites for anything manual)
+## Repos and files involved   (table: Repo | Files | Role)
 ## Troubleshooting
 ```

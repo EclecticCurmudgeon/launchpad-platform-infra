@@ -20,19 +20,31 @@ deploy to create-environment ci instead, so new resources exist before the
 code that uses them ([update an app](./update-an-app.md)). In the single
 layout, a push that only changes `infrastructure/` doesn't build.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[git push main] --> B[build: az acr build app-src:sha, scan]
-  B --> C{applications/app/ci exists?}
-  C -- no --> E[skip: create-environment ci will use this image]
-  C -- yes --> R{descriptor resources changed?}
-  R -- no --> D[bump the ci image tag in launchpad-gitops]
-  R -- yes --> H[queue create-environment ci with this image]
+  A[push to main] --> B[build and scan<br/>app-src:sha in ACR]
+  B --> C{resource types<br/>changed?}
+  C -- no --> D[bump ci image tag<br/>in launchpad-gitops]
+  C -- yes --> E[create-environment ci<br/>with this image]
   D --> F[ArgoCD rolls app-ci]
-  H --> F
+  E --> F
 ```
+
+1. **You push** to `main` of the code repo.
+2. **The build pipeline builds** `{app}-src:<commit>` inside ACR and scans
+   it.
+3. **It deploys to `ci`** by changing the image tag in
+   `launchpad-gitops/applications/{app}/ci/values.yaml`.
+4. If `descriptor.yaml` now lists different resource types, it **hands the
+   deploy to create-environment ci** instead, so new resources exist before
+   the code that uses them.
+5. **ArgoCD notices the commit** and rolls the new pods within a few
+   minutes.
+
+On a brand-new app `ci` doesn't exist yet; the build only builds, and
+scaffold creates `ci` with that image.
 
 ## Run it
 
@@ -48,13 +60,17 @@ change to create-environment through the `launchpad-env-dispatcher` GitHub
 App ([prerequisite P10](../prerequisites.md#p10-github-app-launchpad-env-dispatcher-phase-4b));
 Azure DevOps apps queue the pipeline with the build's own token.
 
-## Where things live
+## Repos and files involved
 
-| What | Azure DevOps | GitHub Actions |
+| Repo | Files | Role |
 |---|---|---|
-| Caller in the code repo | `pipelines/build.yaml` | `.github/workflows/build-push.yml` |
-| Shared steps | `pipelines/templates/build-and-deploy.yml` | `.github/workflows/wf-build-and-deploy.yml` |
-| Writes to gitops with | `gitops-writer` App key from variable group `launchpad-platform-secrets` | `GITOPS_WRITER_*` repo variable and secret |
+| App code repo (`{app}-src` or `{app}`) | `pipelines/build.yaml` (Azure DevOps), `.github/workflows/build-push.yml` (GitHub), `descriptor.yaml`, `Dockerfile` | the caller that runs on push; the resource list; the image recipe |
+| `launchpad-platform-infra` | `pipelines/templates/build-and-deploy.yml`, `.github/workflows/wf-build-and-deploy.yml` | the shared build-scan-deploy steps (pinned by release tag) |
+| `launchpad-gitops` | `applications/{app}/ci/values.yaml` | the `ci` image tag the build bumps |
+
+Writes to `launchpad-gitops` use the `launchpad-gitops-writer` GitHub App:
+its key comes from variable group `launchpad-platform-secrets` (Azure
+DevOps) or the repo's `GITOPS_WRITER_*` variable and secret (GitHub).
 
 ## Troubleshooting
 

@@ -17,17 +17,25 @@ direct access of your own as well, in case the group is ever
 misconfigured. Removing someone: take them out of the group (and the
 GitHub repos).
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  S[add-platform-admin.sh] --> G[Entra group launchpad-platform-admins]
-  S --> H[GitHub: repo invitations + PLATFORM_GITHUB_COLLABORATORS]
-  G -->|groups claim in their tokens| P[portal: oauth2-proxy allowed_groups]
-  G --> API[platform-api: allowed group]
-  G --> A[ArgoCD: role admin]
-  G -->|Azure role assignments| K[AKS cluster admin, platform Key Vault read]
+  A[add-platform-admin.sh] --> B[Entra group<br/>launchpad-platform-admins]
+  A --> C[GitHub repo<br/>invitations]
+  B --> D[portal, platform-api,<br/>ArgoCD, AKS, Key Vault]
 ```
+
+1. **You run `scripts/add-platform-admin.sh`** with the person's Entra
+   account and GitHub user.
+2. **It adds them to the group `launchpad-platform-admins`.** Terraform has
+   already granted that group: portal sign-in, the API's allowed groups,
+   ArgoCD admin, AKS cluster admin and Key Vault read.
+3. **It invites their GitHub account** to the platform and app repos, and
+   records them in `PLATFORM_GITHUB_COLLABORATORS` so new apps' repos invite
+   them too.
+4. **Access starts at their next sign-in.** No Terraform run. To remove
+   someone, take them out of the group and the repos.
 
 ## Run it
 
@@ -54,14 +62,15 @@ They then sign in at `https://portal.launchpad.grot.io` and
 Group creation is a one-time manual step (P11). Adding people is the script
 or the Entra portal; everything that grants access follows from the group.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Grants to the group | `cluster/main.tf` (AKS), `cluster/keyvault.tf` (Key Vault), `cluster/portal.tf` (oauth2-proxy `allowed_groups`), `cluster/argocd.tf` (RBAC), `cluster/platform-api.tf` (`PLATFORM_API_ALLOWED_GROUPS`) |
-| Groups in tokens | `group_membership_claims = ["SecurityGroup"]` on the portal, ArgoCD and API apps |
-| API check | `launchpad-platform-api/src/auth/authorize.ts` |
-| GitHub collaborators | variable `PLATFORM_GITHUB_COLLABORATORS` (read by platform-api when it sets up an app's repos) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `scripts/add-platform-admin.sh` | adds a person |
+| | `cluster/main.tf` (AKS), `cluster/keyvault.tf` (Key Vault), `cluster/portal.tf` (oauth2-proxy `allowed_groups`), `cluster/argocd.tf` (RBAC), `cluster/platform-api.tf` (`PLATFORM_API_ALLOWED_GROUPS`) | what the group is granted |
+| | `group_membership_claims = ["SecurityGroup"]` on the portal, ArgoCD and API apps | puts the group in tokens |
+| `launchpad-platform-api` | `src/auth/authorize.ts` | the API's group check |
+| GitHub | variable `PLATFORM_GITHUB_COLLABORATORS` | people platform-api invites to every new app's repos |
 
 ## Troubleshooting
 

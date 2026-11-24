@@ -22,19 +22,29 @@ Anything you don't set uses the platform defaults, which include health
 checks on `/healthz`. Settings belong to the environment: promoting a build
 doesn't copy qa's settings to staging.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  F[Portal Settings form or MCP] -->|commits| K[environments/env.k8s.yaml]
-  F -->|runs| W[apply-settings pipeline]
-  C[You: git commit] --> K
-  K -->|GitHub: push to main triggers it| W
-  W --> V{valid, within limits?}
-  V -- no --> E[run fails with the reason]
-  V -- yes --> R[re-render deployment values]
-  R --> G[launchpad-gitops] --> A[ArgoCD rolls out]
+  A[Settings form,<br/>MCP or a commit] --> B[environments/env.k8s.yaml<br/>in the infra repo]
+  B --> C[apply-settings pipeline:<br/>validate against limits]
+  C --> D[re-render values.yaml<br/>in launchpad-gitops]
+  D --> E[ArgoCD rolls out]
 ```
+
+1. **You change settings** (replicas, CPU and memory, probes, autoscaling,
+   environment variables) in the portal's **Settings** form, with
+   `update_environment_settings`, or by editing the file yourself.
+2. **The file is committed**: `environments/{env}.k8s.yaml` in the infra
+   repo.
+3. **The apply-settings pipeline runs**: platform-api starts it; on GitHub a
+   push to the file also starts it. On Azure DevOps a hand-made commit needs
+   `{app}-apply-settings` run by hand.
+4. **It validates** the file against the cluster's limits and merges it
+   with the platform defaults; a bad value fails the run with the reason.
+5. **It re-renders** the environment's `values.yaml` in
+   `launchpad-gitops`: no Terraform, no new image.
+6. **ArgoCD rolls out** the change.
 
 ## Run it
 
@@ -74,16 +84,17 @@ is refused.
 
 Automated. Deciding the settings is yours.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Settings file | `environments/{env}.k8s.yaml` in the infra repo (`infrastructure/environments/` in the single layout) |
-| Callers | `pipelines/apply-settings.yaml` (Azure DevOps, run with `env`), `.github/workflows/apply-settings.yml` (GitHub: push to the file, or run with `env`) |
-| API | `launchpad-platform-api/src/envSettings.ts` |
-| Validation and merge | `launchpad-platform-infra/tools/render-values/settings.mjs` |
-| Rendering (probes, autoscaler) | shared chart 0.4.0: `templates/_helpers.tpl` (`launchpad.probes`), `templates/hpa.yaml` |
-| Shared steps | `pipelines/templates/apply-environment-settings.yml` (Azure DevOps), `.github/workflows/wf-apply-environment-settings.yml` (GitHub) |
+| Repo | Files | Role |
+|---|---|---|
+| App infra repo (`{app}-infra`, or `{app}/infrastructure/`) | `environments/{env}.k8s.yaml` | the settings, one file per environment |
+| | `pipelines/apply-settings.yaml`, `.github/workflows/apply-settings.yml` | the pipeline caller |
+| `launchpad-platform-api` | `src/envSettings.ts` | validates the form input, commits the file, runs the pipeline |
+| `launchpad-platform-infra` | `pipelines/templates/apply-environment-settings.yml`, `.github/workflows/wf-apply-environment-settings.yml` | shared steps |
+| | `tools/render-values/settings.mjs` | limits, defaults and merge |
+| | `chart/templates/_helpers.tpl` (`launchpad.probes`), `chart/templates/hpa.yaml` | how settings become probes and an autoscaler |
+| `launchpad-gitops` | `applications/{app}/{env}/values.yaml` | the re-rendered deployment values |
 
 ## Troubleshooting
 

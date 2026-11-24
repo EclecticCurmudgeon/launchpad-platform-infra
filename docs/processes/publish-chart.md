@@ -16,18 +16,26 @@ when `app_chart_version` (`cluster/variables.tf`) and `APP_CHART_VERSION`
 (`targetRevision`), so new environments get the new version and existing ones
 keep theirs until their `application.yaml` is re-rendered.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[edit chart/ + bump Chart.yaml version] --> B[push to main]
-  B --> C[Publish Chart: helm lint]
-  C --> D{version already in ACR?}
-  D -->|yes| E[skip]
-  D -->|no| F[helm package + push oci://acr/helm]
-  F --> G[set app_chart_version, Apply Cluster]
-  G --> H[ArgoCD re-renders every app env]
+  A[edit chart/,<br/>bump its version] --> B[push to main:<br/>Publish Chart]
+  B --> C{version already<br/>in ACR?}
+  C -- no --> D[package and push<br/>oci://acr/helm]
+  C -- yes --> E[skip]
+  D --> F[raise app_chart_version:<br/>new environments use it]
 ```
+
+1. **You change `chart/`** and raise `version` in `chart/Chart.yaml`.
+2. **On `main`, Publish Chart lints it** and publishes that version to ACR,
+   unless it already exists (published versions never change).
+3. **Apps move when you choose**: raise `app_chart_version`
+   (`cluster/variables.tf`) and `APP_CHART_VERSION`
+   (`tools/render-values/render.mjs`) together, then apply the cluster.
+4. **New environments get the new version**; existing ones keep the version
+   pinned in their `application.yaml` until it is re-rendered (their next
+   create-environment).
 
 ## Run it
 
@@ -43,10 +51,17 @@ Publishing is automated. Rolling a new version out to apps is a deliberate
 one-line change (`app_chart_version` in `cluster/variables.tf`) plus
 [cluster apply](./cluster-apply.md).
 
-## Where things live
+## Repos and files involved
 
-`chart/`, `.github/workflows/publish-chart.yml`; reference
-[`../chart.md`](../chart.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `chart/` | the shared app chart |
+| | `.github/workflows/publish-chart.yml` | lint and publish |
+| | `cluster/variables.tf` (`app_chart_version`), `tools/render-values/render.mjs` (`APP_CHART_VERSION`) | which version new environments use |
+| `launchpad-gitops` | `applications/{app}/{env}/application.yaml` (`targetRevision`) | each environment's pinned chart version |
+| ACR | `oci://<acr>/helm/launchpad-app-chart` | published versions |
+
+Reference: [`../chart.md`](../chart.md).
 
 ## Troubleshooting
 

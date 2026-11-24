@@ -14,17 +14,30 @@ starts a [job](./jobs.md) that [destroys every environment](./destroy-environmen
 deletes its repos (two in the split layout, one in the single). Every step
 skips what's already gone, so a failed run is fixed by running it again.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[dry run: discover] --> B{confirm = appName?}
+  A[decommission_service<br/>dry run] --> B{confirm =<br/>app name?}
   B -- no --> R[report only]
-  B -- yes --> C[1. destroy-environment for each env]
-  C --> P[2. Azure DevOps: provision-pipelines destroy]
-  P --> E[3. GitHub: delete the federated credentials]
-  E --> F[4. delete app-infra, then app-src<br/>single layout: app]
+  B -- yes --> C[destroy every<br/>environment]
+  C --> D[remove pipelines or<br/>federated credentials]
+  D --> E[delete the repos]
 ```
+
+1. **You run it with just the app name**: a dry run that lists the app's
+   environments, repos, pipelines and credentials, and what each step would
+   do.
+2. **You run it again** with `dryRun: false` and `confirm` set to the app
+   name. It becomes a job.
+3. **Every environment is destroyed** with the app's destroy pipeline
+   (deployment first, then Azure resources).
+4. **The app's pipeline access is removed**: Azure DevOps pipelines and
+   environments (through provision-pipelines destroy), or the GitHub repos'
+   federated credentials.
+5. **The repos are deleted** (`{app}-infra` then `{app}-src`, or `{app}`).
+6. Every step skips what's already gone, so a failed run is fixed by
+   running it again.
 
 ## Run it
 
@@ -39,13 +52,19 @@ has no ACR credentials; delete with
 `az acr repository delete -n <acr> --repository {app}-src --yes`) and the
 emptied state blobs (a re-scaffold of the same name reuses them).
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| API | `launchpad-platform-api/src/decommission.ts` |
-| Pipelines removal (Azure DevOps) | `provision-pipelines.yml` with `destroy` ([provision pipelines](./provision-pipelines.md)) |
-| Notes for developers | `launchpad-platform-api/docs/scaffold.md` |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/decommission.ts`, `src/mcp/tools/decommissionService.ts` | discovery, dry run, the steps |
+| | `docs/scaffold.md` | notes for developers (GitHub and Entra behaviour) |
+| `launchpad-platform-infra` | `.github/workflows/provision-pipelines.yml` (`destroy`), `azure-devops/app/` | removes an Azure DevOps app's pipelines |
+| App infra repo | `pipelines/destroy-environment.yaml`, `.github/workflows/destroy-environment.yml` | destroys each environment |
+| `launchpad-gitops` | `applications/{app}/` | emptied as environments go |
+| GitHub | `{app}-src`, `{app}-infra` or `{app}` | deleted last |
+
+Left behind on purpose: the app's images in ACR and its emptied Terraform
+state files (the job lists them).
 
 ## Troubleshooting
 

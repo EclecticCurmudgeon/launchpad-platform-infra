@@ -22,10 +22,37 @@ every push to the code repo's `main` redeploys `ci`. The call returns a
 **job id** at once; [follow it](./jobs.md) with `get_job` (typically 8–15
 minutes; Azure SQL and Redis add a few).
 
-## Workflow
+## How it works
 
-The same steps in both systems, in a different order: on Azure DevOps the
-pipelines must exist before the first push, so it builds later.
+```mermaid
+flowchart LR
+  A[scaffold_service<br/>name, resources] --> B[repos from<br/>the templates]
+  B --> C[pipelines:<br/>Azure DevOps or GitHub]
+  C --> D[first build:<br/>image app-src:sha]
+  D --> E[create-environment ci:<br/>Terraform]
+  E --> F[gitops commit,<br/>ArgoCD deploys app-ci]
+```
+
+1. **You ask** in the portal (**Apps → New app**) or over MCP, with a name,
+   resource types and optionally the pipeline system and repo layout.
+2. **platform-api creates the repos** from the two templates
+   (`{app}-src` + `{app}-infra`, or one repo `{app}`) and writes the app's
+   name and resources into `descriptor.yaml`.
+3. **It sets up the pipelines.** Azure DevOps: Terraform creates the app's
+   five pipelines and its `ci` environment ([provision
+   pipelines](./provision-pipelines.md)). GitHub: repo settings and a
+   federated credential per repo.
+4. **The first build runs** and pushes `{app}-src:<commit>` to ACR.
+5. **`ci` is created** with that image: Terraform makes its resource group,
+   identity and resources, then commits `applications/{app}/ci/` to
+   `launchpad-gitops`.
+6. **ArgoCD deploys it** at `https://{app}-ci.launchpad.grot.io`. The job
+   reports success with the URL.
+
+On Azure DevOps the pipelines must exist before the first push, so steps 3
+and 4 swap order compared with GitHub; the result is the same.
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 flowchart TD
@@ -43,6 +70,8 @@ flowchart TD
   T --> W[commit applications/app/ci in launchpad-gitops]
   W --> K[ArgoCD deploys app-ci]
 ```
+
+</details>
 
 ## Run it
 
@@ -70,15 +99,18 @@ layout. A name whose repos and `ci` all exist is refused;
 [decommission](./decommission-service.md) it first to start over. Only one
 scaffold or decommission runs per app at a time.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Orchestration | `launchpad-platform-api/src/orchestrator.ts`, `src/repoLayout.ts`, `src/appPipelines.ts` |
-| Templates | `launchpad-dotnet-app-template` (code, build callers), `launchpad-app-infra-template` (Terraform, environment callers) |
-| Azure DevOps pipelines and environments | `azure-devops/app` via [provision pipelines](./provision-pipelines.md) |
-| Which pipeline does what | [where an app's operations run](./README.md#where-an-apps-operations-run) |
-| Creating `ci` | [create an environment](./create-environment.md) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/orchestrator.ts` (`scaffoldService`), `src/repoLayout.ts`, `src/appPipelines.ts`, `src/github/templates.ts`, `src/azure/federatedCredentials.ts` | runs the steps; picks repos and pipeline system; GitHub and Entra calls |
+| `launchpad-dotnet-app-template` | `descriptor.yaml`, `src/`, `Dockerfile`, `pipelines/build.yaml`, `.github/workflows/build-push.yml` | becomes the code repo (`{app}-src` or `{app}`) |
+| `launchpad-app-infra-template` | `main.tf`, `variables.tf`, `pipelines/*.yaml`, `.github/workflows/*.yml` | becomes the Terraform and environment pipelines (`{app}-infra` or `{app}/infrastructure/`) |
+| `launchpad-platform-infra` | `azure-devops/app/`, `.github/workflows/provision-pipelines.yml` | creates an Azure DevOps app's pipelines ([provision pipelines](./provision-pipelines.md)) |
+| | `pipelines/templates/`, `.github/workflows/wf-*.yml`, `modules/app-environment/` | the shared build and environment steps and Terraform the app pins |
+| `launchpad-gitops` | `applications/{app}/ci/` | written by create-environment; ArgoCD deploys it |
+
+Which pipeline does what: [where an app's operations run](./README.md#where-an-apps-operations-run).
 
 ## Troubleshooting
 

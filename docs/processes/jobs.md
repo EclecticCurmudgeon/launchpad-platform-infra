@@ -26,7 +26,28 @@ events. The portal's **Jobs** page shows this under **Activity**, refreshed
 every 5 seconds while the job runs. Nothing is stored: it's read live from
 Azure DevOps or GitHub and the cluster.
 
-## Workflow
+## How it works
+
+```mermaid
+flowchart LR
+  A[long operation] --> B[job id<br/>returned at once]
+  B --> C[steps run in<br/>the background]
+  C --> D[pipeline runs,<br/>gitops commits]
+  E[get_job /<br/>get_job_activity] --> F[status, steps,<br/>run links, live detail]
+```
+
+1. **A long operation returns a job id** straight away (scaffold, deploy,
+   create, promote, destroy, settings, resource changes, decommission).
+2. **The work continues in the background**: platform-api records each
+   step and every pipeline run it starts.
+3. **`get_job` shows** status, steps, run links and the result or error.
+4. **`get_job_activity` adds live detail**: each run's jobs, steps and log
+   tail (from Azure DevOps or GitHub), and for an environment its ArgoCD
+   health, pods and recent events.
+5. **Jobs live in memory.** A restart forgets the tracking, not the work;
+   `get_service_status` always shows the outcome.
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 sequenceDiagram
@@ -46,6 +67,8 @@ sequenceDiagram
   end
 ```
 
+</details>
+
 ## Run it
 
 `get_job {"jobId":"…"}`; `get_job {}` lists recent jobs, `get_job {"appName":"x"}`
@@ -56,13 +79,14 @@ or portal → **Jobs** → click a job.
 
 Automated.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Jobs | `launchpad-platform-api/src/jobs.ts` |
-| Live detail | `src/activity.ts`; Azure DevOps runs `src/azureDevOps/activity.ts`; portal `portal/src/Activity.tsx` |
-| Cluster read access | ClusterRole `platform-api-rollout-read` (`cluster/platform-api.tf`) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/jobs.ts` | the job registry (one scaffold or decommission per app at a time) |
+| | `src/activity.ts`, `src/azureDevOps/activity.ts` | live detail from GitHub, Azure DevOps and the cluster |
+| | `portal/src/Activity.tsx` | the portal's Jobs → Activity panel |
+| `launchpad-platform-infra` | `cluster/platform-api.tf` (ClusterRole `platform-api-rollout-read`) | read-only access to pods and events |
 
 ## Troubleshooting
 

@@ -17,7 +17,34 @@ create-environment pipeline (`{app}-create-environment` on Azure DevOps,
 first adds the environment `{app}-{env}` (with its lock) to the app's
 pipelines.
 
-## Workflow
+## How it works
+
+```mermaid
+flowchart LR
+  A[create_environment<br/>app, env] --> B[create-environment<br/>pipeline]
+  B --> C[Terraform: resource group,<br/>identity, resources]
+  C --> D[commit applications/app/env<br/>with ci's image]
+  D --> E[ArgoCD deploys<br/>app-env]
+```
+
+1. **You ask** for an environment name (e.g. `qa`) in the portal or over
+   MCP; by default it copies the image `ci` runs.
+2. **platform-api runs the app's create-environment pipeline** (on Azure
+   DevOps it first adds the environment `{app}-{env}`, which gives each
+   environment its own lock).
+3. **The pipeline runs Terraform** in the app's Terraform folder: one call
+   to `modules/app-environment` creates the resource group, identity and
+   resources, with state in `{app}/{env}.tfstate`.
+4. **It writes the deployment record**: `application.yaml`, `values.yaml`
+   (image, settings, resource wiring) and `instance.yaml` in
+   `launchpad-gitops/applications/{app}/{env}/`.
+5. **ArgoCD deploys it** to namespace `{app}-{env}` at
+   `https://{app}-{env}.launchpad.grot.io`.
+
+Running it again on an existing environment reconciles it (same steps,
+only differences change).
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 sequenceDiagram
@@ -35,6 +62,8 @@ sequenceDiagram
   A->>A: deploy app-env (namespace app-env)
   U->>API: get_job, succeeded, url
 ```
+
+</details>
 
 ## Run it
 
@@ -65,15 +94,17 @@ committed, no secrets).
 
 Fully automated.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Shared steps | `pipelines/templates/create-environment.yml` (Azure DevOps), `.github/workflows/wf-create-environment.yml` (GitHub) |
-| Callers | `launchpad-app-infra-template/pipelines/create-environment.yaml`, `.github/workflows/create-environment.yml` |
-| Terraform | the app's Terraform folder → `modules/app-environment` ([pattern](../patterns/terraform-apps.md)) |
-| Renderer | `tools/render-values/` |
-| API | `launchpad-platform-api/src/environments.ts` (`createEnvironment`) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/environments.ts` (`createEnvironment`), `src/appPipelines.ts` | starts the pipeline (and the Azure DevOps environment), tracks the job |
+| App infra repo (`{app}-infra`, or `{app}/infrastructure/`) | `main.tf`, `variables.tf`, `environments/{env}.tfvars`, `pipelines/create-environment.yaml`, `.github/workflows/create-environment.yml` | the app's Terraform and the pipeline caller |
+| `launchpad-platform-infra` | `pipelines/templates/create-environment.yml`, `.github/workflows/wf-create-environment.yml` | shared steps |
+| | `modules/app-environment/` and the resource modules | what Terraform creates ([app Terraform pattern](../patterns/terraform-apps.md)) |
+| | `tools/render-values/` | renders `values.yaml` from Terraform outputs and settings |
+| `launchpad-gitops` | `applications/{app}/{env}/` | the deployment record ArgoCD syncs |
+| Terraform state storage | `{app}/{env}.tfstate` | one state per app environment |
 
 ## Troubleshooting
 

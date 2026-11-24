@@ -1,6 +1,14 @@
 # Terraform patterns: overview
 
-Launchpad's Terraform is **two separate patterns**, with separate pages:
+Launchpad's Terraform is **two separate patterns**, with separate pages.
+
+**In plain words:** the **platform** is a handful of Terraform runs that
+exist once (the cluster and everything shared), changed only by a reviewed
+plan from `main`. **Apps** are many tiny Terraform runs, one per app
+environment, each calling one versioned module, run by pipelines whenever
+someone creates, changes or destroys an environment. The platform releases
+the module as a git tag; apps pin the tag. Neither reads the other's state.
+
 
 | | [Core platform](./terraform-platform.md) | [App environments](./terraform-apps.md) |
 |---|---|---|
