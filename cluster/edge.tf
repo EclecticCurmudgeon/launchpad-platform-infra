@@ -40,7 +40,7 @@ resource "azurerm_role_assignment" "aks_ingress_ip" {
 # DNS-01 (a TXT record via the Cloudflare API) needs no inbound HTTP, so it
 # works even though the allowlist blocks Let's Encrypt's validators.
 
-resource "kubernetes_namespace" "cert_manager" {
+resource "kubernetes_namespace_v1" "cert_manager" {
   metadata {
     name = "cert-manager"
   }
@@ -53,7 +53,7 @@ resource "helm_release" "cert_manager" {
   repository = "https://charts.jetstack.io"
   chart      = "cert-manager"
   version    = var.cert_manager_chart_version
-  namespace  = kubernetes_namespace.cert_manager.metadata[0].name
+  namespace  = kubernetes_namespace_v1.cert_manager.metadata[0].name
 
   values = [yamlencode({
     crds = { enabled = true }
@@ -63,10 +63,10 @@ resource "helm_release" "cert_manager" {
 # The token reaches cert-manager as a Kubernetes Secret written by Terraform
 # from a sensitive variable: it is never a Helm value, so it doesn't appear
 # in Helm release history.
-resource "kubernetes_secret" "cloudflare_api_token" {
+resource "kubernetes_secret_v1" "cloudflare_api_token" {
   metadata {
     name      = "cloudflare-api-token"
-    namespace = kubernetes_namespace.cert_manager.metadata[0].name
+    namespace = kubernetes_namespace_v1.cert_manager.metadata[0].name
   }
   data = {
     api-token = var.cloudflare_api_token
@@ -84,7 +84,7 @@ resource "azurerm_key_vault_secret" "cloudflare_api_token" {
   depends_on = [time_sleep.wait_for_ci_kv_rbac]
 }
 
-resource "kubernetes_namespace" "traefik" {
+resource "kubernetes_namespace_v1" "traefik" {
   metadata {
     name = "traefik"
   }
@@ -99,13 +99,13 @@ resource "kubernetes_namespace" "traefik" {
 resource "helm_release" "edge_certificates" {
   name      = "edge-certificates"
   chart     = "${path.module}/charts/edge-certificates"
-  namespace = kubernetes_namespace.cert_manager.metadata[0].name
+  namespace = kubernetes_namespace_v1.cert_manager.metadata[0].name
 
   values = [yamlencode({
     baseDomain      = var.base_domain
-    tokenSecretName = kubernetes_secret.cloudflare_api_token.metadata[0].name
+    tokenSecretName = kubernetes_secret_v1.cloudflare_api_token.metadata[0].name
     certificate = {
-      namespace  = kubernetes_namespace.traefik.metadata[0].name
+      namespace  = kubernetes_namespace_v1.traefik.metadata[0].name
       secretName = local.wildcard_tls_secret
     }
   })]
@@ -120,7 +120,7 @@ resource "helm_release" "traefik" {
   repository = "https://traefik.github.io/charts"
   chart      = "traefik"
   version    = var.traefik_chart_version
-  namespace  = kubernetes_namespace.traefik.metadata[0].name
+  namespace  = kubernetes_namespace_v1.traefik.metadata[0].name
 
   values = [yamlencode({
     ingressClass = {

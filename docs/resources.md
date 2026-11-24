@@ -16,7 +16,7 @@ checks every configured resource.
 
 | Type | You get | App settings (env vars) | Identity's access | Default size / cost |
 |---|---|---|---|---|
-| `storage` | Storage account | `STORAGE_BLOB_ENDPOINT` | Storage Blob Data Contributor | Standard LRS, pay per use |
+| `storage` | Storage account (7-day soft delete for blobs and containers) | `STORAGE_BLOB_ENDPOINT` | Storage Blob Data Contributor | Standard LRS, pay per use |
 | `keyvault` | Key Vault (+ `db-connection-string` placeholder, mounted at `/mnt/secrets`) | `KEYVAULT_URI` | Key Vault Secrets User | standard, ~free at POC volume |
 | `sql` | Azure SQL server (Entra-only) + serverless database `app` | `SQL_SERVER`, `SQL_DATABASE` | database user: db_datareader, db_datawriter, db_ddladmin | GP_S_Gen5_1, 0.5 vCore min, pauses after 60 min idle; idle ≈ storage only |
 | `servicebus` | Namespace (SAS auth off) + queue `default` | `SERVICEBUS_NAMESPACE`, `SERVICEBUS_QUEUE` | Data Sender + Data Receiver | Basic, ~$0.05 per million operations |

@@ -1,4 +1,4 @@
-resource "kubernetes_namespace" "argocd" {
+resource "kubernetes_namespace_v1" "argocd" {
   metadata {
     name = "argocd"
   }
@@ -34,7 +34,7 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
     kind       = "SecretProviderClass"
     metadata = {
       name      = "argocd-gitops-repo"
-      namespace = kubernetes_namespace.argocd.metadata[0].name
+      namespace = kubernetes_namespace_v1.argocd.metadata[0].name
     }
     spec = {
       provider = "azure"
@@ -90,7 +90,7 @@ resource "kubernetes_manifest" "argocd_gitops_repo_spc" {
   # NAME, but if the secret object doesn't exist in the vault yet, the
   # mount fails outright (see identity.tf's bootstrap-placeholder note).
   depends_on = [
-    kubernetes_namespace.argocd,
+    kubernetes_namespace_v1.argocd,
     azurerm_key_vault_secret.argocd_gitops_repo_url,
     azurerm_key_vault_secret.argocd_gitops_repo_username,
     azurerm_key_vault_secret.argocd_gitops_repo_password,
@@ -202,10 +202,10 @@ locals {
 # ArgoCD reads "$argocd-oidc:clientSecret" (configs.cm below) from this
 # Secret; the label is what lets ArgoCD resolve it. Written by Terraform from
 # the azuread password, so the secret is never a Helm value.
-resource "kubernetes_secret" "argocd_oidc" {
+resource "kubernetes_secret_v1" "argocd_oidc" {
   metadata {
     name      = "argocd-oidc"
-    namespace = kubernetes_namespace.argocd.metadata[0].name
+    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
     labels = {
       "app.kubernetes.io/part-of" = "argocd"
     }
@@ -220,7 +220,7 @@ resource "helm_release" "argocd" {
   repository = "https://argoproj.github.io/argo-helm"
   chart      = "argo-cd"
   version    = var.argocd_chart_version
-  namespace  = kubernetes_namespace.argocd.metadata[0].name
+  namespace  = kubernetes_namespace_v1.argocd.metadata[0].name
 
   # MVP: defaults are fine for a demo cluster. Production would pin more of
   # this down explicitly (ingress, RBAC, HA replica counts, resource limits).
@@ -301,5 +301,5 @@ resource "helm_release" "argocd" {
     })
   ]
 
-  depends_on = [kubernetes_namespace.argocd, kubernetes_manifest.argocd_gitops_repo_spc, kubernetes_secret.argocd_oidc]
+  depends_on = [kubernetes_namespace_v1.argocd, kubernetes_manifest.argocd_gitops_repo_spc, kubernetes_secret_v1.argocd_oidc]
 }

@@ -25,7 +25,7 @@ locals {
   platform_api_repo_id = 1368493652 # (docs/cluster.md "Gotcha: GitHub may present an ID-based subject")
 }
 
-resource "kubernetes_namespace" "platform" {
+resource "kubernetes_namespace_v1" "platform" {
   metadata {
     name = local.platform_namespace
   }
@@ -33,10 +33,10 @@ resource "kubernetes_namespace" "platform" {
   depends_on = [azurerm_kubernetes_cluster.this]
 }
 
-resource "kubernetes_service_account" "platform_api" {
+resource "kubernetes_service_account_v1" "platform_api" {
   metadata {
     name      = local.platform_api_sa
-    namespace = kubernetes_namespace.platform.metadata[0].name
+    namespace = kubernetes_namespace_v1.platform.metadata[0].name
     annotations = {
       "azure.workload.identity/client-id" = azuread_application.orchestrator.client_id
     }
@@ -64,10 +64,10 @@ resource "azurerm_role_assignment" "orchestrator_platform_kv_reader" {
 # Every non-secret setting platform-api needs, from values Terraform already
 # has. Secret settings (GITHUB_TOKEN, MODULE_READER_*) are deliberately absent:
 # platform-api reads them from Key Vault at startup (AZURE_KEY_VAULT_URI).
-resource "kubernetes_config_map" "platform_api" {
+resource "kubernetes_config_map_v1" "platform_api" {
   metadata {
     name      = "platform-api-config"
-    namespace = kubernetes_namespace.platform.metadata[0].name
+    namespace = kubernetes_namespace_v1.platform.metadata[0].name
   }
 
   data = merge({
@@ -128,10 +128,10 @@ resource "kubernetes_config_map" "platform_api" {
 # Live sync/health for get_service_status, and the "healthy before deleting"
 # check of update_service confirmRemove (Phase 4b decision U2): platform-api
 # reads ArgoCD Application objects, read-only, in the argocd namespace only.
-resource "kubernetes_role" "platform_api_argocd_read" {
+resource "kubernetes_role_v1" "platform_api_argocd_read" {
   metadata {
     name      = "platform-api-read-applications"
-    namespace = kubernetes_namespace.argocd.metadata[0].name
+    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
   }
   rule {
     api_groups = ["argoproj.io"]
@@ -140,20 +140,20 @@ resource "kubernetes_role" "platform_api_argocd_read" {
   }
 }
 
-resource "kubernetes_role_binding" "platform_api_argocd_read" {
+resource "kubernetes_role_binding_v1" "platform_api_argocd_read" {
   metadata {
     name      = "platform-api-read-applications"
-    namespace = kubernetes_namespace.argocd.metadata[0].name
+    namespace = kubernetes_namespace_v1.argocd.metadata[0].name
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "Role"
-    name      = kubernetes_role.platform_api_argocd_read.metadata[0].name
+    name      = kubernetes_role_v1.platform_api_argocd_read.metadata[0].name
   }
   subject {
     kind      = "ServiceAccount"
-    name      = kubernetes_service_account.platform_api.metadata[0].name
-    namespace = kubernetes_namespace.platform.metadata[0].name
+    name      = kubernetes_service_account_v1.platform_api.metadata[0].name
+    namespace = kubernetes_namespace_v1.platform.metadata[0].name
   }
 }
 
@@ -207,7 +207,7 @@ output "platform_api_url" {
 # rollouts (pods, their events, deployments, replica sets) in any namespace,
 # read-only; no secrets, no writes. Since Phase 8 (decision G1) also the
 # containers' recent output (pods/log), for the portal's Logs panel.
-resource "kubernetes_cluster_role" "platform_api_rollout_read" {
+resource "kubernetes_cluster_role_v1" "platform_api_rollout_read" {
   metadata {
     name = "platform-api-rollout-read"
   }
@@ -228,19 +228,19 @@ resource "kubernetes_cluster_role" "platform_api_rollout_read" {
   }
 }
 
-resource "kubernetes_cluster_role_binding" "platform_api_rollout_read" {
+resource "kubernetes_cluster_role_binding_v1" "platform_api_rollout_read" {
   metadata {
     name = "platform-api-rollout-read"
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = kubernetes_cluster_role.platform_api_rollout_read.metadata[0].name
+    name      = kubernetes_cluster_role_v1.platform_api_rollout_read.metadata[0].name
   }
   subject {
     kind      = "ServiceAccount"
-    name      = kubernetes_service_account.platform_api.metadata[0].name
-    namespace = kubernetes_namespace.platform.metadata[0].name
+    name      = kubernetes_service_account_v1.platform_api.metadata[0].name
+    namespace = kubernetes_namespace_v1.platform.metadata[0].name
   }
 }
 

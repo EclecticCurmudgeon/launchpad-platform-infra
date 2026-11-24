@@ -41,8 +41,8 @@ flowchart TD
 
 ```fish
 cd ~/code/launchpad/launchpad-platform-infra
-git tag -a v0.14.0-rc.1 -m "v0.14.0 release candidate 1" origin/develop
-git push origin v0.14.0-rc.1
+git tag -a v0.15.0-rc.1 -m "v0.15.0 release candidate 1" origin/develop
+git push origin v0.15.0-rc.1
 # templates: change every pin (@…, platform_ref:, ?ref=, refs/tags/…) on a branch, PR into develop
 
 # live test against develop (from launchpad-platform-api), then decommission the apps
@@ -50,15 +50,20 @@ set -x TEMPLATE_REF develop; set -x PLATFORM_INFRA_REF develop; set -x BASE_DOMA
 npx tsx src/index.ts
 
 # existing apps, after the templates' main has the release
-./scripts/bump-platform-ref.sh v0.14.0          # prepare + show diffs
-./scripts/bump-platform-ref.sh v0.14.0 --push   # push them
+./scripts/bump-platform-ref.sh v0.15.0          # prepare + show diffs
+./scripts/bump-platform-ref.sh v0.15.0 --push   # push them
 ```
 
 Before the templates' `main` has the new pins, read them from `develop`:
-`set -x TEMPLATE_REF develop` before `bump-platform-ref.sh`. A bump to a
-release with a provider major upgrade (azurerm 4 → 5 in v0.14.0) upgrades
-the environment's state on its next apply; the live test covers that by
-bumping an app created on the previous release.
+`set -x TEMPLATE_REF develop` before `bump-platform-ref.sh`. A bump changes
+only the app's repos; an environment picks up a module change (and, for a
+provider major upgrade such as azurerm 4 → 5 in v0.14.0, its state format)
+on its next apply. To apply it now without changing what runs, re-run
+create-environment for each environment with that environment's current
+image: `create_environment {"appName":"<app>","env":"<env>","imageTag":"<tag>"}`,
+the tag from `launchpad-gitops/applications/<app>/<env>/values.yaml`
+(without `imageTag` it copies `ci`'s image, and `ci` itself refuses). The
+live test covers this by bumping an app created on the previous release.
 
 ## Automated vs manual
 

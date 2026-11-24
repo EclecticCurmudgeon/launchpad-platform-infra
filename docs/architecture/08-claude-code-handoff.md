@@ -26,12 +26,13 @@ numbers are kept so ledger and backlog references still resolve.)
 
 ## 1. State
 
-**2026-11-23.** Platform **v0.14.0** is tagged (azurerm 5,
-azuread/kubernetes/helm 3, checkov fixes, SqlClient 7 and Redis 3 in the
-.NET template) and passed the live test on both pipeline systems; the
-templates' `develop` pins it. It reaches `main` through the open develop →
-main PRs (platform-infra first, then the cluster apply, then the rest).
-Until then `main` and the cluster run v0.13.0. No apps are deployed.
+**2026-11-23.** Platform **v0.14.0** is on `main` in every repo and applied
+to the cluster (azurerm 5, azuread/kubernetes/helm 3, checkov fixes,
+SqlClient 7 and Redis 3 in the .NET template). No apps are deployed.
+**v0.15.0** is tagged and live-tested on `develop` (kubernetes `_v1`
+resources, app storage soft delete, the old ApplicationSet hand-off step
+removed); it reaches `main` through the develop → main PRs (platform-infra
+first, then the cluster apply, then the templates).
 Publishing the four platform repos is the owner's last step (P13), after
 their own testing.
 
@@ -226,20 +227,13 @@ fb2dae0).
 
 ## 10. Backlog
 
-**In progress:** v0.14.0 reaching `main` (see §1).
-
 **Open**
 
 * **Publish the platform repos** (P13): owner, last step.
 * **No-reply commit address** (S5): owner's choice; `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com`.
-* **`kubernetes_namespace` → `kubernetes_namespace_v1`** (and the other
-  deprecated kubernetes resources) in `cluster/`: deprecation warnings since
-  kubernetes provider 3; needs a state move, plan it as its own change.
-* **Storage soft delete in `modules/storage`** (checkov): with a module
-  release, live-tested on an app.
+* **Delete `cluster/migrate-kubernetes-v1.tf`** after the v0.15.0 cluster
+  apply (ledger 89).
 * **AKS auto-upgrade channel** (checkov): disruptive, the owner decides.
-* **Remove the v0.12 ApplicationSet hand-off step** from `apply-cluster.yml`
-  (a no-op since v0.12.0).
 * **The demo kit** (R4) is outside the repos and unversioned.
 * **13. Federated-credential cap.** 20 per identity on
   `launchpad-app-workflows` (about 10 GitHub apps); fine for the POC
@@ -345,12 +339,13 @@ Done items are in the release notes of each tag and the
 | 80 | Templates / generated repos | GitHub copies **every** file of a template into a generated repo, so a template's own `.github/dependabot.yml` (target `develop`) or security workflow would land in every new app | platform-api deletes `TEMPLATE_ONLY_FILES` in scaffold's bootstrap commits and never copies `template-*.yml`; `bump-platform-ref.sh` skips them; the template jobs only run when `github.event.repository.is_template` (platform-api #19, verified on n5gh/n5ado) |
 | 81 | Security scanning | `aquasecurity/trivy-action` tags were hijacked in March 2026, so a tag-pinned action is not trustworthy. checkov's first run on platform-infra reported 85 findings, mostly cost or network-isolation items for a POC. gitleaks flags `secretProviderClassName:` lines in gitops (the key contains "secret") | Scanners are release binaries checked against their sha256. checkov runs against `.checkov.baseline`, so only new findings fail (verified with a deliberately insecure resource). gitops `.gitleaks.toml` allowlists exactly that key |
 | 82 | ArgoCD / App-of-Apps | An automated sync that would leave an Application with **no resources** is refused ("Skipping sync attempt …: auto-sync will wipe out all resources"). With the root app, destroying or decommissioning the **last** app left its Application and workloads running (G4 rehearsal, 2026-11-21; the ApplicationSet never hit this). | `syncPolicy.automated.allowEmpty: true` on `launchpad-apps-root` (`cluster/argocd.tf`). By hand until applied: `kubectl -n argocd delete application <app>-<env>` (its finalizer removes the workloads). |
-| 83 | ArgoCD / ApplicationSet removal | Deleting an ApplicationSet normally garbage-collects its Applications, and their resources finalizer deletes the workloads. `kubectl delete applicationset … --cascade=orphan` removes only the owner reference; another manager (the root app) then adopts the Applications by name, keeping their UIDs and pods (G5, 2026-11-21: 5 pod UIDs and 2 Application UIDs unchanged). | `apply-cluster.yml` hand-off step. |
+| 83 | ArgoCD / ApplicationSet removal | Deleting an ApplicationSet normally garbage-collects its Applications, and their resources finalizer deletes the workloads. `kubectl delete applicationset … --cascade=orphan` removes only the owner reference; another manager (the root app) then adopts the Applications by name, keeping their UIDs and pods (G5, 2026-11-21: 5 pod UIDs and 2 Application UIDs unchanged). | Done once in v0.12.0 by an `apply-cluster.yml` step (removed in v0.15.0); reuse the pattern for any future ApplicationSet removal. |
 | 84 | Plans vs live state | The evolution plan listed N2 (state storage hardening) as pending for a week after `scripts/bootstrap-platform.sh` had already applied it (2026-11-16): the plan was written as "Terraform, owner applies", but the state account can't be in Terraform (it holds Terraform's own backend), so the bootstrap script became its code. Check the live setting (`az storage account show`, `blob-service-properties show`, `az lock list`) before re-planning an item a plan calls open. |
 | 85 | Jobs / concurrent decommission | Two `decommission_service` calls for the same app ran at once: both queued `<app>-destroy-environment` (Azure DevOps runs 91, 92 for `dn10t`); the first finished and deleted the app's pipelines, leaving run 92 stuck cancelling and the second job failed (teardown itself complete). Fixed in platform-api #39: scaffold/decommission refuse to start while any job of the app runs, and vice versa. Also: a `--no-push` `az acr build` validates a Dockerfile change without storing an image. |
 | 86 | Key Vault / `ignore_changes = [value]` | Any update to an `azurerm_key_vault_secret` (e.g. adding `content_type` or tags for a checkov finding) writes a **new secret version with the value in state**. For secrets seeded with a placeholder and protected by `ignore_changes = [value]` (ArgoCD's `argocd-gitops-repo-*`, app named secrets, `db-connection-string`), that overwrites the real value with the placeholder. Only touch attributes of secrets whose value Terraform itself manages, or add the attribute to `ignore_changes` as well. |
-| 87 | Terraform / helm provider 3 | After the provider upgrade (platform-infra #87) every `helm_release` shows as "update in-place" in the plan: `set`/`set_list`/`set_sensitive`/`postrender` go from empty to null, `upgrade_install = false` appears, and `metadata` becomes known after apply. No chart version and no values change; it is the provider 2 → 3 state format. The first apply runs one `helm upgrade` per release (new revision, identical manifests; oauth2-proxy uses an existing secret and no chart renders random values, so nothing restarts) and the diff then disappears | Expected once in the first cluster apply after #87 reaches main (develop plan after v0.13.0 was applied, 2026-11-23: 0 add, 13 change, 0 destroy = 5 Helm releases, 6 Key Vault `content_type` (#88, ledger 86), chat storage soft delete, AKS drift (ledger 34)). Anything beyond that in a Helm diff is a real change |
+| 87 | Terraform / helm provider 3 | After the provider upgrade (platform-infra #87) every `helm_release` shows as "update in-place" in the plan: `set`/`set_list`/`set_sensitive`/`postrender` go from empty to null, `upgrade_install = false` appears, and `metadata` becomes known after apply. No chart version and no values change; it is the provider 2 → 3 state format. The first apply runs one `helm upgrade` per release (new revision, identical manifests; oauth2-proxy uses an existing secret and no chart renders random values, so nothing restarts) and the diff then disappears | Applied with v0.14.0 (2026-11-23, Apply Cluster run 45237073722: 0 add, 13 change, 0 destroy); the next plan showed only the AKS drift (ledger 34). A Helm diff from now on is a real change |
 | 88 | Terraform / azurerm 5 on AKS | azurerm 5 makes `node_provisioning_profile` required, and fills `default_node_pools = "Auto"` when it is omitted. The live cluster has `mode = Manual` and `defaultNodePools` unset (`az aks show --query nodeProvisioningProfile`). Without care, the first plan shows an AKS update for a field that only matters with node auto-provisioning | `cluster/main.tf` sets `mode = "Manual"` and ignores `node_provisioning_profile[0].default_node_pools` (2026-11-23). The develop plan then shows no azurerm 5 change on AKS |
+| 89 | Terraform / kubernetes `_v1` resources | Moving the deprecated `kubernetes_*` resources to `kubernetes_*_v1` without touching the cluster: cross-type `moved` works only where the `_v1` resource implements state moves (namespace, role, role_binding, cluster_role_binding in provider 3.3–3.5); for secret, config_map, service_account and cluster_role Terraform rejects the move. Those use `removed { lifecycle { destroy = false } }` on the old address plus an `import` block at the new one. Import blocks fail a from-scratch apply (the object doesn't exist), so the migration file is deleted after it is applied | `cluster/migrate-kubernetes-v1.tf` (v0.15.0): develop plan run 45241960900: 6 import, 0 add, 11 change, 0 destroy = 7 moved + 6 forgotten + 6 imported, 10 one-time state-only updates (empty `labels`/`annotations` → null on the moved ones, `wait_for_service_account_token = true` on the imported secrets; secret `data` unchanged) and the AKS drift (ledger 34). Delete the file after the apply |
 
 ---
 
