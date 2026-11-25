@@ -14,13 +14,23 @@ Azure has data for and month to date, and the same two numbers per
 environment. Azure's data runs about 8-24 hours behind, so today's spend
 isn't there yet; results are cached for an hour.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  P[Apps page / get_costs] --> A[platform-api, cache 1 h]
-  A -->|Cost Management query by resource group| C[Azure Cost Management]
+  A[Apps page or<br/>get_costs] --> B[platform-api<br/>cache 1 hour]
+  B --> C[Azure Cost Management:<br/>cost per resource group]
+  C --> B --> A
 ```
+
+1. **The Apps page asks for costs** (or you call `get_costs`).
+2. **platform-api queries Azure Cost Management** for the subscription,
+   grouped by resource group (the query is free).
+3. **It sorts the groups**: each `{app}-{env}-rg` is an app environment;
+   `launchpad-rg` and the AKS node resource group are the shared platform.
+4. **You see** the latest day with data and month to date, for the platform
+   and per environment. Azure's data is 8–24 hours behind; results are
+   cached for an hour.
 
 ## Run it
 
@@ -32,9 +42,12 @@ environment). MCP: `get_costs {}` or `get_costs {"appName":"orders-service"}`.
 Automated (role: Cost Management Reader on the subscription for
 platform-api's identity, `cluster/platform-api.tf`).
 
-## Where things live
+## Repos and files involved
 
-`launchpad-platform-api/src/costs.ts` (grouping in `summarizeCosts`, unit-tested).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/costs.ts` (`summarizeCosts`, unit-tested) | query and grouping |
+| `launchpad-platform-infra` | `cluster/platform-api.tf` (`azurerm_role_assignment.platform_api_cost_reader`) | Cost Management Reader for platform-api |
 
 ## Troubleshooting
 

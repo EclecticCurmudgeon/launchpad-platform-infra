@@ -12,6 +12,62 @@ registry, platform vault, CI identities and CI configuration, applied once
 by the platform team) is a separate pattern:
 [Terraform for the core platform](./terraform-platform.md). The
 [overview](./terraform.md) shows how the two fit together.
+This page describes the **shared-module** pattern, which the app template
+uses by default. The other available pattern, where each app repo carries
+its full `main.tf` and pins the resource modules directly, is
+[app environments with their own `main.tf`](./terraform-apps-own-root.md),
+including how to choose between them. A third, where the file is
+generated with only the types the app uses, is
+[designed here](./terraform-apps-generated-root.md).
+
+## At a glance
+
+**In plain words:** each environment of each app (for example
+`orders-service` `qa`) is its own tiny Terraform run with its own state
+file. The app's repo holds a thin Terraform folder that calls one platform
+module, `app-environment`, pinned to a release tag; that module builds the
+environment's resource group, identity and whichever resources the app
+listed (storage, Key Vault, SQL, Service Bus, Redis). Nobody edits it per
+app: the environment pipelines run it with different inputs, so creating
+or destroying an environment never touches any other.
+
+```mermaid
+flowchart LR
+  A[descriptor.yaml:<br/>resource types] --> B[environment pipeline]
+  B --> C[app Terraform folder:<br/>main.tf calls<br/>app-environment@vX.Y.Z]
+  C --> D[resource group, identity,<br/>chosen resources]
+  C --> E[(state<br/>app/env.tfstate)]
+  D --> F[outputs rendered into<br/>launchpad-gitops values]
+```
+
+1. **The app says what it needs** in `descriptor.yaml` (code repo).
+2. **An environment pipeline runs** (create-environment, promote with a
+   resource change, destroy) in the app's infra repo.
+3. **It runs the app's Terraform folder** (`{app}-infra`, or
+   `infrastructure/` in the single layout): `main.tf` is one call to
+   `modules/app-environment`, pinned with `?ref=vX.Y.Z`.
+4. **The module builds the environment**: resource group
+   `{app}-{env}-rg`, a managed identity federated to the app's Kubernetes
+   service account, and one resource module per listed type.
+5. **State is per environment**: `{app}/{env}.tfstate` in the app state
+   account, written as `launchpad-app-workflows`.
+6. **Outputs become deployment values**: the pipeline renders them into
+   `launchpad-gitops/applications/{app}/{env}/values.yaml` for ArgoCD.
+
+### Repos and files involved
+
+| Repo | Files | Role |
+|---|---|---|
+| App infra repo (`{app}-infra`, or `{app}/infrastructure/`), from `launchpad-app-infra-template` | `main.tf`, `variables.tf`, `outputs.tf`, `providers.tf` | the thin, template-owned Terraform folder |
+| | `custom.tf`, `environments/{env}.tfvars` | the app's own additions and per-environment values (never overwritten by a bump) |
+| | `pipelines/*.yaml`, `.github/workflows/*.yml` | environment pipeline callers |
+| App code repo | `descriptor.yaml` | the resource types |
+| `launchpad-platform-infra` | `modules/app-environment/` | builds one environment |
+| | `modules/storage/`, `keyvault/`, `sql/`, `servicebus/`, `redis/` | the resource menu |
+| | `pipelines/templates/create-environment.yml`, `.github/workflows/wf-create-environment.yml` (and the other `wf-*` / templates) | run Terraform with the right state key |
+| | `tools/render-values/` | turns outputs and settings into `values.yaml` |
+| `launchpad-gitops` | `applications/{app}/{env}/` | where the result is deployed from |
+| Azure | app state account, container `tfstate`: `{app}/{env}.tfstate` | state per app environment |
 
 Launchpad is the worked example throughout; every "Launchpad:" note points
 at real files in this workspace. Rules are written as **Rule**, the
@@ -20,6 +76,7 @@ from the [ledger](../architecture/08-claude-code-handoff.md).
 
 Contents:
 
+* [At a glance](#at-a-glance)
 1. [When to use it](#1-when-to-use-it)
 2. [The shape](#2-the-shape)
 3. [Principles](#3-principles)

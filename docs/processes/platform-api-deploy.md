@@ -12,16 +12,24 @@ commit of that tag to `launchpad-gitops/platform/platform-api/` made by the
 signs in to Key Vault and Microsoft Graph with workload identity, so no
 client secret exists in the cluster.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[git push main] --> B[test + typecheck]
-  B --> C[az acr build launchpad-platform-api:sha]
-  C --> D[gitops-writer commits newTag]
-  D --> E[ArgoCD syncs platform-api]
-  E --> F[rolling update in launchpad-platform]
+  A[push to main] --> B[test, typecheck,<br/>image build in ACR]
+  B --> C[gitops-writer commits<br/>the new image tag]
+  C --> D[ArgoCD syncs<br/>platform-api]
+  D --> E[rolling update]
 ```
+
+1. **You push** to `launchpad-platform-api` `main`.
+2. **Build and deploy runs** tests and typecheck, then builds
+   `launchpad-platform-api:<commit>` in ACR.
+3. **It commits the new tag** to `launchpad-gitops/platform/platform-api/`
+   as the `launchpad-gitops-writer` app.
+4. **ArgoCD rolls the pod.** The pod reads settings from a
+   Terraform-written ConfigMap and secrets from Key Vault, signing in with
+   workload identity: no client secret in the cluster.
 
 ## Run it
 
@@ -35,11 +43,16 @@ gh run watch -R EclecticCurmudgeon/launchpad-platform-api (gh run list -R Eclect
 Automated. One-time manual setup: the gitops-writer app and the repo's
 Actions settings ([prerequisites](../prerequisites.md) P7, P8).
 
-## Where things live
+## Repos and files involved
 
-`launchpad-platform-api/{Dockerfile,.github/workflows/build-deploy.yml}`,
-`launchpad-gitops/platform/platform-api/`, `cluster/platform-api.tf`;
-reference [`../platform-api-hosting.md`](../platform-api-hosting.md).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `Dockerfile`, `.github/workflows/build-deploy.yml` | image and pipeline |
+| `launchpad-gitops` | `platform/platform-api/` (`deployment.yaml`, `service.yaml`, `ingress.yaml`, `kustomization.yaml`) | the workload and its image tag |
+| `launchpad-platform-infra` | `cluster/platform-api.tf` | namespace, service account (workload identity), ConfigMap, RBAC, ArgoCD Application |
+
+Reference: [`../platform-api-hosting.md`](../platform-api-hosting.md);
+the reusable shape: [MCP/API platform service pattern](../patterns/mcp-platform-service.md).
 
 ## Troubleshooting
 

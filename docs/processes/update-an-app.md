@@ -16,7 +16,34 @@ Removing one never happens by itself: the environment keeps it as **pending
 removal** until you confirm, and the platform deletes it (with its data)
 only once that environment is healthy on code that no longer uses it.
 
-## Workflow
+## How it works
+
+```mermaid
+flowchart LR
+  A[descriptor.yaml<br/>resources changed] --> B[build pipeline]
+  B --> C[create-environment ci:<br/>add new resources first]
+  C --> D[deploy the new code]
+  C --> E[removed types kept as<br/>pending removal]
+  E --> F[you confirm:<br/>resource and data deleted]
+```
+
+1. **The list changes** in `descriptor.yaml`: you commit it, or call
+   `update_service` (or **Change resources** in the portal), which commits
+   it for you.
+2. **The build notices** that this commit's list differs from what `ci` has
+   and hands the deploy to create-environment ci.
+3. **New resources are created first**, then the new code is deployed, so
+   code never starts without what it needs.
+4. **Removed types are kept**, marked `pendingRemoval` in the environment's
+   `instance.yaml`.
+5. **You confirm a removal** per environment (`update_service` with
+   `confirmRemove`). platform-api checks the environment is Synced and
+   Healthy on code that no longer needs it, then create-environment deletes
+   the resource and its data.
+6. **Other environments follow when you promote** a build to them, with the
+   same rules.
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 flowchart TD
@@ -28,10 +55,12 @@ flowchart TD
   F -- yes --> G[ci: pendingRemoval, resource kept]
   G --> H[update_service env=ci confirmRemove<br/>API checks Synced + Healthy]
   H --> I[create-environment ci confirm_remove<br/>resource and data deleted]
-  P[promote ci → qa] --> Q{qa's resources change?}
+  P[promote ci to qa] --> Q{qa's resources change?}
   Q -- no --> R[image tag copied]
   Q -- yes --> S[create-environment qa<br/>same rules as ci]
 ```
+
+</details>
 
 ## Run it
 
@@ -84,16 +113,17 @@ without it a descriptor change to `ci`'s resources fails the build with a
 pointer to P10, and `ci` stays as it was. Confirming a removal is manual by
 design.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Desired types | `descriptor.yaml` in the code repo (at the image's commit) |
-| Applied types, pending removals | `launchpad-gitops/applications/{app}/{env}/instance.yaml` (`resources`, `pendingRemoval`) |
-| Decide add/keep/remove | create-environment, step "Decide resources" (`pipelines/templates/create-environment.yml`, `wf-create-environment.yml`) |
-| Hand-off from the build | build-and-deploy, step "Compare descriptor with ci" (`pipelines/templates/build-and-deploy.yml`, `wf-build-and-deploy.yml`) |
-| API logic | `launchpad-platform-api/src/environments.ts` (`updateService`, `promote`), `src/resourceChanges.ts` |
-| Health check | `src/argocd.ts`, reading Applications via the Kubernetes API (Role `platform-api-read-applications`, `cluster/platform-api.tf`) |
+| Repo | Files | Role |
+|---|---|---|
+| App code repo | `descriptor.yaml` | the desired resource types, at each commit |
+| `launchpad-platform-api` | `src/environments.ts` (`updateService`, `promote`), `src/resourceChanges.ts`, `src/argocd.ts` | commits the descriptor, compares lists, checks health before a removal |
+| `launchpad-platform-infra` | `pipelines/templates/build-and-deploy.yml`, `.github/workflows/wf-build-and-deploy.yml` (step "Compare descriptor with ci") | hands a resource change from the build to create-environment |
+| | `pipelines/templates/create-environment.yml`, `.github/workflows/wf-create-environment.yml` (step "Decide resources") | decides add, keep and remove |
+| | `modules/app-environment/` | creates or deletes the resources |
+| | `cluster/platform-api.tf` (Role `platform-api-read-applications`) | lets platform-api read ArgoCD health |
+| `launchpad-gitops` | `applications/{app}/{env}/instance.yaml` (`resources`, `pendingRemoval`) | what each environment has now |
 
 ## Troubleshooting
 

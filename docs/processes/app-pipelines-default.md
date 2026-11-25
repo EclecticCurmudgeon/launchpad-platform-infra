@@ -27,16 +27,27 @@ pipeline or workflow runs each operation:
 Changing it takes a few minutes, needs no code change, and doesn't touch any
 existing app.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[edit new_app_pipelines<br/>cluster/variables.tf] --> B[PR into develop, merge]
-  B --> C[Plan Cluster<br/>--ref develop, review]
-  C --> D[Apply Cluster<br/>with that plan id]
-  D --> E[restart platform-api]
-  E --> F[next scaffold_service<br/>uses the new choice]
+  A[scaffold_service<br/>pipelines?] -->|given| B[that system]
+  A -->|not given| C[platform default<br/>NEW_APP_PIPELINES]
+  B --> D[Azure DevOps or<br/>GitHub Actions pipelines]
+  C --> D
 ```
+
+1. **Each new app picks a pipeline system** at scaffold: `azure-devops` or
+   `github`. Both work side by side on one platform.
+2. **Without a choice, the platform default applies**: the
+   `new_app_pipelines` variable in `cluster/variables.tf`, which Terraform
+   writes into platform-api's ConfigMap as `NEW_APP_PIPELINES`.
+3. **For existing apps nothing is stored**: platform-api detects the system
+   from the app's infra repo (a filled-in `pipelines/create-environment.yaml`)
+   and the `{app}-create-environment` pipeline in Azure DevOps.
+4. **Changing the default** is a cluster change: PR into `develop`, release
+   to `main`, plan and apply, restart platform-api. Existing apps don't
+   move.
 
 ## Run it
 
@@ -71,8 +82,8 @@ earlier choice if it was Azure DevOps (its GitHub workflows are already gone).
    cd ~/code/launchpad/launchpad-platform-infra
    gh workflow run plan-cluster.yml --ref main
    # open the run; its plan must show the ConfigMap change
-   #   kubernetes_config_map.platform_api  ~ "NEW_APP_PIPELINES" = "azure-devops" -> "github"
-   #   plus only the expected diffs in the ledger (34, 87, 88)
+   #   kubernetes_config_map_v1.platform_api  ~ "NEW_APP_PIPELINES" = "azure-devops" -> "github"
+   #   plus only the expected AKS drift (ledger 34)
    gh workflow run apply-cluster.yml --ref main -f confirm=apply -f plan_run_id=<plan run id>
    kubectl rollout restart deploy/platform-api -n launchpad-platform
    ```
@@ -109,15 +120,16 @@ manual parts:
 Azure DevOps mode also needs prerequisite P12 (organization, service connections,
 platform-api's identity in the organization). P12 is done.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Per-app choice | `scaffold_service` input `pipelines` (launchpad-platform-api `src/mcp/tools/scaffoldService.ts`) |
-| The default | `cluster/variables.tf`: `new_app_pipelines`, `azure_devops_org_url`, `azure_devops_project` |
-| How it reaches platform-api | `cluster/platform-api.tf`, ConfigMap `platform-api-config` (`NEW_APP_PIPELINES`, `AZURE_DEVOPS_*`) |
-| What platform-api does with it | launchpad-platform-api `docs/azure-devops.md` |
-| Azure DevOps pipelines for an app | [provision pipelines](./provision-pipelines.md) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `cluster/variables.tf` (`new_app_pipelines`, `azure_devops_org_url`, `azure_devops_project`) | the platform default |
+| | `cluster/platform-api.tf` (ConfigMap `platform-api-config`: `NEW_APP_PIPELINES`, `AZURE_DEVOPS_*`) | how the default reaches platform-api |
+| | `azure-devops/app/` | an Azure DevOps app's pipelines ([provision pipelines](./provision-pipelines.md)) |
+| `launchpad-platform-api` | `src/mcp/tools/scaffoldService.ts` (input `pipelines`), `src/appPipelines.ts` | the per-app choice; detecting an existing app's system |
+| | `docs/azure-devops.md` | how platform-api runs operations in Azure DevOps |
+| App infra repo | `pipelines/*.yaml` (Azure DevOps) or `.github/workflows/*.yml` (GitHub) | the callers the app keeps |
 
 ## Troubleshooting
 

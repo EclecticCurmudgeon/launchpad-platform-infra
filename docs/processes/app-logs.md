@@ -14,14 +14,23 @@ Kubernetes and stores nothing, so it costs nothing (decision G1): it shows
 what the cluster keeps (the last few MB per container), and a pod's output
 is gone once the pod is replaced (e.g. by a deploy).
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  P[Portal Logs / get_app_logs] --> A[platform-api]
-  A -->|read-only pods/log| K[Kubernetes API]
-  K --> A --> P
+  A[portal Logs or<br/>get_app_logs] --> B[platform-api]
+  B -->|read-only| C[Kubernetes API:<br/>pods and their logs]
+  C --> B --> A
 ```
+
+1. **You open an environment's Logs** in the portal (Apps → Details →
+   Logs) or call `get_app_logs`.
+2. **platform-api reads the environment's pods** from Kubernetes, with a
+   read-only role: status, restarts, last stop reason, recent output.
+3. **Tick "crashed container"** to read the previous container's output,
+   usually why a pod keeps restarting.
+4. Nothing is stored: you see what the cluster still keeps (a few MB per
+   container, gone when the pod is replaced).
 
 ## Run it
 
@@ -34,10 +43,13 @@ Portal: Apps → **Details** → Logs (Refresh to update). MCP:
 Automated. History beyond what the cluster keeps would need Azure Container
 Insights (paid, not set up).
 
-## Where things live
+## Repos and files involved
 
-`launchpad-platform-api/src/appLogs.ts`; read-only access: ClusterRole
-`platform-api-rollout-read` (`cluster/platform-api.tf`, `pods/log` get).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/appLogs.ts` | reads pods and logs |
+| | `portal/src/EnvironmentPanel.tsx` | the Logs tab |
+| `launchpad-platform-infra` | `cluster/platform-api.tf` (ClusterRole `platform-api-rollout-read`: `pods/log` get) | read-only access |
 
 ## Troubleshooting
 

@@ -17,7 +17,28 @@ lookups included, waits for your click (owner decision C2), runs with your
 own token and is logged under your name. Conversations are saved for you
 and deleted after 30 days without activity.
 
-## Workflow
+## How it works
+
+```mermaid
+flowchart LR
+  A[you write a request] --> B[platform-api<br/>sends it to Claude]
+  B --> C[Claude replies,<br/>drafts tool calls]
+  C --> D[draft forms<br/>in the chat]
+  D -->|you click Run| E[same MCP tool,<br/>your token]
+  E --> B
+```
+
+1. **You write in plain language** in the portal's Chat tab.
+2. **platform-api sends the conversation to Claude** with the platform's
+   tools as tool definitions (never `set_secret`).
+3. **Claude replies and drafts** any operation it needs as a tool call. The
+   server never runs it.
+4. **Each draft appears as the usual form**, prefilled. You edit, **Run**
+   or **Skip** it; Run calls the MCP tool with your own token.
+5. **The results go back to Claude** so it can explain or suggest the next
+   step. Conversations are saved for you and deleted after 30 days idle.
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 sequenceDiagram
@@ -35,6 +56,8 @@ sequenceDiagram
   U->>A: results of every draft in the reply
 ```
 
+</details>
+
 ## Run it
 
 Portal → **Chat** → **New conversation**. Examples: "what's running in qa
@@ -47,15 +70,15 @@ Automated after [prerequisite P9](../prerequisites.md#p9-anthropic-api-key-phase
 (the Anthropic API key) and the cluster apply that creates the
 conversation storage. Running any operation is manual by design.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Chat API (turns, streaming, conversation CRUD) | `launchpad-platform-api/src/chat/` (`routes.ts`, `turn.ts`, `tools.ts`, `store.ts`) |
-| Chat tab | `launchpad-platform-api/portal/src/ChatPage.tsx`, `chat.ts` |
-| Model, effort | `cluster/variables.tf` `chat_model` (`claude-sonnet-5`), `chat_effort` (`medium`) → ConfigMap `platform-api-config` |
-| Conversations | storage account `launchpadchat<suffix>`, container `chat`, `users/<your object id>/<id>.json` (`cluster/chat.tf`) |
-| API key | Key Vault `anthropic-api-key` (P9) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/chat/routes.ts`, `turn.ts`, `tools.ts`, `store.ts` | chat API: turns, streaming, which tools the model sees, saved conversations |
+| | `portal/src/ChatPage.tsx`, `portal/src/chat.ts` | the Chat tab |
+| `launchpad-platform-infra` | `cluster/chat.tf` | storage account `launchpadchat<suffix>`, container `chat` (`users/<your object id>/<id>.json`), 30-day policy |
+| | `cluster/variables.tf` (`chat_model` = `claude-sonnet-5`, `chat_effort` = `medium`) → ConfigMap `platform-api-config` | model settings |
+| Key Vault | `anthropic-api-key` ([prerequisite P9](../prerequisites.md)) | the API key |
 
 **What leaves the cluster:** your messages, the tool definitions, and the
 results of drafts you ran (app/env names, images, resources, health, job

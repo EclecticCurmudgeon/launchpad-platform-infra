@@ -12,15 +12,22 @@ no printed secrets, no sensitive `terraform output`, masked Key Vault reads)
 and `actionlint` (syntax, expressions, shellcheck). A reviewed exception is
 marked on its line with `# hygiene: allow <reason>`.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[push / PR touching .github/workflows or scripts] --> B[check-log-hygiene.sh]
-  B --> C[actionlint container]
+  A[push or PR touching<br/>workflows or scripts] --> B[check-log-hygiene.sh]
+  B --> C[actionlint]
   C --> D{pass?}
-  D -->|no| E[annotations on the offending lines]
+  D -- no --> E[annotations on<br/>the offending lines]
 ```
+
+1. **A push or PR touches** `.github/workflows/` or `scripts/`.
+2. **The log-hygiene check runs**: no `set -x`, no printed secrets, no
+   sensitive `terraform output`, Key Vault reads masked.
+3. **actionlint runs**: syntax, expressions and shellcheck.
+4. **Failures are annotated** on the lines. A reviewed exception is marked
+   on its line with `# hygiene: allow <reason>`.
 
 ## Run it
 
@@ -30,7 +37,11 @@ Locally: `./scripts/check-log-hygiene.sh [files or dirs]` (defaults to `.github/
 
 Automated.
 
-## Where things live
+## Repos and files involved
 
-`.github/workflows/lint-workflows.yml`, `scripts/check-log-hygiene.sh`;
-rules: [`../architecture/09-platform-v2-design.md`](../archive/v2-build/09-platform-v2-design.md) §5.4.
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `.github/workflows/lint-workflows.yml` | the workflow |
+| | `scripts/check-log-hygiene.sh` | the hygiene rules (run locally: `./scripts/check-log-hygiene.sh [paths]`) |
+
+Rule background: [archive/v2-build/09-platform-v2-design.md](../archive/v2-build/09-platform-v2-design.md) §5.4.

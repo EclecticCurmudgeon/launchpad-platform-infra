@@ -17,18 +17,27 @@ deploy if a CRITICAL vulnerability has a fix available. Terraform findings
 that already existed on 2026-11-20 are recorded in a baseline and triaged
 below, so CI fails only on new ones.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  P[push / PR / weekly] --> S[gitleaks<br/>full history]
-  P --> I[tflint + checkov<br/>Terraform repos]
-  P --> T[typecheck, tests, npm audit<br/>platform-api]
-  B[image built in ACR] --> V[Trivy<br/>HIGH+CRITICAL listed]
-  V -->|fixable CRITICAL| X[build fails, no deploy]
-  V -->|otherwise| D[deploy]
-  W[Dependabot, weekly] --> R[PRs into develop]
+  A[push, PR,<br/>weekly] --> B[gitleaks:<br/>secrets in history]
+  A --> C[tflint, checkov:<br/>Terraform]
+  A --> D[tests, npm audit:<br/>platform-api]
+  E[image built] --> F[Trivy: fixable<br/>CRITICAL blocks deploy]
+  G[Dependabot weekly] --> H[update PRs<br/>into develop]
 ```
+
+1. **Every push, PR and a weekly run** scan each repo's full history for
+   secrets (gitleaks).
+2. **Terraform repos** are checked by tflint and checkov. Findings that
+   existed on 2026-11-20 are in a baseline, so only new ones fail.
+3. **platform-api** runs typecheck, tests and `npm audit`.
+4. **Every image build is scanned** by Trivy: HIGH and CRITICAL are listed,
+   and a CRITICAL with a fix available stops the deploy.
+5. **Dependabot** opens weekly update PRs into `develop`.
+6. Scanners are downloaded as release binaries checked against their
+   sha256, not third-party actions on a movable tag.
 
 ## Run it
 
@@ -69,7 +78,7 @@ plan. Regenerate the whole baseline only on purpose (`checkov -d .
 
 | Area | Checks | Recommendation |
 |---|---|---|
-| **AKS hardening** | network policy (CKV_AZURE_7), auto-upgrade channel (171), Azure Monitor logs (4), Azure Policy add-on (116), API server authorized IP ranges (6) | **Worth doing next.** Each is a cluster apply; network policy may need a node pool rebuild. Owner approval per item. |
+| **AKS hardening** | network policy (CKV_AZURE_7), Azure Monitor logs (4), Azure Policy add-on (116), API server authorized IP ranges (6) | **Worth doing next.** Each is a cluster apply; network policy may need a node pool rebuild. Owner approval per item. |
 | **Key Vault secret metadata** | `content_type` (CKV_AZURE_114, 12), expiry date (41, 12) | `content_type`: **done 2026-11-22 for the six secrets whose value Terraform manages** (Cloudflare token, agent-caller and orchestrator id/secret, ArgoCD OIDC secret). **Not** for secrets seeded by hand behind `ignore_changes = [value]` (the three `argocd-gitops-repo-*`, each app's named secrets and `db-connection-string`): changing `content_type` writes a new secret version with the placeholder value in state, overwriting the real one (ledger 86). Expiry: only together with a rotation process, or secrets would just expire. |
 | **Storage resilience** | soft delete (CKV2_AZURE_38), Queue/Blob logging (33, CKV2_AZURE_21), SAS expiry policy (CKV2_AZURE_41) | Soft delete **done 2026-11-22 for the chat storage account** (7 days, blobs and containers); `modules/storage` follows with the next module release. Logging and SAS policy: low value (shared-key access is off everywhere). |
 | **SQL module** | auditing (CKV_AZURE_23, 24), vulnerability assessment (CKV2_AZURE_2), firewall allows Azure services (CKV2_AZURE_34), public network (113), ledger (224) | Auditing: candidate for the next module release (costs a storage account or Log Analytics). The firewall rule is how apps reach SQL without private networking; it stays until there is private networking. Ledger: not needed. |
@@ -78,18 +87,20 @@ plan. Regenerate the whole baseline only on purpose (`checkov -d .
 | **Deliberate choices** | ACR anonymous pull (CKV_AZURE_138): the shared Helm chart is pulled anonymously to avoid an ArgoCD OCI-auth bug (`launchpad-gitops/docs/bootstrap.md`). Key Vault purge protection and recoverability (110, 42): destroying an environment purges its vault (the azurerm provider's default `purge_soft_delete_on_destroy`), so a re-created environment can reuse the name; purge protection would block that for the whole retention period. | **Accepted**, documented where the choice is made. |
 | **Other** | AKS ephemeral OS disks, system-pool taint, minimum 50 pods per node, Azure CNI (226, 232, 168, CKV2_AZURE_29); Service Bus managed identity (202); GitHub OIDC trust (CKV_AZURE_249: the credential pins one repo and branch by numeric IDs, which the check doesn't recognise) | Low value for this cluster size or false positives; accepted. |
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Workflows | `.github/workflows/security.yml` in platform-infra, platform-api (plus `ci.yml`) and gitops; `template-security.yml` in the two templates. Those, and the templates' `.github/dependabot.yml`, stay in the template: scaffold deletes them from new app repos (`TEMPLATE_ONLY_FILES` in platform-api `src/appPipelines.ts`), `bump-platform-ref.sh` skips `template-*.yml`, and the workflow only runs when the repo is a template |
-| Scanner versions and sha256 | `env:` at the top of each `security.yml`, and in each Trivy step |
-| tflint rules | `.tflint.hcl` (terraform `recommended` preset + azurerm ruleset) |
-| checkov baseline | `launchpad-platform-infra/.checkov.baseline` |
-| Dependabot | `.github/dependabot.yml` in each repo (target branch `develop`) |
-| gitleaks false positives | `launchpad-gitops/.gitleaks.toml` (`secretProviderClassName:` lines name a SecretProviderClass, not a secret) |
-| Accepted checkov skips | inline `#checkov:skip=` with a reason, e.g. `launchpad-app-infra-template/main.tf` (CKV_TF_1: modules pinned by release tag) |
-| Background (history) | the readiness audits in [archive/evolution/](../archive/evolution/README.md) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `.github/workflows/security.yml`, `.tflint.hcl`, `.checkov.baseline` | scans, lint rules, accepted findings |
+| `launchpad-platform-api` | `.github/workflows/security.yml`, `.github/workflows/ci.yml` | scans; typecheck, tests, audit |
+| `launchpad-gitops` | `.github/workflows/security.yml`, `.gitleaks.toml` | scans; known false positives |
+| `launchpad-app-infra-template`, `launchpad-dotnet-app-template` | `.github/workflows/template-security.yml`, `.github/dependabot.yml` | template-only checks: scaffold deletes them from new app repos (`TEMPLATE_ONLY_FILES` in platform-api `src/appPipelines.ts`) |
+| `launchpad-platform-infra`, `launchpad-platform-api`, both templates | `.github/dependabot.yml` | weekly updates into `develop` |
+| Build steps | `pipelines/templates/build-and-deploy.yml`, `.github/workflows/wf-build-and-deploy.yml` (Trivy step) | image scan before deploy |
+
+Accepted checkov skips are inline (`#checkov:skip=` with a reason), e.g.
+`launchpad-app-infra-template/main.tf` (CKV_TF_1). Scanner versions and
+sha256 are in each workflow's `env:`.
 
 ## Troubleshooting
 

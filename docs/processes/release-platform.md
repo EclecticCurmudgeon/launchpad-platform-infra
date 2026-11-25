@@ -23,7 +23,32 @@ calling `modules/app-environment`, `variables.tf`, `outputs.tf`,
 GitHub workflows are re-synced only for apps on GitHub Actions; an Azure
 DevOps app keeps none. One tag pins pipeline steps and modules together.
 
-## Workflow
+## How it works
+
+```mermaid
+flowchart LR
+  A[changes on<br/>develop] --> B[tag rc,<br/>pin templates]
+  B --> C[live test: one app<br/>per pipeline system]
+  C --> D[tag vX.Y.Z,<br/>pin templates]
+  D --> E[develop to main PRs,<br/>cluster apply]
+  E --> F[bump existing apps]
+```
+
+1. **Work is merged into `develop`** in `launchpad-platform-infra` (and
+   the templates).
+2. **A release candidate is tagged** (`vX.Y.Z-rc.N`) and both templates'
+   `develop` are pinned to it.
+3. **It's live-tested** with a local platform-api reading `develop`: one
+   Azure DevOps app and one GitHub app, including one created on the
+   previous release and bumped. Then both are decommissioned.
+4. **The final tag is cut** and the templates pinned to it.
+5. **The develop → main PRs are merged** by the owner: platform-infra
+   first, then the cluster apply, then platform-api and the templates. New
+   apps get the release from the templates' `main`.
+6. **Existing apps move when you choose** with `bump-platform-ref.sh`,
+   which re-syncs their template-owned files to the new tag.
+
+<details><summary>Detailed flow</summary>
 
 ```mermaid
 flowchart TD
@@ -36,6 +61,8 @@ flowchart TD
   F --> G[develop to main PRs: owner merges,<br/>platform-infra first, cluster apply, then platform-api]
   G --> H[bump-platform-ref.sh vX.Y.Z for existing apps]
 ```
+
+</details>
 
 ## Run it
 
@@ -71,14 +98,19 @@ The bump is scripted; tagging, the live test and the merge order are
 deliberate steps. Merging to `main` and applying cluster changes are the
 owner's. Pushing generated repos needs a `gh` login.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Bump script | `scripts/bump-platform-ref.sh` |
-| Pins in `launchpad-app-infra-template` | `main.tf` (`?ref=`), `.github/workflows/*.yml` (`@`, `platform_ref:`), `pipelines/*.yaml` (`ref: refs/tags/…`) |
-| Pins in `launchpad-dotnet-app-template` | `.github/workflows/build-push.yml`, `pipelines/build.yaml` |
-| Branch and merge rules | [handoff §7](../architecture/08-claude-code-handoff.md#7-branches-releases-and-testing) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | git tags `vX.Y.Z` | the release: pipeline steps and modules together |
+| | `pipelines/templates/*.yml`, `.github/workflows/wf-*.yml`, `modules/` | what a tag pins |
+| | `scripts/bump-platform-ref.sh` | moves existing apps to a tag |
+| `launchpad-app-infra-template` | `main.tf` (`?ref=`), `.github/workflows/*.yml` (`@`, `platform_ref:`), `pipelines/*.yaml` (`ref: refs/tags/…`) | its pins |
+| `launchpad-dotnet-app-template` | `.github/workflows/build-push.yml`, `pipelines/build.yaml` | its pins |
+| `launchpad-platform-api` | local run with `TEMPLATE_REF=develop`, `PLATFORM_INFRA_REF=develop` | the live test |
+| Existing app repos | template-owned files (never `custom.tf`, `environments/`, the code) | re-synced by the bump |
+
+Branch and merge rules: [handoff §7](../architecture/08-claude-code-handoff.md#7-branches-releases-and-testing).
 
 ## Troubleshooting
 

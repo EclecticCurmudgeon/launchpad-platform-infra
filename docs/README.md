@@ -7,15 +7,18 @@
 2. [**Demo guide**](./poc-demo-guide.md): run the demo from scratch.
 3. [**Processes**](./processes/README.md): one page per process (create an
    app, promote, deploy, release the platform, ...), each with a summary,
-   a diagram, how to run it and troubleshooting.
+   how it works (a flow and plain steps), how to run it, the repos and files
+   involved, and troubleshooting.
 4. [**Prerequisites**](./prerequisites.md): every one-time manual step,
    with a verification check.
 
 ## Patterns (reusable outside Launchpad)
 
 * [Terraform for the core platform](./patterns/terraform-platform.md)
-* [Terraform for app environments](./patterns/terraform-apps.md)
-* [How the two meet](./patterns/terraform.md) · [all patterns](./patterns/README.md)
+* [Terraform for app environments](./patterns/terraform-apps.md) (shared module, the template default) or [with their own `main.tf`](./patterns/terraform-apps-own-root.md), or [generated with only what they need](./patterns/terraform-apps-generated-root.md) (designed)
+* [How the two meet](./patterns/terraform.md)
+* [MCP/API platform service and its tooling](./patterns/mcp-platform-service.md): the service behind the portal and MCP tools, as a pattern you can copy for another workload
+* [all patterns](./patterns/README.md)
 
 ## Reference
 

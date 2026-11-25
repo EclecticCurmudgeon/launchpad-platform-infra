@@ -21,19 +21,25 @@ Run by hand, the app's promote pipeline (`{app}-promote` on Azure DevOps,
 **Promote** on GitHub Actions) only moves images between existing
 environments and refuses when the resources differ.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[promote app ci to qa] --> X{qa exists?}
-  X -- no --> C[create-environment qa with ci's image]
-  X -- yes --> R{resources differ?}
-  R -- yes --> E[create-environment qa: resources, then image]
-  R -- no --> P[promote pipeline: copy ci's image tag to qa]
-  P --> D[ArgoCD rolls app-qa]
-  E --> D
-  C --> D
+  A[promote app<br/>ci to qa] --> B{qa exists and<br/>same resources?}
+  B -- yes --> C[promote pipeline:<br/>copy ci's image tag]
+  B -- no --> D[create-environment qa<br/>with ci's image]
+  C --> E[ArgoCD rolls app-qa]
+  D --> E
 ```
+
+1. **You choose source and target** (**Promote from here** in the portal,
+   or `promote`).
+2. **platform-api compares them.** If the target doesn't exist, or the
+   build's resource types differ from the target's, it runs
+   create-environment for the target with the source's image.
+3. **Otherwise the promote pipeline copies the image tag** from the
+   source's `values.yaml` to the target's in `launchpad-gitops`.
+4. **ArgoCD rolls the target** onto exactly the build you tested.
 
 ## Run it
 
@@ -46,13 +52,14 @@ infra repo → Actions → **Promote**.
 
 Fully automated.
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Shared steps | `pipelines/templates/promote.yml` (Azure DevOps), `.github/workflows/wf-promote.yml` (GitHub) |
-| Callers | `launchpad-app-infra-template/pipelines/promote.yaml`, `.github/workflows/promote.yml` |
-| API (create or reconcile first) | `launchpad-platform-api/src/environments.ts` (`promote`) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `src/environments.ts` (`promote`) | decides promote vs create-environment, tracks the job |
+| App infra repo | `pipelines/promote.yaml`, `.github/workflows/promote.yml` | the pipeline caller |
+| `launchpad-platform-infra` | `pipelines/templates/promote.yml`, `.github/workflows/wf-promote.yml` | shared steps: copy the image tag |
+| `launchpad-gitops` | `applications/{app}/{from}/values.yaml` → `applications/{app}/{to}/values.yaml` | the tag that moves |
 
 ## Troubleshooting
 

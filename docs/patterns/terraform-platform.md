@@ -12,6 +12,53 @@ resource modules) is a separate pattern:
 [Terraform for app environments](./terraform-apps.md). The
 [overview](./terraform.md) shows how the two fit together.
 
+## At a glance
+
+**In plain words:** everything that exists once for the whole platform is
+Terraform in `launchpad-platform-infra`, in a few roots with one state file
+each. A small bootstrap script first creates what Terraform can't create
+for itself (the state storage and the identity that runs Terraform). After
+that, every change goes the same way: merge to `main`, **Plan Cluster**
+shows the change, a person reviews it, **Apply Cluster** applies exactly
+that plan. The same repo also releases the versioned modules and pipeline
+steps apps are built from, as git tags.
+
+```mermaid
+flowchart LR
+  A[bootstrap script:<br/>state storage, identities] --> B[cluster/ root:<br/>AKS, ACR, Key Vault,<br/>ArgoCD, edge, Entra apps]
+  A --> C[azure-devops/ roots:<br/>variable groups,<br/>per-app pipelines]
+  B --> D[Plan Cluster, review,<br/>Apply Cluster]
+  E[modules/ and pipeline<br/>templates] --> F[release tag vX.Y.Z<br/>consumed by apps]
+```
+
+1. **Bootstrap once** (`scripts/bootstrap-platform.sh`): Terraform state
+   storage, the `launchpad-cluster-apply` identity with OIDC trust for
+   `main` and `develop`, the shared app identity, GitHub settings.
+2. **The platform root `cluster/`** holds the shared infrastructure: AKS,
+   ACR, the platform Key Vault, ArgoCD, Traefik and certificates, the Entra
+   apps, and platform-api's identity and settings. State: `cluster.tfstate`.
+3. **Changes are reviewed plans**: Plan Cluster from `main`, a person reads
+   it, Apply Cluster applies only that plan ([cluster
+   apply](../processes/cluster-apply.md)).
+4. **Azure DevOps is configured by Terraform too**: `azure-devops/platform`
+   (variable groups, once) and `azure-devops/app` (each Azure DevOps app's
+   pipelines, one state per app), run by the provision-pipelines workflow.
+5. **Releases hand modules to apps**: a tag `vX.Y.Z` pins `modules/` and the
+   pipeline templates together; apps move to it when bumped. Apps never
+   read platform state; they get platform values as pipeline variables.
+
+### Repos and files involved
+
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `scripts/bootstrap-platform.sh` | layer 0: state storage, CI identities, GitHub settings |
+| | `cluster/*.tf` (`main.tf`, `keyvault.tf`, `argocd.tf`, `edge.tf`, `identity.tf`, `entra-apps.tf`, `portal.tf`, `platform-api.tf`, `chat.tf`, `providers.tf`, `variables.tf`) | the platform root |
+| | `azure-devops/platform/`, `azure-devops/app/` | Terraform roots for Azure DevOps |
+| | `.github/workflows/plan-cluster.yml`, `apply-cluster.yml`, `provision-pipelines.yml`, `update-allowlist.yml` | how the roots run |
+| | `modules/`, `pipelines/templates/`, `.github/workflows/wf-*.yml`, git tags | what is released to apps |
+| `launchpad-gitops` | `platform/` | platform workloads ArgoCD deploys (platform-api) |
+| Azure | `launchpad-tfstate-rg`: cluster state account, container `cluster` (`cluster.tfstate`, `azure-devops/platform.tfstate`, `azure-devops/apps/<app>.tfstate`) | state, written only by `launchpad-cluster-apply` |
+
 Launchpad is the worked example throughout; every "Launchpad:" note points
 at real files in this workspace. Rules are written as **Rule**, the
 reasoning as **Why**, and what went wrong without them as **Failure seen**,
@@ -19,6 +66,7 @@ from the [ledger](../architecture/08-claude-code-handoff.md).
 
 Contents:
 
+* [At a glance](#at-a-glance)
 1. [When to use it](#1-when-to-use-it)
 2. [The shape](#2-the-shape)
 3. [Principles](#3-principles)

@@ -20,23 +20,29 @@ operations step by step, with links to their pipeline runs (Azure DevOps or
 GitHub Actions). Destructive forms
 need the app name typed before Run.
 
-## Workflow
+## How it works
 
 ```mermaid
-sequenceDiagram
-  participant B as Browser
-  participant O as oauth2-proxy (portal.launchpad.grot.io)
-  participant E as Entra ID
-  participant A as platform-api
-  B->>O: GET /portal/
-  O->>E: sign in (only assigned users: you)
-  E-->>O: ID token + access token (Platform.Operate)
-  O->>A: GET /portal/ (static React app)
-  B->>O: POST /mcp (tools/list, tools/call), session cookie
-  O->>A: same request + X-Forwarded-Access-Token
-  A->>A: verify token: portal client, scope, your oid
-  A-->>B: result (jobs run in the background)
+flowchart LR
+  A[browser] --> B[oauth2-proxy:<br/>Entra sign-in]
+  B --> C[platform-api<br/>serves /portal/]
+  C --> D[forms built from<br/>tools/list]
+  D --> E[Run: tools/call<br/>with your token]
 ```
+
+1. **You open `https://portal.launchpad.grot.io`.** oauth2-proxy sends you
+   to Entra; only users assigned to the portal app get through.
+2. **oauth2-proxy forwards your requests** to platform-api with your access
+   token (scope `Platform.Operate`).
+3. **The portal asks for the tool list** and builds a form from each tool's
+   input schema, so every operation has a form and a new tool gets one
+   automatically.
+4. **The Apps page** shows each environment's live health, image, resources
+   and pending removals, with buttons that open prefilled forms; the
+   **Jobs** page follows long operations.
+5. **Run calls the same MCP tool** an agent would, with your token. The API
+   checks it is the portal app, the scope, and that your user or group is
+   allowed. Destructive forms need the name typed first.
 
 ## Run it
 
@@ -54,15 +60,15 @@ image). Adding another person: put them in the Entra group
 `launchpad-platform-admins` ([platform admins](./platform-admins.md); one
 command, no apply).
 
-## Where things live
+## Repos and files involved
 
-| What | Where |
-|---|---|
-| Portal source (React + Vite) | `launchpad-platform-api/portal/` |
-| Served at `/portal` | `launchpad-platform-api/src/http/app.ts` |
-| User-token rules | `launchpad-platform-api/src/auth/authorize.ts` |
-| Sign-in, Entra apps, oauth2-proxy | `launchpad-platform-infra/cluster/portal.tf` |
-| oauth2-proxy secrets | Kubernetes Secret `oauth2-proxy` in `launchpad-platform` (Terraform) |
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-api` | `portal/` (React + Vite): `src/SchemaForm.tsx` (form from a tool schema), `src/mcp.ts` (MCP calls), `src/EnvironmentPanel.tsx`, `src/Activity.tsx` | the portal |
+| | `src/http/app.ts` | serves `/portal/` |
+| | `src/auth/authorize.ts` | user-token rules (portal client, scope, allowed users and groups) |
+| `launchpad-platform-infra` | `cluster/portal.tf` | the portal Entra app, scope `Platform.Operate`, oauth2-proxy (Helm) and its Secret |
+| | `scripts/add-platform-admin.sh` | gives a person access ([platform admins](./platform-admins.md)) |
 
 ## Troubleshooting
 

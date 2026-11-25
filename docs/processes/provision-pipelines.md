@@ -23,16 +23,31 @@ workflow **Provision Azure DevOps pipelines** (`provision-pipelines.yml`):
 The app's environments are its resource groups `{app}-{env}-rg` plus
 `add_env`, so a re-run is always safe and destroyed environments drop out.
 
-## Workflow
+## How it works
 
 ```mermaid
 flowchart LR
-  A[platform: once, or when a shared value changes] --> B[provision-pipelines target=platform]
-  C[new app / new environment] --> D[provision-pipelines target=app app=X add_env=Y]
-  D --> E[pipelines + env X-Y with lock + authorizations]
-  E --> F[X-create-environment env=Y can run]
-  G[decommission] --> H[provision-pipelines target=app action=destroy]
+  A[scaffold, a new<br/>environment, or you] --> B[Provision Azure DevOps<br/>pipelines workflow]
+  B --> C[Terraform<br/>azure-devops/app]
+  C --> D[app's 5 pipelines,<br/>environments with locks]
+  D --> E[the app's pipelines<br/>can run]
 ```
+
+1. **Once per platform**, the workflow runs `target=platform`: Terraform in
+   `azure-devops/platform` creates the variable groups
+   `launchpad-platform` and `launchpad-platform-secrets` (linked to Key
+   Vault).
+2. **For each Azure DevOps app**, scaffold runs it with `target=app`;
+   creating an environment runs it again with `add_env`.
+3. **Terraform in `azure-devops/app` creates** the app's five pipelines
+   (pointing at the callers in its GitHub repo), its environments
+   `{app}-{env}` with an exclusive lock, and authorizes the service
+   connections, variable groups and environments for those pipelines.
+4. **The pipelines can run.** The callers `extends:` the platform's
+   templates at the app's pinned release.
+5. **Decommission runs it with `action=destroy`** to remove them. State is
+   kept per app (`azure-devops/apps/{app}.tfstate`); no Azure resources
+   live in it.
 
 ## Run it
 
@@ -59,13 +74,17 @@ environment Azure DevOps doesn't have yet (`add_env`), and
 `decommission_service` (`action=destroy`, after the environments). It
 dispatches it at `PLATFORM_INFRA_REF` (default `main`) with its GitHub token.
 
-## Where things live
+## Repos and files involved
 
-`azure-devops/platform`, `azure-devops/app`,
-`.github/workflows/provision-pipelines.yml`; the callers in
-`launchpad-app-infra-template/pipelines/` and
-`launchpad-dotnet-app-template/pipelines/`; the templates in
-`pipelines/templates/` (contract: `pipelines/README.md`).
+| Repo | Files | Role |
+|---|---|---|
+| `launchpad-platform-infra` | `azure-devops/platform/` | variable groups (state `azure-devops/platform.tfstate`) |
+| | `azure-devops/app/` | an app's pipelines and environments (state `azure-devops/apps/{app}.tfstate`) |
+| | `.github/workflows/provision-pipelines.yml` | runs either root |
+| | `pipelines/templates/`, `pipelines/README.md` | the shared steps and their contract |
+| `launchpad-app-infra-template` | `pipelines/*.yaml` | environment callers |
+| `launchpad-dotnet-app-template` | `pipelines/build.yaml` | build caller |
+| `launchpad-platform-api` | `src/appPipelines.ts`, `src/decommission.ts` | runs the workflow at scaffold, new environment and decommission |
 
 ## Troubleshooting
 
