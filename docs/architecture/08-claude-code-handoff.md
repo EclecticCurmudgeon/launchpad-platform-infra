@@ -229,7 +229,6 @@ fb2dae0).
 
 * **Publish the platform repos** (P13): owner, last step.
 * **No-reply commit address** (S5): owner's choice; `git config --global user.email <id>+EclecticCurmudgeon@users.noreply.github.com`.
-* **AKS auto-upgrade channel** (checkov): disruptive, the owner decides.
 * **The demo kit** (R4) is outside the repos and unversioned.
 * **13. Federated-credential cap.** 20 per identity on
   `launchpad-app-workflows` (about 10 GitHub apps); fine for the POC

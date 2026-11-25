@@ -56,6 +56,32 @@ resource "azurerm_kubernetes_cluster" "this" {
     type = "SystemAssigned"
   }
 
+  # Upgrades (owner decision 2026-11-25): AKS applies Kubernetes patch
+  # releases (1.x.y -> 1.x.z, never a new minor) and refreshes the node OS
+  # image by itself, only in the Sunday 06:00-10:00 UTC window. Nodes are
+  # replaced one at a time, so pods restart; expect a short blip then.
+  # Minor versions (kubernetes_version) are still upgraded by hand.
+  automatic_upgrade_channel = "patch"
+  node_os_upgrade_channel   = "NodeImage"
+
+  maintenance_window_auto_upgrade {
+    frequency   = "Weekly"
+    interval    = 1
+    day_of_week = "Sunday"
+    start_time  = "06:00"
+    duration    = 4
+    utc_offset  = "+00:00"
+  }
+
+  maintenance_window_node_os {
+    frequency   = "Weekly"
+    interval    = 1
+    day_of_week = "Sunday"
+    start_time  = "06:00"
+    duration    = 4
+    utc_offset  = "+00:00"
+  }
+
   # Required since azurerm 5. "Manual" is what the cluster already has (node
   # pools are defined here, not auto-provisioned by AKS), so this states the
   # live value and plans as no change.

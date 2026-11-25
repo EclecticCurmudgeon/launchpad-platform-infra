@@ -95,4 +95,5 @@ Reference: [`../cluster.md`](../cluster.md), [`../edge.md`](../edge.md),
 | "No value for required variable" | a GitHub variable/secret is missing; run `bootstrap-platform.sh --check` |
 | Kubernetes `Unauthorized` | the CI identity lost "Azure Kubernetes Service RBAC Cluster Admin" ([Kubernetes access](./kubernetes-access.md)) |
 | AKS shows "1 changed" every run | harmless `upgrade_settings` drift (handoff ledger 34) |
+| Pods restarted on a Sunday morning (UTC) | expected: AKS applies Kubernetes patch releases and node image updates itself in the Sunday 06:00–10:00 UTC window (`automatic_upgrade_channel = "patch"`, `cluster/main.tf`). New minor versions are still manual: set `kubernetes_version` and apply |
 | Plan from a feature branch fails AADSTS700213 | plan from `develop` or `main` |
