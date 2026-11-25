@@ -13,7 +13,9 @@ Launchpad's app template uses by default; this one was Launchpad's shape
 before v0.10.0 and can be adopted again with the steps below. Everything
 else (state per environment, identities, pipelines, releases, rendering
 outputs into GitOps) is the same in both; only the app's Terraform folder
-differs, so the choice comes down to the comparison below.
+differs, so the choice comes down to the comparison below. A variant that
+keeps only the types the app uses, generated automatically, is
+[designed separately](./terraform-apps-generated-root.md).
 
 ## At a glance
 

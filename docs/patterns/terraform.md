@@ -58,6 +58,7 @@ flowchart LR
   template or the environment pipelines → [app environments](./terraform-apps.md).
 * Choosing how an app's Terraform folder is built (thin root calling the
   shared `app-environment` module, or each app owning its full `main.tf`)
-  → [own `main.tf` pattern](./terraform-apps-own-root.md#choosing-between-the-two-patterns).
+  → [own `main.tf` pattern](./terraform-apps-own-root.md#choosing-between-the-two-patterns),
+  or the [generated, only-what's-needed design](./terraform-apps-generated-root.md#choosing-between-the-three-app-patterns).
 * Releasing a change that touches both → both: platform §10 (releasing)
   and apps §9 (consuming).
