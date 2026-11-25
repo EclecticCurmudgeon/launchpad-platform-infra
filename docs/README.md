@@ -4,7 +4,8 @@
 
 1. [**How Launchpad works**](./how-launchpad-works.md): the end-to-end
    explanation (parts, flows, security model, glossary). Read this first.
-2. [**Demo guide**](./poc-demo-guide.md): run the demo from scratch.
+2. [**Demo guide**](./poc-demo-guide.md): run the demo from scratch. To present it
+   to a room (slides, talk track, executive brief): the [demo kit](./demo-kit/README.md).
 3. [**Processes**](./processes/README.md): one page per process (create an
    app, promote, deploy, release the platform, ...), each with a summary,
    how it works (a flow and plain steps), how to run it, the repos and files

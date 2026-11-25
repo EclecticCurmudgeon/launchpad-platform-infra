@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad User Guide</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="var(--accent)"/></svg>Launchpad</a>
+  <nav aria-label="Documents">
+    <a href="executive-brief.html">Executive brief</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="user-guide.html" aria-current="page">User guide</a>
+  </nav>
+</header>
+
+<div class="page">
+<nav class="toc" aria-label="Sections">
+  <div class="label">Tasks</div>
+  <ol>
+    <li><a href="#start">Getting in</a></li>
+    <li><a href="#create">Create a service</a></li>
+    <li><a href="#ship">Ship a change</a></li>
+    <li><a href="#promote">Promote</a></li>
+    <li><a href="#rollback">Roll back</a></li>
+    <li><a href="#resources">Change resources</a></li>
+    <li><a href="#settings">Environment settings</a></li>
+    <li><a href="#secrets">Secrets</a></li>
+    <li><a href="#watch">Watch and troubleshoot</a></li>
+    <li><a href="#chat">Chat</a></li>
+    <li><a href="#remove">Remove</a></li>
+    <li><a href="#access">Give someone access</a></li>
+  </ol>
+</nav>
+<main>
+  <header class="intro">
+    <p class="eyebrow">User guide</p>
+    <h1>Using Launchpad, task by task</h1>
+    <p class="lede">Everything is in the portal at <code>https://portal.launchpad.grot.io</code>. Long operations run as jobs you can watch live; anything destructive asks you to confirm.</p>
+  </header>
+
+  <section id="start">
+    <h2>Getting in</h2>
+    <ol class="steps">
+      <li>The platform's IP allowlist is open by default; if an administrator has narrowed it, they add your address with <code>allow-my-ip.sh --add</code>.</li>
+      <li>You must be a member of the Entra group <code>launchpad-platform-admins</code>.</li>
+      <li>Open the portal and sign in with your Entra account. <strong>Sign out</strong> (top right) ends both the portal and the Microsoft session, so another account can sign in.</li>
+    </ol>
+    <p>The <strong>Apps</strong> page lists every service and environment: live health, the running version, resources, cost, and links to the running app and to ArgoCD.</p>
+  </section>
+
+  <section id="create">
+    <h2>Create a service</h2>
+    <p><strong>Apps → New app.</strong> Give it a name (lowercase, hyphens allowed), tick the resources it needs (storage, keyvault, sql, servicebus, redis), optionally a region and named secrets, where its pipelines run (Azure DevOps, the default, or GitHub Actions) and its repo layout (separate code and infrastructure repos, the default, or one repo), and Run. About ten minutes later it runs at <code>https://&lt;name&gt;-ci.launchpad.grot.io</code>, with its repositories on GitHub and every push to <code>main</code> redeploying it. If it stops part way, run the same request again: it resumes.</p>
+  </section>
+
+  <section id="ship">
+    <h2>Ship a change</h2>
+    <p>Push to <code>main</code> of <code>&lt;name&gt;-src</code> (or <code>&lt;name&gt;</code> in the single layout). The image builds once and is running in <code>ci</code> 3–5 minutes later; the Apps page shows the new version.</p>
+  </section>
+
+  <section id="promote">
+    <h2>Promote to another environment</h2>
+    <p><strong>Apps → Promote from here</strong> on the <code>ci</code> row, choose the target (e.g. <code>qa</code>, <code>staging</code>). It gets the exact same image, no rebuild. If the target doesn't exist it's created; if the build needs different resources they're added first.</p>
+  </section>
+
+  <section id="rollback">
+    <h2>Roll back</h2>
+    <p><strong>Apps → Deploy to ci</strong> with an earlier commit. The image already exists, so ci is back on it in well under a minute.</p>
+  </section>
+
+  <section id="resources">
+    <h2>Change resources</h2>
+    <p><strong>Apps → Change resources</strong> opens with the current resources ticked. Tick to add, untick to remove. <code>ci</code> changes on its next build, other environments when promoted. Removals only show as <em>pending removal</em> until you press <strong>Confirm removal</strong> on that environment, because removing a resource deletes its data.</p>
+  </section>
+
+  <section id="settings">
+    <h2>Environment settings</h2>
+    <p><strong>Details → Settings</strong> on an environment: number of pods (1–3), CPU and memory, health checks, autoscaling and plain environment variables. Save and apply; it's checked against the cluster's limits and rolled out in about a minute. Settings belong to that environment only.</p>
+  </section>
+
+  <section id="secrets">
+    <h2>Secrets</h2>
+    <p>Add secret names with Change resources (e.g. <code>payment-api-key</code>). Then <strong>Details → Secrets → Set secret</strong> per environment: the value goes straight into that environment's Key Vault and is never shown again. The app reads it as the file <code>/mnt/secrets/&lt;name&gt;</code>; a new value appears within about two minutes, no restart.</p>
+  </section>
+
+  <section id="watch">
+    <h2>Watch and troubleshoot</h2>
+    <ul>
+      <li><strong>Jobs → a job → Activity:</strong> each pipeline step live (Azure DevOps or GitHub), each job's log when it finishes, and the environment's rollout (pods coming up, events).</li>
+      <li><strong>Details → Logs:</strong> what the app is printing; tick "crashed container" to see why it last stopped.</li>
+      <li><strong>ArgoCD ↗</strong> on each environment for the full deployment view.</li>
+    </ul>
+  </section>
+
+  <section id="chat">
+    <h2>Chat</h2>
+    <p>Ask in plain language ("promote ci to qa for orders-service", "what's running in qa?"). Claude drafts the operation as the usual form; you check it and press Run or Skip. It can't act on its own and never sees secret values.</p>
+  </section>
+
+  <section id="remove">
+    <h2>Remove an environment or a service</h2>
+    <p><strong>Destroy…</strong> on an environment removes its deployment and all its cloud resources. <strong>Decommission…</strong> on an app shows a dry run first, then removes everything. Both need the name typed to confirm.</p>
+  </section>
+
+  <section id="access">
+    <h2>Give someone access</h2>
+    <p>Add them to the Entra group <code>launchpad-platform-admins</code> (an administrator can also run <code>add-platform-admin.sh</code>, which invites their GitHub account too). It takes effect at their next sign-in.</p>
+  </section>
+</main>
+</div>
+<footer class="doc"><span>Launchpad · User guide</span><span>Process pages with troubleshooting: launchpad-platform-infra/docs/processes</span></footer>
+</body>
+</html>
