@@ -15,7 +15,8 @@ done from one portal (forms, live status, a live view of each operation,
 and a chat that drafts operations for you to run) or by an AI agent over
 MCP, with every action checked against your identity and logged. This guide
 is the demo script; the platform itself is set up once (see "Fresh
-platform" at the end).
+platform" at the end). Presenting to a room instead? The
+[demo kit](./demo-kit/README.md) has the slides, talk track and handouts.
 
 ```mermaid
 flowchart LR

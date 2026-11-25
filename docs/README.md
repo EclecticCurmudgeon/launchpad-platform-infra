@@ -4,7 +4,8 @@
 
 1. [**How Launchpad works**](./how-launchpad-works.md): the end-to-end
    explanation (parts, flows, security model, glossary). Read this first.
-2. [**Demo guide**](./poc-demo-guide.md): run the demo from scratch.
+2. [**Demo guide**](./poc-demo-guide.md): run the demo from scratch. To present it
+   to a room (slides, talk track, executive brief): the [demo kit](./demo-kit/README.md).
 3. [**Processes**](./processes/README.md): one page per process (create an
    app, promote, deploy, release the platform, ...), each with a summary,
    how it works (a flow and plain steps), how to run it, the repos and files
@@ -17,6 +18,7 @@
 * [Terraform for the core platform](./patterns/terraform-platform.md)
 * [Terraform for app environments](./patterns/terraform-apps.md) (shared module, the template default) or [with their own `main.tf`](./patterns/terraform-apps-own-root.md), or [generated with only what they need](./patterns/terraform-apps-generated-root.md) (designed)
 * [How the two meet](./patterns/terraform.md)
+* GitOps for many apps: [App-of-Apps](./patterns/gitops-app-of-apps.md) (in use) or [one ApplicationSet](./patterns/gitops-applicationset.md)
 * [MCP/API platform service and its tooling](./patterns/mcp-platform-service.md): the service behind the portal and MCP tools, as a pattern you can copy for another workload
 * [all patterns](./patterns/README.md)
 

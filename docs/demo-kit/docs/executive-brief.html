@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launchpad Executive Brief</title>
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<header class="masthead">
+  <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L20 20 L12 15 L4 20 Z" fill="var(--accent)"/></svg>Launchpad</a>
+  <nav aria-label="Documents">
+    <a href="executive-brief.html" aria-current="page">Executive brief</a>
+    <a href="architecture.html">Architecture</a>
+    <a href="user-guide.html">User guide</a>
+  </nav>
+</header>
+
+<div class="page single">
+<main>
+  <header class="intro">
+    <p class="eyebrow">Executive brief · November 2026</p>
+    <h1>New services in minutes, not months</h1>
+    <p class="lede">Launchpad is a working proof of concept of an internal developer platform: one request creates a new service with its code, its cloud resources and its deployment, and keeps it running, safely and repeatably.</p>
+    <div class="meta"><span class="chip accent">Proof of concept · live on Azure + GitHub</span><span class="chip">platform release v0.15.0</span></div>
+  </header>
+
+  <section id="problem">
+    <h2>The problem</h2>
+    <p>Standing up a new application today means a chain of hand-offs between teams that rarely work directly together: developers own the code, the infrastructure team owns the Terraform and pipelines, and repository permissions and policies are set up by hand. Nothing is shared between those steps, so every new project is copied from the closest existing one and adjusted until it works. It takes months, and each copy drifts a little further from the standard.</p>
+    <figure aria-label="Before and after">
+      <svg viewBox="0 0 860 300" role="img" aria-labelledby="ba-t">
+        <title id="ba-t">Before: three hand-offs over months. After: one request, about ten minutes.</title>
+        <text x="20" y="28" class="d-group-label">Today</text>
+        <rect x="20" y="44" width="170" height="70" rx="8" class="d-box"/><text x="105" y="74" text-anchor="middle" class="d-label">Developers</text><text x="105" y="94" text-anchor="middle" class="d-sub">ask for a repo + infra</text>
+        <rect x="250" y="44" width="170" height="70" rx="8" class="d-box"/><text x="335" y="74" text-anchor="middle" class="d-label">Infrastructure</text><text x="335" y="94" text-anchor="middle" class="d-sub">Terraform, pipelines</text>
+        <rect x="480" y="44" width="170" height="70" rx="8" class="d-box"/><text x="565" y="74" text-anchor="middle" class="d-label">Access admin</text><text x="565" y="94" text-anchor="middle" class="d-sub">permissions by hand</text>
+        <rect x="710" y="44" width="130" height="70" rx="8" class="d-box"/><text x="775" y="74" text-anchor="middle" class="d-label">Running</text><text x="775" y="94" text-anchor="middle" class="d-sub">eventually</text>
+        <path d="M190 79 H244" class="d-line"/><path d="M244 79 l-8 -5 v10 z" class="d-arrow"/>
+        <path d="M420 79 H474" class="d-line"/><path d="M474 79 l-8 -5 v10 z" class="d-arrow"/>
+        <path d="M650 79 H704" class="d-line"/><path d="M704 79 l-8 -5 v10 z" class="d-arrow"/>
+        <text x="217" y="134" text-anchor="middle" class="d-edge">weeks</text><text x="447" y="134" text-anchor="middle" class="d-edge">weeks</text><text x="677" y="134" text-anchor="middle" class="d-edge">weeks</text>
+        <text x="20" y="184" class="d-group-label">With Launchpad</text>
+        <rect x="20" y="200" width="250" height="76" rx="8" class="d-box accent"/><text x="145" y="232" text-anchor="middle" class="d-label">One request</text><text x="145" y="252" text-anchor="middle" class="d-sub">portal form, chat, or an AI agent</text>
+        <rect x="330" y="200" width="330" height="76" rx="8" class="d-box accent"/><text x="495" y="232" text-anchor="middle" class="d-label">Platform does every step</text><text x="495" y="252" text-anchor="middle" class="d-sub">repos · cloud resources · security · deployment</text>
+        <rect x="710" y="200" width="130" height="76" rx="8" class="d-box accent"/><text x="775" y="232" text-anchor="middle" class="d-label">Running</text><text x="775" y="252" text-anchor="middle" class="d-sub">~10 minutes</text>
+        <path d="M270 238 H324" class="d-line accent"/><path d="M324 238 l-8 -5 v10 z" class="d-arrow accent"/>
+        <path d="M660 238 H704" class="d-line accent"/><path d="M704 238 l-8 -5 v10 z" class="d-arrow accent"/>
+      </svg>
+      <figcaption>The bottleneck was never typing configuration faster; it was the hand-offs. Launchpad automates the hand-offs.</figcaption>
+    </figure>
+  </section>
+
+  <section id="what">
+    <h2>What Launchpad does</h2>
+    <p>Someone asks for a service (by name, with what it needs: a database, a message queue, a cache, storage, secrets) through a web portal, a chat assistant, or an AI agent. The platform then does everything a team of specialists does by hand today, the same way every time:</p>
+    <ul>
+      <li>creates the service's code repository with a working starter app, and a separate repository for its infrastructure (or one repository for both);</li>
+      <li>creates its cloud resources in their own isolated space, with their own identity and no passwords;</li>
+      <li>publishes it at its own secure web address and redeploys it automatically on every code change;</li>
+      <li>moves the exact same tested build to further environments (test, staging) on request;</li>
+      <li>adds or removes resources later, safely, and removes the whole service when it's no longer needed.</li>
+    </ul>
+    <div class="callout"><p><strong>Built-in safety:</strong> nothing destructive happens without an explicit, typed confirmation; the AI chat can only <em>propose</em> actions for a person to approve; every action is checked against the person's identity and logged under their name.</p></div>
+  </section>
+
+  <section id="proven">
+    <h2>What has been proven</h2>
+    <p>Everything below was measured on the live proof of concept, not simulated.</p>
+    <div class="stats">
+      <div class="stat"><div class="n">~10 min</div><div class="l">from request to a running service with its own cloud resources</div></div>
+      <div class="stat"><div class="n">3–5 min</div><div class="l">from a code change to running in the first environment</div></div>
+      <div class="stat"><div class="n">&lt; 1 min</div><div class="l">to roll back to any earlier version</div></div>
+      <div class="stat"><div class="n">0</div><div class="l">passwords handled by people or written into code</div></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Capability</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>Create a service end to end (repos, cloud resources, deployment)</td><td>Live</td></tr>
+        <tr><td>Multiple environments; promote the same build; roll back</td><td>Live</td></tr>
+        <tr><td>Databases, message queues, caches, storage, secrets: passwordless</td><td>Live</td></tr>
+        <tr><td>Add or remove resources on a running service, with confirmation</td><td>Live</td></tr>
+        <tr><td>Web portal with live status, logs, costs and a live view of each operation</td><td>Live</td></tr>
+        <tr><td>Pipelines in Azure DevOps (the default) or GitHub Actions, chosen per service, running the same shared steps</td><td>Live</td></tr>
+        <tr><td>AI chat assistant that drafts operations for a person to approve</td><td>Live</td></tr>
+        <tr><td>Access by Entra group; second person onboarded in minutes</td><td>Live</td></tr>
+      </tbody>
+    </table></div>
+  </section>
+
+  <section id="cost">
+    <h2>What it costs to run</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Item</th><th>Cost</th></tr></thead>
+      <tbody>
+        <tr><td>The shared platform (cluster, registry, vaults)</td><td class="num">about $3 a day (about $95 a month)*</td></tr>
+        <tr><td>A service environment with storage and secrets</td><td class="num">cents per day</td></tr>
+        <tr><td>Adding a database, queue and cache</td><td class="num">about $1–2 a day while they exist (estimated)</td></tr>
+        <tr><td>An AI chat request</td><td class="num">a fraction of a cent</td></tr>
+        <tr><td>Cost visibility (per service, in the portal)</td><td class="num">free</td></tr>
+      </tbody>
+    </table></div>
+    <p class="small">* From Azure's actual cost data on 2 November 2026 ($3.12 for the day); a monthly figure is that day × 30. Proof-of-concept sizing (two small servers).</p>
+  </section>
+
+  <section id="production">
+    <h2>From proof of concept to production</h2>
+    <p>The proof of concept runs on GitHub and Azure because that is what was available to build on; the pattern is the one designed for the organization's own platform. It already covers the core of the production roadmap: the shared deployment template, automated environments, and the one-request service creation. What production adds is scale and organizational fit:</p>
+    <ul>
+      <li>the organization's own source control and pipelines (Azure DevOps Pipelines already runs the same steps in the proof of concept);</li>
+      <li>organization-level identity, licensing and network controls;</li>
+      <li>backups, larger capacity, and operational ownership;</li>
+      <li>a pilot with one real team and one non-production service first.</li>
+    </ul>
+    <div class="callout"><p><strong>The decision in front of us:</strong> whether to take this pattern into a production pilot. The proof of concept has de-risked the technical approach; the open questions are ownership, rollout order and which team goes first.</p></div>
+  </section>
+</main>
+</div>
+<footer class="doc"><span>Launchpad · Executive brief</span><span>Proof of concept · figures measured November 2026</span></footer>
+</body>
+</html>
