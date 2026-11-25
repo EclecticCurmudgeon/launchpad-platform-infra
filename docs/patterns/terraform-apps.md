@@ -16,7 +16,9 @@ This page describes the **shared-module** pattern, which the app template
 uses by default. The other available pattern, where each app repo carries
 its full `main.tf` and pins the resource modules directly, is
 [app environments with their own `main.tf`](./terraform-apps-own-root.md),
-including how to choose between them.
+including how to choose between them. A third, where the file is
+generated with only the types the app uses, is
+[designed here](./terraform-apps-generated-root.md).
 
 ## At a glance
 
