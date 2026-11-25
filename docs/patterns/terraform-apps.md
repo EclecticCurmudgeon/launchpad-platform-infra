@@ -12,6 +12,11 @@ registry, platform vault, CI identities and CI configuration, applied once
 by the platform team) is a separate pattern:
 [Terraform for the core platform](./terraform-platform.md). The
 [overview](./terraform.md) shows how the two fit together.
+This page describes the **shared-module** pattern, which the app template
+uses by default. The other available pattern, where each app repo carries
+its full `main.tf` and pins the resource modules directly, is
+[app environments with their own `main.tf`](./terraform-apps-own-root.md),
+including how to choose between them.
 
 ## At a glance
 
