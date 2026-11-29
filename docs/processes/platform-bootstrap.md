@@ -77,7 +77,7 @@ the same name (e.g. `APP_TF_STATE_SA=...`) overrides both.
 |---|---|---|
 | `launchpad-platform-infra` | `scripts/bootstrap-platform.sh` | creates everything the cluster Terraform can't |
 | | `.github/workflows/apply-cluster.yml` (`bootstrap=true`) | the first, two-stage cluster apply |
-| | `cluster/` | the platform root it applies ([core platform Terraform](../patterns/terraform-platform.md)) |
+| | `cluster/` | the platform root it applies ([core platform Terraform](../patterns/terraform/core-platform.md)) |
 | Azure | `launchpad-tfstate-rg` (state), Entra apps `launchpad-cluster-apply`, `launchpad-app-workflows` | what the script creates |
 
 Cluster reference: [`../cluster.md`](../cluster.md).
