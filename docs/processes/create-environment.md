@@ -101,7 +101,7 @@ Fully automated.
 | `launchpad-platform-api` | `src/environments.ts` (`createEnvironment`), `src/appPipelines.ts` | starts the pipeline (and the Azure DevOps environment), tracks the job |
 | App infra repo (`{app}-infra`, or `{app}/infrastructure/`) | `main.tf`, `variables.tf`, `environments/{env}.tfvars`, `pipelines/create-environment.yaml`, `.github/workflows/create-environment.yml` | the app's Terraform and the pipeline caller |
 | `launchpad-platform-infra` | `pipelines/templates/create-environment.yml`, `.github/workflows/wf-create-environment.yml` | shared steps |
-| | `modules/app-environment/` and the resource modules | what Terraform creates ([app Terraform pattern](../patterns/terraform-apps.md)) |
+| | `modules/app-environment/` and the resource modules | what Terraform creates ([app Terraform pattern](../patterns/terraform/app-shared-module.md)) |
 | | `tools/render-values/` | renders `values.yaml` from Terraform outputs and settings |
 | `launchpad-gitops` | `applications/{app}/{env}/` | the deployment record ArgoCD syncs |
 | Terraform state storage | `{app}/{env}.tfstate` | one state per app environment |

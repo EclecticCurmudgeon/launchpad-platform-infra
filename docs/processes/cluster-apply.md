@@ -83,7 +83,7 @@ allowlist), so they never overlap.
 | Terraform state storage | `cluster.tfstate` | the platform's state |
 
 Reference: [`../cluster.md`](../cluster.md), [`../edge.md`](../edge.md),
-[core platform Terraform](../patterns/terraform-platform.md).
+[core platform Terraform](../patterns/terraform/core-platform.md).
 
 ## Troubleshooting
 

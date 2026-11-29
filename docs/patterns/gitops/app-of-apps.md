@@ -1,61 +1,71 @@
-# Pattern: GitOps for many apps with App-of-Apps
+# GitOps pattern 1: App-of-Apps (CURRENT)
 
-> **In one sentence:** one root ArgoCD Application syncs a folder of
-> generated `application.yaml` files from the GitOps repo, one per app
-> environment, so every environment's Application is a real file that can
-> be read, reviewed and changed on its own.
+> **Status: CURRENT.** Launchpad deploys every app this way today (since
+> v0.12.0). The alternative is [one ApplicationSet](./applicationset.md).
 
-This is how Launchpad deploys apps **today** (since v0.12.0). The other
-available pattern is [one ApplicationSet](./gitops-applicationset.md),
-which Launchpad used before; this page includes how to move from it.
+> **In one sentence:** one "root" ArgoCD Application reads a folder of
+> files in the GitOps repo, one file per app environment, and creates an
+> Application from each, so every environment is a real file that can be
+> read, reviewed and changed on its own.
 
-## At a glance
+Part of the [GitOps patterns](./README.md).
 
-**In plain words:** the platform creates one ArgoCD Application by hand
-(in Terraform): the **root**. Its only job is to read
-`applications/*/*/application.yaml` in the GitOps repo and create the
-Applications it finds there. Each of those files is the Application for
-one environment of one app (`orders-service-qa`), written by the
-environment pipeline when the environment is created. It points ArgoCD at
-the shared chart and at that environment's values. Adding a folder deploys
-an environment; deleting the folder removes it.
+## The idea
+
+Picture a binder with one page per environment. The root Application is
+the person who reads the binder: every page it finds becomes a deployed
+environment, and a page torn out means that environment is removed. Each
+page says exactly what to deploy for that one environment, so one page can
+be different from the others (a newer chart version, say) without touching
+the rest.
+
+## How it works
 
 ```mermaid
 flowchart LR
-  A[pipeline writes<br/>applications/app/env/] --> B[(GitOps repo)]
-  B --> C[root Application<br/>reads */*/application.yaml]
-  C --> D[Application app-env<br/>from its own file]
-  D --> E[chart from registry<br/>+ values files]
-  E --> F[namespace app-env]
+  A[Pipeline writes the<br/>environment's folder] --> B[(GitOps repo)]
+  B --> C[Root Application<br/>reads every folder]
+  C --> D[Application<br/>orders-service-qa]
+  D --> E[Chart + settings<br/>deployed to the cluster]
 ```
 
-1. **Creating an environment**, the pipeline renders three files into
-   `applications/<app>/<env>/`: `application.yaml` (the Application),
-   `values.yaml` (chart values) and `instance.yaml` (platform metadata).
-2. **The root Application** (`launchpad-apps-root`) syncs: it creates the
-   new `<app>-<env>` Application in the `argocd` namespace.
-3. **That Application deploys** the shared chart from the registry with the
-   environment's values into namespace `<app>-<env>`.
-4. **Later changes** (a new image tag, settings) only change `values.yaml`;
-   `application.yaml` is written once and then belongs to the instance.
-5. **Deleting the folder** makes the root prune the Application; its
-   resources finalizer removes the workloads. Azure resources are never
-   touched by ArgoCD; Terraform removes those.
+1. **Creating an environment**, the pipeline writes three files into
+   `applications/<app>/<env>/`: the Application itself, its settings
+   (`values.yaml`), and some platform notes (`instance.yaml`).
+2. **The root Application** (`launchpad-apps-root`) sees the new file and
+   creates the `<app>-<env>` Application.
+3. **That Application deploys** the shared chart with the environment's
+   settings into its own namespace.
+4. **Later changes** (a new version of the code, a settings change) only
+   change `values.yaml`.
+5. **Deleting the folder** removes the Application and everything it
+   deployed.
 
-### Repos and files involved
+## What it is good at, and what it costs
+
+| Good at | Costs |
+|---|---|
+| Each environment is a file you can read and review | One more file per environment |
+| An environment can differ from the rest (its own chart version, roll an upgrade out one at a time) | Upgrading every environment means editing every file (a script does it) |
+| Deleting the root by mistake doesn't take every app down with it | When the file format changes, old files keep the old format until edited |
+
+## Repos and files involved
 
 | Repo | Files | Role |
 |---|---|---|
-| `launchpad-platform-infra` | `cluster/argocd.tf` (`local.launchpad_root_project`, `local.launchpad_apps_root`, in the argo-cd release's `extraObjects`) | the root Application and its locked-down AppProject |
-| | `tools/render-values/` (`render.mjs` `buildApplication`, `cli.mjs`, `application-cli.mjs`) | renders `application.yaml` and `values.yaml` |
-| | `.github/workflows/wf-create-environment.yml`, `pipelines/templates/create-environment.yml` (and destroy, promote) | write and delete the folders |
-| | `cluster/variables.tf` (`app_chart_version`) | the chart version for **new** instances (kept equal to render-values' `APP_CHART_VERSION` by a test) |
-| `launchpad-gitops` | `applications/<app>/<env>/application.yaml`, `values.yaml`, `instance.yaml`, `overrides/values.yaml`; `applications/<app>/shared/defaults.yaml` | one folder per environment |
-| | `docs/app-of-apps.md`, `docs/instance-metadata.md` | the layout and fields in detail |
-| `launchpad-platform-api` | `src/gitopsPaths.ts`, `src/decommission.ts`, `src/environments.ts` | reads `instance.yaml`, deletes folders on decommission |
-| Registry (ACR) | `helm/launchpad-app-chart` | the shared chart |
+| `launchpad-platform-infra` | `cluster/argocd.tf` | the root Application and its locked-down project |
+| | `tools/render-values/` | writes each environment's Application and settings |
+| | the environment pipelines (`wf-*-environment.yml`, `pipelines/templates/*-environment.yml`) | write and delete the folders |
+| `launchpad-gitops` | `applications/<app>/<env>/` | one folder per environment |
+| | `docs/app-of-apps.md`, `docs/instance-metadata.md` | the folder layout and fields |
+| `launchpad-platform-api` | `src/gitopsPaths.ts`, `src/decommission.ts`, `src/environments.ts` | reads the notes, deletes folders when an app is removed |
 
-## How to build it
+## Technical detail
+
+For engineers. Each section opens on click.
+
+<details>
+<summary><b>How to build it</b></summary>
 
 ### 1. The root Application and its project
 
@@ -134,7 +144,10 @@ spec:
   the Azure resources with Terraform; the root prunes the Application (and
   its finalizer the workloads) on its next sync.
 
-## Rules
+</details>
+
+<details>
+<summary><b>Rules</b></summary>
 
 * **The root has no finalizer.** Deleting or breaking the root never
   deletes an app. The instances keep `resources-finalizer`, so deleting one
@@ -156,20 +169,10 @@ spec:
   instances automatically; an existing one moves when its `application.yaml`
   `targetRevision` is changed. Roll out deliberately, one environment first.
 
-## When to pick it
+</details>
 
-| Pick App-of-Apps when | Pick the [ApplicationSet](./gitops-applicationset.md) when |
-|---|---|
-| instances sometimes need their own chart version, values files or sync options | every instance is the same shape and differs only in values |
-| you want each Application as a reviewable file | you want the fewest files |
-| a chart upgrade should roll out instance by instance | one variable should move every instance at once |
-| you want deleting the top-level object to be harmless | you're fine guarding a single owning object (`preserveResourcesOnDeletion`) |
-
-Cost: one more generated file per environment, and something (a test, a
-script) has to keep the generated files' shape in step with the renderer
-when it changes; old files keep the old shape until edited.
-
-## Moving from an ApplicationSet
+<details>
+<summary><b>Moving from an ApplicationSet</b></summary>
 
 Launchpad did this once (v0.12.0, 2026-11-21) with no pod restart: 5 pod
 UIDs and 2 Application UIDs were unchanged. The trick is to hand the
@@ -207,4 +210,6 @@ Rehearse on a throwaway app first, recording pod UIDs before and after.
 Rollback before step 5: re-apply the previous cluster commit; the
 ApplicationSet returns and re-adopts `manifests/`.
 
-History and the original plan: [evolution phase 4](../archive/evolution/08-phase4-plan.md).
+History and the original plan: [evolution phase 4](../../archive/evolution/08-phase4-plan.md).
+
+</details>

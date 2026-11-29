@@ -1,89 +1,86 @@
-# Pattern: Terraform for the core platform
+# Terraform for the core platform
 
-> **In one sentence:** the shared platform (cluster, registry, vault, DNS,
-> identities, CI automation) is a few Terraform roots with one state each,
-> applied by one privileged identity through a plan → review → apply
-> pipeline, and it releases the versioned modules apps are built from.
+> **In one sentence:** everything the platform has only one of (the
+> cluster, the image registry, the secret vault, DNS, sign-in, the
+> identities pipelines use) is built by Terraform from one repo, and every
+> change goes through a plan that a person reviews before it is applied.
 
-This page covers **only the platform's own infrastructure**: what exists
-once, regardless of how many apps there are. The Terraform for **apps**
-(one state per environment of each app, the `app-environment` module, the
-resource modules) is a separate pattern:
-[Terraform for app environments](./terraform-apps.md). The
-[overview](./terraform.md) shows how the two fit together.
+Part of the [Terraform patterns](./README.md). This page covers the shared
+platform only. Apps are covered by the app patterns; the one in use today
+is the [shared environment module](./app-shared-module.md).
 
-## At a glance
+## The idea
 
-**In plain words:** everything that exists once for the whole platform is
-Terraform in `launchpad-platform-infra`, in a few roots with one state file
-each. A small bootstrap script first creates what Terraform can't create
-for itself (the state storage and the identity that runs Terraform). After
-that, every change goes the same way: merge to `main`, **Plan Cluster**
-shows the change, a person reviews it, **Apply Cluster** applies exactly
-that plan. The same repo also releases the versioned modules and pipeline
-steps apps are built from, as git tags.
+The platform is the foundation every app stands on, so it is built
+carefully and changed rarely. Three rules shape it:
+
+1. **Some things must exist before Terraform can run.** Terraform needs
+   somewhere to keep its records and an identity to sign in with. A small
+   one-time setup script creates those. Everything after that is
+   Terraform.
+2. **Look before you leap.** No change is applied blind. A pipeline shows
+   exactly what would change, a person reads it, and only that reviewed
+   plan is applied. If anything moved in between, the apply refuses.
+3. **The platform releases building blocks to apps.** The resource recipes
+   apps use (storage, database, and so on) live here and are released with
+   a version number. An app only gets a change when it moves to the new
+   version.
+
+## How it works
 
 ```mermaid
 flowchart LR
-  A[bootstrap script:<br/>state storage, identities] --> B[cluster/ root:<br/>AKS, ACR, Key Vault,<br/>ArgoCD, edge, Entra apps]
-  A --> C[azure-devops/ roots:<br/>variable groups,<br/>per-app pipelines]
-  B --> D[Plan Cluster, review,<br/>Apply Cluster]
-  E[modules/ and pipeline<br/>templates] --> F[release tag vX.Y.Z<br/>consumed by apps]
+  A[One-time setup script:<br/>record storage, identities] --> B[Platform Terraform:<br/>cluster, registry, vault,<br/>DNS, sign-in]
+  B --> C[Plan Cluster<br/>shows the change]
+  C --> D[A person reviews]
+  D --> E[Apply Cluster<br/>applies that plan only]
+  B --> F[Release vX.Y.Z:<br/>building blocks for apps]
 ```
 
-1. **Bootstrap once** (`scripts/bootstrap-platform.sh`): Terraform state
-   storage, the `launchpad-cluster-apply` identity with OIDC trust for
-   `main` and `develop`, the shared app identity, GitHub settings.
-2. **The platform root `cluster/`** holds the shared infrastructure: AKS,
-   ACR, the platform Key Vault, ArgoCD, Traefik and certificates, the Entra
-   apps, and platform-api's identity and settings. State: `cluster.tfstate`.
-3. **Changes are reviewed plans**: Plan Cluster from `main`, a person reads
-   it, Apply Cluster applies only that plan ([cluster
-   apply](../processes/cluster-apply.md)).
-4. **Azure DevOps is configured by Terraform too**: `azure-devops/platform`
-   (variable groups, once) and `azure-devops/app` (each Azure DevOps app's
-   pipelines, one state per app), run by the provision-pipelines workflow.
-5. **Releases hand modules to apps**: a tag `vX.Y.Z` pins `modules/` and the
-   pipeline templates together; apps move to it when bumped. Apps never
-   read platform state; they get platform values as pipeline variables.
+1. **Set up once.** `scripts/bootstrap-platform.sh` creates the storage
+   for Terraform's records and the identity that runs the platform
+   Terraform, and allows it to sign in from GitHub without a password.
+2. **Describe the platform.** The `cluster/` folder describes the shared
+   infrastructure: the Kubernetes cluster (AKS), the registry (ACR), the
+   platform Key Vault, ArgoCD, the ingress and certificates, the Entra
+   sign-in apps, and platform-api's identity and settings.
+3. **Propose a change.** A change is merged to `main`, then **Plan
+   Cluster** lists what would change.
+4. **Review it.** A person reads the plan.
+5. **Apply exactly that.** **Apply Cluster** is given the plan's run
+   number and applies that plan only, if it is the latest commit and less
+   than a day old ([cluster apply](../../processes/cluster-apply.md)).
+6. **Azure DevOps is set up the same way.** Its shared settings and each
+   app's pipelines are also Terraform, run by the platform's identity.
+7. **Release building blocks.** A version tag (`v0.15.0`) freezes the
+   resource recipes and pipeline steps together for apps to use.
 
-### Repos and files involved
+## What it is good at, and what it costs
+
+| Good at | Costs |
+|---|---|
+| A wrong change is caught before it happens: every change is read by a person first | Every change needs that person, so it is slower than letting a pipeline apply on its own |
+| One powerful identity, used only by the reviewed pipeline, so nobody holds broad rights day to day | That identity is very privileged; it must stay locked to `main` and `develop` |
+| Apps are never surprised: they move to a platform release when they choose | Each app has to be moved to a new release (one scripted step per app) |
+| Separate records per concern (cluster, Azure DevOps settings, each app's pipelines), so one failure can't damage the others | More than one place to look when something is wrong |
+
+## Repos and files involved
 
 | Repo | Files | Role |
 |---|---|---|
-| `launchpad-platform-infra` | `scripts/bootstrap-platform.sh` | layer 0: state storage, CI identities, GitHub settings |
-| | `cluster/*.tf` (`main.tf`, `keyvault.tf`, `argocd.tf`, `edge.tf`, `identity.tf`, `entra-apps.tf`, `portal.tf`, `platform-api.tf`, `chat.tf`, `providers.tf`, `variables.tf`) | the platform root |
-| | `azure-devops/platform/`, `azure-devops/app/` | Terraform roots for Azure DevOps |
-| | `.github/workflows/plan-cluster.yml`, `apply-cluster.yml`, `provision-pipelines.yml`, `update-allowlist.yml` | how the roots run |
+| `launchpad-platform-infra` | `scripts/bootstrap-platform.sh` | the one-time setup: record storage, pipeline identities, GitHub settings |
+| | `cluster/*.tf` | the platform itself |
+| | `azure-devops/platform/`, `azure-devops/app/` | Azure DevOps settings, and each Azure DevOps app's pipelines |
+| | `.github/workflows/plan-cluster.yml`, `apply-cluster.yml`, `provision-pipelines.yml` | how those run |
 | | `modules/`, `pipelines/templates/`, `.github/workflows/wf-*.yml`, git tags | what is released to apps |
-| `launchpad-gitops` | `platform/` | platform workloads ArgoCD deploys (platform-api) |
-| Azure | `launchpad-tfstate-rg`: cluster state account, container `cluster` (`cluster.tfstate`, `azure-devops/platform.tfstate`, `azure-devops/apps/<app>.tfstate`) | state, written only by `launchpad-cluster-apply` |
+| Azure | resource group `launchpad-tfstate-rg`, container `cluster` | Terraform's records for the platform, written only by the platform identity |
 
-Launchpad is the worked example throughout; every "Launchpad:" note points
-at real files in this workspace. Rules are written as **Rule**, the
-reasoning as **Why**, and what went wrong without them as **Failure seen**,
-from the [ledger](../architecture/08-claude-code-handoff.md).
+## Technical detail
 
-Contents:
+For engineers working on the platform. Each section opens on click.
 
-* [At a glance](#at-a-glance)
-1. [When to use it](#1-when-to-use-it)
-2. [The shape](#2-the-shape)
-3. [Principles](#3-principles)
-4. [Layer 0: bootstrap (not Terraform)](#4-layer-0-bootstrap-not-terraform)
-5. [State](#5-state)
-6. [Identity and authentication](#6-identity-and-authentication)
-7. [The platform root (`cluster/`)](#7-the-platform-root-cluster)
-8. [Platform roots that manage a SaaS (Azure DevOps)](#8-platform-roots-that-manage-a-saas-azure-devops)
-9. [Running it: plan → review → apply](#9-running-it-plan--review--apply)
-10. [Releasing modules to apps](#10-releasing-modules-to-apps)
-11. [What the platform hands to apps](#11-what-the-platform-hands-to-apps)
-12. [Gotchas (field notes)](#12-gotchas-field-notes)
-13. [Adopting it in another project](#13-adopting-it-in-another-project)
-
----
-
-## 1. When to use it
+<details>
+<summary><b>When to use it</b></summary>
 
 Use this pattern when a **platform team** owns infrastructure that is
 shared by every app and changes rarely and deliberately: a Kubernetes
@@ -95,7 +92,10 @@ The defining traits: there is **one** of each thing; a mistake affects
 **every** app; changes are **reviewed** before they're applied; and the
 identity that applies it holds broad rights nobody else should have.
 
-## 2. The shape
+</details>
+
+<details>
+<summary><b>The shape</b></summary>
 
 ```mermaid
 flowchart TB
@@ -136,30 +136,35 @@ system (pipelines, environments, authorizations), runs as the platform
 identity and keeps its state with the platform's. The app's own Azure
 resources are not in it.
 
-## 3. Principles
+</details>
+
+<details>
+<summary><b>Principles</b></summary>
 
 1. **One state per platform concern.** The cluster, the shared CI
    configuration and each app's CI configuration are separate states, so a
    failed Azure DevOps apply can't lock or corrupt the cluster's state.
 2. **Bootstrap outside Terraform.** What Terraform needs in order to run
    (its backend, its identity, that identity's rights) is made by a script.
-   (§4)
 3. **No keys.** State, cloud and CI access use Entra tokens from federated
-   identities; storage account keys are off. (§5, §6)
-4. **One privileged identity, used only by the reviewed pipeline.** (§6, §9)
+   identities; storage account keys are off.
+4. **One privileged identity, used only by the reviewed pipeline.**
 5. **Nothing environment-specific in version control.** Empty backends
    filled at `init`; tenant, subscription and object IDs come from variables
-   or data sources. (§5)
+   or data sources.
 6. **Plan, review, apply the reviewed plan.** The apply runs the saved plan
-   someone looked at, not a fresh one. (§9)
+   someone looked at, not a fresh one.
 7. **Values owned elsewhere are placeholders.** Terraform creates a secret
    so consumers can mount it, then ignores its value; the owner (a person, a
-   script) sets the real one. (§7)
+   script) sets the real one.
 8. **The platform is the producer of app building blocks.** It uses its own
    modules by local path and releases them by tag; apps only see a change
-   when they move their pin. (§10)
+   when they move their pin.
 
-## 4. Layer 0: bootstrap (not Terraform)
+</details>
+
+<details>
+<summary><b>Layer 0: bootstrap (not Terraform)</b></summary>
 
 **Rule:** state storage, the identities Terraform runs as, their role
 grants and their federated credentials are created by an **idempotent
@@ -170,7 +175,7 @@ needs rights (Owner-level role grants, a directory role) you don't want it
 able to grant itself. A script that checks before it creates is safe to
 re-run, has a check mode, and documents what exists.
 
-Launchpad: [`scripts/bootstrap-platform.sh`](../../scripts/bootstrap-platform.sh)
+Launchpad: [`scripts/bootstrap-platform.sh`](../../../scripts/bootstrap-platform.sh)
 (`--check`, default create, `--apply`). It ensures:
 
 * the state resource group, the **two** state accounts (`cluster` container
@@ -186,9 +191,12 @@ Launchpad: [`scripts/bootstrap-platform.sh`](../../scripts/bootstrap-platform.sh
 * the CI variables that tell workflows where state is.
 
 Every manual step outside the script is a numbered prerequisite with a
-verification check ([prerequisites.md](../prerequisites.md)).
+verification check ([prerequisites.md](../../prerequisites.md)).
 
-## 5. State
+</details>
+
+<details>
+<summary><b>State</b></summary>
 
 | Account (resource group `launchpad-tfstate-rg`) | Container | Keys | Writer |
 |---|---|---|---|
@@ -204,7 +212,7 @@ platform's, so a compromised app pipeline can't rewrite the cluster.
 `backend "azurerm" {}` and gets its values at `init`
 (`-backend-config=...`, `use_azuread_auth=true`). Locally a gitignored
 `backend.hcl` holds them
-([`cluster/backend.hcl.example`](../../cluster/backend.hcl.example)).
+([`cluster/backend.hcl.example`](../../../cluster/backend.hcl.example)).
 
 **Hardening:** Entra-only access (shared key off), blob versioning and soft
 delete (a bad apply is recoverable from a previous state version), a delete
@@ -217,7 +225,10 @@ resolves providers fresh within the pinned constraints.
 old provider versions and made a local `validate` fail falsely. Validate
 provider changes in a clean copy.
 
-## 6. Identity and authentication
+</details>
+
+<details>
+<summary><b>Identity and authentication</b></summary>
 
 | Who | Authenticates as | How |
 |---|---|---|
@@ -233,13 +244,16 @@ federated credential doesn't trust them), so a plan runs from `develop` or
 **Rule:** identities the platform creates for others get exactly what
 their job needs, scoped to one resource where they write data.
 
-## 7. The platform root (`cluster/`)
+</details>
 
-Launchpad: [`cluster/`](../../cluster) — `main.tf` (resource group, AKS,
+<details>
+<summary><b>The platform root (<code>cluster/</code>)</b></summary>
+
+Launchpad: [`cluster/`](../../../cluster) — `main.tf` (resource group, AKS,
 ACR), `keyvault.tf`, `argocd.tf`, `edge.tf` (Traefik, cert-manager,
 Cloudflare DNS), `entra-apps.tf`, `identity.tf`, `platform-api.tf`,
-`portal.tf`, `chat.tf`. Process page: [cluster apply](../processes/cluster-apply.md);
-background: [cluster.md](../cluster.md).
+`portal.tf`, `chat.tf`. Process page: [cluster apply](../../processes/cluster-apply.md);
+background: [cluster.md](../../cluster.md).
 
 Techniques specific to a platform root:
 
@@ -279,7 +293,10 @@ real.
 Terraform once; after that they were removed (evolution R2) because they
 break a from-scratch apply in another tenant.
 
-## 8. Platform roots that manage a SaaS (Azure DevOps)
+</details>
+
+<details>
+<summary><b>Platform roots that manage a SaaS (Azure DevOps)</b></summary>
 
 The same pattern manages things that aren't Azure resources.
 `azure-devops/platform` (shared variable groups) and `azure-devops/app` (one
@@ -331,7 +348,10 @@ on the next run; re-running is always safe.
 document per resource; parallel writes collide (`TF400898`). Apply that
 root with `-parallelism=1`, set per root, not globally.
 
-## 9. Running it: plan → review → apply
+</details>
+
+<details>
+<summary><b>Running it: plan → review → apply</b></summary>
 
 Terraform for the platform never runs from a laptop against shared state
 (except the documented bootstrap and break-glass).
@@ -339,7 +359,7 @@ Terraform for the platform never runs from a laptop against shared state
 | Step | Launchpad |
 |---|---|
 | plan | `plan-cluster.yml` (`gh workflow run plan-cluster.yml --ref develop` or `main`): saves the plan as an artifact and prints the summary |
-| review | a person reads the plan; the [ledger](../architecture/08-claude-code-handoff.md) lists the diffs that are expected (34, 87, 88) |
+| review | a person reads the plan; the [ledger](../../architecture/08-claude-code-handoff.md) lists the diffs that are expected (34, 87, 88) |
 | apply | `apply-cluster.yml` from `main` only: typed confirmation `apply`, the reviewed plan's run id, applies **that** saved plan |
 | serialize | `concurrency: cluster-terraform`, shared with every workflow that writes the cluster state |
 | pin Terraform | `terraform_version: "1.9.8"` in the cluster workflows |
@@ -356,7 +376,10 @@ platform → apply → only then merge the consumer.
 be passed in CI even with `-target`, or Terraform prompts and the job hangs.
 Always `-input=false`.
 
-## 10. Releasing modules to apps
+</details>
+
+<details>
+<summary><b>Releasing modules to apps</b></summary>
 
 The platform repo is also where app building blocks are made. The platform
 side of releasing them:
@@ -372,10 +395,13 @@ side of releasing them:
   their pin.
 
 How apps consume a release is in the app pattern:
-[versioning and upgrades](./terraform-apps.md#9-consuming-platform-releases).
-Process page: [release-platform.md](../processes/release-platform.md).
+[versioning and upgrades](./app-shared-module.md).
+Process page: [release-platform.md](../../processes/release-platform.md).
 
-## 11. What the platform hands to apps
+</details>
+
+<details>
+<summary><b>What the platform hands to apps</b></summary>
 
 The contract between the two patterns. Apps depend on these and nothing
 else from the platform:
@@ -393,7 +419,10 @@ else from the platform:
 contract (an output, a variable group entry, a tag) rather than letting the
 app read the platform's state.
 
-## 12. Gotchas (field notes)
+</details>
+
+<details>
+<summary><b>Gotchas (field notes)</b></summary>
 
 | Area | Symptom | Rule |
 |---|---|---|
@@ -409,7 +438,10 @@ app read the platform's state.
 | Backend in Azure DevOps | HTTP 405 `githubAssertion` | Terraform ≥ 1.11.2 for Azure DevOps OIDC (ledger 61) |
 | Local validate | false provider errors | stale gitignored lock file: validate in a clean copy |
 
-## 13. Adopting it in another project
+</details>
+
+<details>
+<summary><b>Adopting it in another project</b></summary>
 
 1. **Bootstrap script** (idempotent, with a check mode): separate state
    accounts for platform and apps, with versioning, soft delete, a lock and
@@ -417,13 +449,13 @@ app read the platform's state.
    your CI's protected branches; every manual step recorded as a
    prerequisite with a verification command.
 2. **Platform root** with an empty backend, pinned providers, and outputs
-   for everything apps need (§11).
+   for everything apps need.
 3. **Plan and apply pipelines**: plan from protected branches, apply only
    from the release branch, applying the reviewed saved plan, serialized.
 4. **Separate roots** for anything that configures a SaaS (CI system, DNS
    provider), each with its own state, reading the platform's outputs.
 5. **Modules in the same repo**, used by local path by the platform and
-   released by tag to apps ([app pattern](./terraform-apps.md)).
+   released by tag to apps ([app pattern](./app-shared-module.md)).
 6. **A ledger of expected plan diffs**, so reviewers can tell drift from
    real change.
 
@@ -449,3 +481,5 @@ provider "azurerm" {
 Where things live in Launchpad: `scripts/bootstrap-platform.sh`, `cluster/`,
 `azure-devops/{platform,app}/`, `.github/workflows/plan-cluster.yml`,
 `apply-cluster.yml`, `provision-pipelines.yml`.
+
+</details>

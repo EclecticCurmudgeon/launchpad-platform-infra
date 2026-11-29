@@ -15,10 +15,17 @@
 
 ## Patterns (reusable outside Launchpad)
 
-* [Terraform for the core platform](./patterns/terraform-platform.md)
-* [Terraform for app environments](./patterns/terraform-apps.md) (shared module, the template default) or [with their own `main.tf`](./patterns/terraform-apps-own-root.md), or [generated with only what they need](./patterns/terraform-apps-generated-root.md) (designed)
-* [How the two meet](./patterns/terraform.md)
-* GitOps for many apps: [App-of-Apps](./patterns/gitops-app-of-apps.md) (in use) or [one ApplicationSet](./patterns/gitops-applicationset.md)
+Each pattern is marked **CURRENT** (how Launchpad works today) or
+**ALTERNATIVE** (documented, not in use).
+
+* **Terraform** ([start here](./patterns/terraform/README.md)):
+  [core platform](./patterns/terraform/core-platform.md);
+  apps: [1. shared environment module](./patterns/terraform/app-shared-module.md) (CURRENT),
+  [2. own full `main.tf`](./patterns/terraform/app-own-main-tf.md) (ALTERNATIVE),
+  [3. generated `main.tf`](./patterns/terraform/app-generated.md) (ALTERNATIVE, designed, not built)
+* **GitOps** ([start here](./patterns/gitops/README.md)):
+  [App-of-Apps](./patterns/gitops/app-of-apps.md) (CURRENT),
+  [ApplicationSet](./patterns/gitops/applicationset.md) (ALTERNATIVE)
 * [MCP/API platform service and its tooling](./patterns/mcp-platform-service.md): the service behind the portal and MCP tools, as a pattern you can copy for another workload
 * [all patterns](./patterns/README.md)
 

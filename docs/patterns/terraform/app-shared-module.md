@@ -1,114 +1,91 @@
-# Pattern: Terraform for app environments
+# App pattern 1: shared environment module (CURRENT)
 
-> **In one sentence:** every environment of every app is its own small
-> Terraform root with its own state, made of one versioned
-> `app-environment` module that builds the environment from a menu of
-> resource modules, so automation can create and destroy isolated
-> environments for any number of apps without anyone editing Terraform.
+> **Status: CURRENT.** Every Launchpad app works this way today (since
+> v0.10.0). The alternatives are [own full `main.tf`](./app-own-main-tf.md)
+> and a [generated `main.tf`](./app-generated.md).
 
-This page covers **only the apps' infrastructure**: what exists once per
-environment of each app. The **platform's own** Terraform (the cluster,
-registry, platform vault, CI identities and CI configuration, applied once
-by the platform team) is a separate pattern:
-[Terraform for the core platform](./terraform-platform.md). The
-[overview](./terraform.md) shows how the two fit together.
-This page describes the **shared-module** pattern, which the app template
-uses by default. The other available pattern, where each app repo carries
-its full `main.tf` and pins the resource modules directly, is
-[app environments with their own `main.tf`](./terraform-apps-own-root.md),
-including how to choose between them. A third, where the file is
-generated with only the types the app uses, is
-[designed here](./terraform-apps-generated-root.md).
+> **In one sentence:** each app's Terraform file is a single short call to
+> one platform-owned recipe, the `app-environment` module, which builds the
+> whole environment from the list of resources the app asked for.
 
-## At a glance
+Part of the [Terraform patterns](./README.md).
 
-**In plain words:** each environment of each app (for example
-`orders-service` `qa`) is its own tiny Terraform run with its own state
-file. The app's repo holds a thin Terraform folder that calls one platform
-module, `app-environment`, pinned to a release tag; that module builds the
-environment's resource group, identity and whichever resources the app
-listed (storage, Key Vault, SQL, Service Bus, Redis). Nobody edits it per
-app: the environment pipelines run it with different inputs, so creating
-or destroying an environment never touches any other.
+## The idea
+
+Think of a set menu at a restaurant. The kitchen (the platform) owns the
+recipe for "an app environment": a resource group, an identity for the app,
+and any of five dishes (storage, Key Vault, SQL, Service Bus, Redis). The
+app only hands in its order (`descriptor.yaml`). The app's own Terraform
+file holds nothing but "cook the platform's recipe, version v0.15.0, with
+this order".
+
+So every app is built the same way, and a better recipe reaches all apps
+by changing one version number.
+
+## How it works
 
 ```mermaid
 flowchart LR
-  A[descriptor.yaml:<br/>resource types] --> B[environment pipeline]
-  B --> C[app Terraform folder:<br/>main.tf calls<br/>app-environment@vX.Y.Z]
-  C --> D[resource group, identity,<br/>chosen resources]
-  C --> E[(state<br/>app/env.tfstate)]
-  D --> F[outputs rendered into<br/>launchpad-gitops values]
+  A[descriptor.yaml:<br/>storage, sql] --> B[Environment pipeline]
+  B --> C[App's main.tf:<br/>one call to<br/>app-environment v0.15.0]
+  C --> D[Platform recipe builds:<br/>resource group, identity,<br/>storage, sql]
+  D --> E[Results go to the<br/>deployment settings]
 ```
 
-1. **The app says what it needs** in `descriptor.yaml` (code repo).
-2. **An environment pipeline runs** (create-environment, promote with a
-   resource change, destroy) in the app's infra repo.
-3. **It runs the app's Terraform folder** (`{app}-infra`, or
-   `infrastructure/` in the single layout): `main.tf` is one call to
-   `modules/app-environment`, pinned with `?ref=vX.Y.Z`.
+1. **The app says what it needs** in `descriptor.yaml`, next to its code.
+2. **A pipeline runs** when an environment is created, promoted with a
+   resource change, or removed.
+3. **The app's `main.tf` is one call** to the platform's `app-environment`
+   module, pinned to a release, passing the order through.
 4. **The module builds the environment**: resource group
-   `{app}-{env}-rg`, a managed identity federated to the app's Kubernetes
-   service account, and one resource module per listed type.
-5. **State is per environment**: `{app}/{env}.tfstate` in the app state
-   account, written as `launchpad-app-workflows`.
-6. **Outputs become deployment values**: the pipeline renders them into
-   `launchpad-gitops/applications/{app}/{env}/values.yaml` for ArgoCD.
+   `<app>-<env>-rg`, the app's own identity, and only the listed
+   resources.
+5. **Terraform keeps one record per environment**, so environments never
+   affect each other.
+6. **The results** (names, addresses, the identity) are written into the
+   app's deployment settings for ArgoCD.
 
-### Repos and files involved
+## What the app team owns, and what the platform owns
+
+| The platform owns | The app team owns |
+|---|---|
+| The recipe (`app-environment`) and the five resource modules | The order: `descriptor.yaml` |
+| The app's `main.tf`, `variables.tf`, `outputs.tf`, `providers.tf` (rewritten by each platform release) | `custom.tf` for anything extra the app needs |
+| | `environments/<env>.tfvars` for per-environment values |
+
+## What it is good at, and what it costs
+
+| Good at | Costs |
+|---|---|
+| Every app is identical; no copy can drift | To see exactly what gets built you have to open the module in the platform repo |
+| A platform improvement reaches an app by changing one version number | Every app gets the same shape; a one-off difference needs `custom.tf` or a module change |
+| The app's file has nothing worth editing, so nothing gets lost when a release rewrites it | The module can build all five types, even though an app may use one |
+| Fewest moving parts of the three patterns | |
+
+## Repos and files involved
 
 | Repo | Files | Role |
 |---|---|---|
-| App infra repo (`{app}-infra`, or `{app}/infrastructure/`), from `launchpad-app-infra-template` | `main.tf`, `variables.tf`, `outputs.tf`, `providers.tf` | the thin, template-owned Terraform folder |
-| | `custom.tf`, `environments/{env}.tfvars` | the app's own additions and per-environment values (never overwritten by a bump) |
-| | `pipelines/*.yaml`, `.github/workflows/*.yml` | environment pipeline callers |
-| App code repo | `descriptor.yaml` | the resource types |
-| `launchpad-platform-infra` | `modules/app-environment/` | builds one environment |
+| App infra repo (`<app>-infra`, or `infrastructure/` in a single-repo app), created from `launchpad-app-infra-template` | `main.tf`, `variables.tf`, `outputs.tf`, `providers.tf` | the thin, platform-owned Terraform folder |
+| | `custom.tf`, `environments/<env>.tfvars` | the app's own additions and values (never overwritten) |
+| App code repo | `descriptor.yaml` | the order |
+| `launchpad-platform-infra` | `modules/app-environment/` | the recipe for one environment |
 | | `modules/storage/`, `keyvault/`, `sql/`, `servicebus/`, `redis/` | the resource menu |
-| | `pipelines/templates/create-environment.yml`, `.github/workflows/wf-create-environment.yml` (and the other `wf-*` / templates) | run Terraform with the right state key |
-| | `tools/render-values/` | turns outputs and settings into `values.yaml` |
-| `launchpad-gitops` | `applications/{app}/{env}/` | where the result is deployed from |
-| Azure | app state account, container `tfstate`: `{app}/{env}.tfstate` | state per app environment |
+| | `pipelines/templates/`, `.github/workflows/wf-*.yml` | the environment pipelines |
+| | `tools/render-values/` | turns the results into deployment settings |
+| | `scripts/bump-platform-ref.sh` | moves an app to a new release |
+| `launchpad-gitops` | `applications/<app>/<env>/` | the deployment settings ArgoCD reads |
 
-Launchpad is the worked example throughout; every "Launchpad:" note points
-at real files in this workspace. Rules are written as **Rule**, the
-reasoning as **Why**, and what went wrong without them as **Failure seen**,
-from the [ledger](../architecture/08-claude-code-handoff.md).
+## Technical detail
 
-Contents:
+For engineers. The first group is specific to this pattern; the second
+applies to **every** app pattern (the alternatives refer here). Each
+section opens on click.
 
-* [At a glance](#at-a-glance)
-1. [When to use it](#1-when-to-use-it)
-2. [The shape](#2-the-shape)
-3. [Principles](#3-principles)
-4. [State](#4-state)
-5. [Identity and authentication](#5-identity-and-authentication)
-6. [The app's Terraform folder: thin, per app repo](#6-the-apps-terraform-folder-thin-per-app-repo)
-7. [The `app-environment` module](#7-the-app-environment-module)
-8. [Resource modules: the menu](#8-resource-modules-the-menu)
-9. [Consuming platform releases](#9-consuming-platform-releases)
-10. [Running it: the environment pipelines](#10-running-it-the-environment-pipelines)
-11. [Gotchas (field notes)](#11-gotchas-field-notes)
-12. [Known debts](#12-known-debts)
-13. [Adopting it in another project](#13-adopting-it-in-another-project)
+### Specific to this pattern
 
----
-
-## 1. When to use it
-
-Use this pattern when:
-
-* **many apps** each need the same kind of infrastructure, per environment
-  (here `ci`, `qa`, ...), chosen from a menu (storage, a vault, a database,
-  a queue, a cache), and
-* environments are created and destroyed **by automation** (a portal, an
-  API, an agent), not by people editing `.tf` files, and
-* a platform team provides the building blocks and the shared
-  infrastructure ([platform pattern](./terraform-platform.md)).
-
-Don't use it for a single app with one environment: one root and a
-`.tfvars` per environment is simpler.
-
-## 2. The shape
+<details>
+<summary><b>The shape</b></summary>
 
 ```mermaid
 flowchart TB
@@ -141,106 +118,18 @@ flowchart TB
 | one apply of that root | 1 per app per env | `<app>/<env>.tfstate` (app state account) | `launchpad-app-workflows` | — |
 | `modules/app-environment`, `modules/<type>` | 1 each | none | — | platform (released by tag) |
 
-## 3. Principles
+</details>
 
-1. **One state per environment.** A state file is the unit of locking, of
-   failure and of deletion. Destroying `orders-service/qa` can't touch `ci`
-   or another app: different state, different resources. (§4)
-2. **Everything per environment.** Resource group, managed identity,
-   federated credential, resources: environments share nothing in Azure.
-   (§7)
-3. **Roots are thin, modules are thick.** The app's Terraform folder passes inputs to one
-   module call; the logic lives in versioned modules. (§6, §7)
-4. **Desired state is data.** What an environment contains comes from
-   `descriptor.yaml` (`resources: [...]`), passed as a list; modules switch
-   on with `count`. Nobody edits Terraform to add a database. (§7)
-5. **Modules are consumed by tag.** An app changes behaviour only when its
-   pin moves. (§9)
-6. **No keys.** The pipeline signs in with OIDC; the app's pods sign in as
-   the environment's managed identity; data-plane access is role
-   assignments, not connection strings with passwords. (§5)
-7. **Re-runs converge.** Every apply is idempotent; the pipeline can run
-   again after any failure. (§10)
-8. **The app can extend, not fork.** App-owned files (`custom.tf`,
-   `environments/*.tfvars`) are never touched by platform releases; the
-   template-owned files are rewritten by each release. (§6)
-
-## 4. State
-
-**In short: one state file per app environment, and nothing app-wide.**
-
-| State | One per | Contains | Written by |
-|---|---|---|---|
-| `<app>/<env>.tfstate` (app state account, container `tfstate`) | app + environment | that environment's resource group, managed identity and resources | the app's environment pipeline, as `launchpad-app-workflows` |
-| `azure-devops/apps/<app>.tfstate` (**platform** state account) | app, Azure DevOps apps only | the app's Azure DevOps pipelines, environments and permissions; no Azure resources | the platform (`provision-pipelines.yml`), as `launchpad-cluster-apply` ([platform pattern §8](./terraform-platform.md#8-platform-roots-that-manage-a-saas-azure-devops)) |
-
-Every environment applies the **same Terraform folder** with a different
-state key. The app's repos, GitOps folders and GitHub settings aren't in
-Terraform; platform-api creates them through the GitHub API.
-
-**Rule:** the key encodes ownership: `<app>/<env>.tfstate`.
-
-**Why:** one container serves every app; a decommission knows exactly
-which blobs belong to an app; there is no per-app backend to provision.
-
-**Rule:** the app's Terraform folder declares an empty backend and gets it at `init`:
-
-```bash
-terraform init -input=false \
-  -backend-config="resource_group_name=$TF_STATE_RG" \
-  -backend-config="storage_account_name=$TF_STATE_SA" \
-  -backend-config="container_name=$TF_STATE_CONTAINER" \
-  -backend-config="key=$APP/$ENV.tfstate" \
-  -backend-config="use_azuread_auth=true"
-```
-
-**Why:** the same root code serves every app and every environment; only
-the key differs.
-
-The account is separate from the platform's (the app identity can't touch
-platform state) and is made by the platform's bootstrap
-([platform pattern §4](./terraform-platform.md#4-layer-0-bootstrap-not-terraform)).
-
-**Failure seen (ledger 64):** turning shared key off broke every new app,
-because the template's default branch still pinned an older release whose
-backend used an account key. Change state access only together with every
-consumer that can still be generated from an old ref.
-
-## 5. Identity and authentication
-
-| Who | Authenticates as | How |
-|---|---|---|
-| environment apply (GitHub Actions) | `launchpad-app-workflows` | GitHub OIDC, a federated credential per app repo |
-| environment apply (Azure DevOps) | `launchpad-app-workflows` | service connection with workload identity federation |
-| the app's pods | the environment's managed identity | AKS workload identity: a federated credential for the pod's ServiceAccount |
-
-Azure DevOps OIDC for the provider and backend (Terraform ≥ 1.11.2):
-
-```bash
-export ARM_USE_OIDC=true ARM_USE_CLI=false
-export ARM_CLIENT_ID=... ARM_TENANT_ID=... ARM_SUBSCRIPTION_ID=...
-export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID=<service connection id>
-export ARM_OIDC_REQUEST_TOKEN="$(System.AccessToken)"   # passed in env
-```
-
-**Rule:** roles that write data are scoped to one resource, never the
-subscription. `modules/keyvault` grants the deploying identity *Key Vault
-Secrets Officer* **on that one vault** (to write placeholders) and the
-app's identity *Key Vault Secrets User* (read) on it.
-
-**Failure seen (ledger 45, 58):** a new federated credential can be
-rejected (`AADSTS700213`) for a minute or more after creation. The
-environment pipelines retry Terraform only on that error (30/60/90/120 s).
-
-## 6. The app's Terraform folder: thin, per app repo
+<details>
+<summary><b>The app's Terraform folder: thin, per app repo</b></summary>
 
 (Terraform calls the folder you run `apply` in a *root module*; here that's
 the folder in the app's repo. It has no state of its own: each environment's
-apply gets its own state, §4.)
+apply gets its own state; see "State".)
 
 Launchpad: [`launchpad-app-infra-template`](https://github.com/EclecticCurmudgeon/launchpad-app-infra-template)
 → every `<app>-infra` repo (split layout) or `<app>/infrastructure/`
-(single layout, [repo layout](../processes/app-repo-layout.md)).
+(single layout, [repo layout](../../processes/app-repo-layout.md)).
 
 ```hcl
 # main.tf (template-owned)
@@ -275,9 +164,12 @@ Key decisions:
 * **Destroying an environment is destroying its resource group**
   (`prevent_deletion_if_contains_resources = false`, a POC choice).
 
-## 7. The `app-environment` module
+</details>
 
-Launchpad: [`modules/app-environment`](../../modules/app-environment).
+<details>
+<summary><b>The <code>app-environment</code> module</b></summary>
+
+Launchpad: [`modules/app-environment`](../../../modules/app-environment).
 Everything one environment needs:
 
 * a resource group `<app>-<env>-rg`;
@@ -321,7 +213,129 @@ lists.
 descriptor is kept (`pendingRemoval`) until someone confirms deleting its
 data; the pipeline then applies without it.
 
-## 8. Resource modules: the menu
+</details>
+
+### Shared by every app pattern
+
+<details>
+<summary><b>When to use it</b></summary>
+
+Use this pattern when:
+
+* **many apps** each need the same kind of infrastructure, per environment
+  (here `ci`, `qa`, ...), chosen from a menu (storage, a vault, a database,
+  a queue, a cache), and
+* environments are created and destroyed **by automation** (a portal, an
+  API, an agent), not by people editing `.tf` files, and
+* a platform team provides the building blocks and the shared
+  infrastructure ([platform pattern](./core-platform.md)).
+
+Don't use it for a single app with one environment: one root and a
+`.tfvars` per environment is simpler.
+
+</details>
+
+<details>
+<summary><b>Principles</b></summary>
+
+1. **One state per environment.** A state file is the unit of locking, of
+   failure and of deletion. Destroying `orders-service/qa` can't touch `ci`
+   or another app: different state, different resources.
+2. **Everything per environment.** Resource group, managed identity,
+   federated credential, resources: environments share nothing in Azure.
+3. **Roots are thin, modules are thick.** The app's Terraform folder passes inputs to one
+   module call; the logic lives in versioned modules.
+4. **Desired state is data.** What an environment contains comes from
+   `descriptor.yaml` (`resources: [...]`), passed as a list; modules switch
+   on with `count`. Nobody edits Terraform to add a database.
+5. **Modules are consumed by tag.** An app changes behaviour only when its
+   pin moves.
+6. **No keys.** The pipeline signs in with OIDC; the app's pods sign in as
+   the environment's managed identity; data-plane access is role
+   assignments, not connection strings with passwords.
+7. **Re-runs converge.** Every apply is idempotent; the pipeline can run
+   again after any failure.
+8. **The app can extend, not fork.** App-owned files (`custom.tf`,
+   `environments/*.tfvars`) are never touched by platform releases; the
+   template-owned files are rewritten by each release.
+
+</details>
+
+<details>
+<summary><b>State</b></summary>
+
+**In short: one state file per app environment, and nothing app-wide.**
+
+| State | One per | Contains | Written by |
+|---|---|---|---|
+| `<app>/<env>.tfstate` (app state account, container `tfstate`) | app + environment | that environment's resource group, managed identity and resources | the app's environment pipeline, as `launchpad-app-workflows` |
+| `azure-devops/apps/<app>.tfstate` (**platform** state account) | app, Azure DevOps apps only | the app's Azure DevOps pipelines, environments and permissions; no Azure resources | the platform (`provision-pipelines.yml`), as `launchpad-cluster-apply` ([core platform, "Platform roots that manage a SaaS"](./core-platform.md)) |
+
+Every environment applies the **same Terraform folder** with a different
+state key. The app's repos, GitOps folders and GitHub settings aren't in
+Terraform; platform-api creates them through the GitHub API.
+
+**Rule:** the key encodes ownership: `<app>/<env>.tfstate`.
+
+**Why:** one container serves every app; a decommission knows exactly
+which blobs belong to an app; there is no per-app backend to provision.
+
+**Rule:** the app's Terraform folder declares an empty backend and gets it at `init`:
+
+```bash
+terraform init -input=false \
+  -backend-config="resource_group_name=$TF_STATE_RG" \
+  -backend-config="storage_account_name=$TF_STATE_SA" \
+  -backend-config="container_name=$TF_STATE_CONTAINER" \
+  -backend-config="key=$APP/$ENV.tfstate" \
+  -backend-config="use_azuread_auth=true"
+```
+
+**Why:** the same root code serves every app and every environment; only
+the key differs.
+
+The account is separate from the platform's (the app identity can't touch
+platform state) and is made by the platform's bootstrap
+([core platform, "Bootstrap"](./core-platform.md)).
+
+**Failure seen (ledger 64):** turning shared key off broke every new app,
+because the template's default branch still pinned an older release whose
+backend used an account key. Change state access only together with every
+consumer that can still be generated from an old ref.
+
+</details>
+
+<details>
+<summary><b>Identity and authentication</b></summary>
+
+| Who | Authenticates as | How |
+|---|---|---|
+| environment apply (GitHub Actions) | `launchpad-app-workflows` | GitHub OIDC, a federated credential per app repo |
+| environment apply (Azure DevOps) | `launchpad-app-workflows` | service connection with workload identity federation |
+| the app's pods | the environment's managed identity | AKS workload identity: a federated credential for the pod's ServiceAccount |
+
+Azure DevOps OIDC for the provider and backend (Terraform ≥ 1.11.2):
+
+```bash
+export ARM_USE_OIDC=true ARM_USE_CLI=false
+export ARM_CLIENT_ID=... ARM_TENANT_ID=... ARM_SUBSCRIPTION_ID=...
+export ARM_ADO_PIPELINE_SERVICE_CONNECTION_ID=<service connection id>
+export ARM_OIDC_REQUEST_TOKEN="$(System.AccessToken)"   # passed in env
+```
+
+**Rule:** roles that write data are scoped to one resource, never the
+subscription. `modules/keyvault` grants the deploying identity *Key Vault
+Secrets Officer* **on that one vault** (to write placeholders) and the
+app's identity *Key Vault Secrets User* (read) on it.
+
+**Failure seen (ledger 45, 58):** a new federated credential can be
+rejected (`AADSTS700213`) for a minute or more after creation. The
+environment pipelines retry Terraform only on that error (30/60/90/120 s).
+
+</details>
+
+<details>
+<summary><b>Resource modules: the menu</b></summary>
 
 ### Anatomy
 
@@ -416,7 +430,10 @@ Officer grant) collided with the platform's own grant (409
 `RoleAssignmentExists`). New behaviour goes behind a variable whose default
 keeps existing callers unchanged (`create_app_secret_placeholder`).
 
-## 9. Consuming platform releases
+</details>
+
+<details>
+<summary><b>Consuming platform releases</b></summary>
 
 * The app pins **one** ref: `modules/app-environment?ref=vX.Y.Z`. The
   pipeline callers pin the same tag (`uses: ...@vX.Y.Z`,
@@ -425,8 +442,8 @@ keeps existing callers unchanged (`create_app_secret_placeholder`).
   GitHub App installation token, not a PAT) and rewrites the git URL for
   `init`.
 * New apps get the template's `main` branch. Existing apps move with
-  [`bump-platform-ref.sh`](../../scripts/bump-platform-ref.sh)
-  ([release process](../processes/release-platform.md)), which rewrites the
+  [`bump-platform-ref.sh`](../../../scripts/bump-platform-ref.sh)
+  ([release process](../../processes/release-platform.md)), which rewrites the
   template-owned files and never touches `custom.tf` or `environments/`.
 * A release reaches an environment only when that environment is
   re-applied after the bump.
@@ -444,7 +461,10 @@ read by an older one. When two pipelines (GitHub at 1.9.8, Azure DevOps at
 1.11.4) can apply the same state, everything that touches it must use the
 newer version from the first time the newer one writes it.
 
-## 10. Running it: the environment pipelines
+</details>
+
+<details>
+<summary><b>Running it: the environment pipelines</b></summary>
 
 The wrapper is a GitHub reusable workflow (`wf-create-environment.yml`, …)
 or an Azure DevOps template (`pipelines/templates/create-environment.yml`,
@@ -454,7 +474,7 @@ or an Azure DevOps template (`pipelines/templates/create-environment.yml`,
 |---|---|
 | pin the Terraform version | `1.11.4` (Azure DevOps templates), `1.9.8` (GitHub workflows) |
 | sign in with OIDC, no secrets | `azure/login` / service connection |
-| `init` with partial backend config | §4 |
+| `init` with partial backend config | "State" above |
 | validate inputs before Terraform sees them | env name regex, resource list, secret names `^[a-z0-9,-]*$` |
 | build `-var` in a defined precedence | explicit input → `environments/<env>.tfvars` → platform default |
 | serialize per environment | GitHub `concurrency: env-<app>-<env>`; Azure DevOps exclusive lock on environment `<app>-<env>` |
@@ -474,7 +494,10 @@ asked for.
 contains `SECRET` are treated as secrets and don't reach scripts; Terraform
 then got `Missing expression`. Name variables for what they are.
 
-## 11. Gotchas (field notes)
+</details>
+
+<details>
+<summary><b>Gotchas (field notes)</b></summary>
 
 | Area | Symptom | Rule |
 |---|---|---|
@@ -486,10 +509,13 @@ then got `Missing expression`. Name variables for what they are.
 | azurerm 4+ | `KeyBasedAuthenticationNotPermitted` creating storage | Entra data-plane auth for storage (ledger 54) |
 | Variables | `.tfvars` value ignored | `-var` beats `-var-file` (ledger 55) |
 | Backend in Azure DevOps | HTTP 405 `githubAssertion` | Terraform ≥ 1.11.2 for Azure DevOps OIDC (ledger 61) |
-| State versions | older Terraform can't read state | upgrade every writer of a state together (§9) |
+| State versions | older Terraform can't read state | upgrade every writer of a state together |
 | Module refactor | every address changes | `moved` blocks in the root (ledger 78) |
 
-## 12. Known debts
+</details>
+
+<details>
+<summary><b>Known debts</b></summary>
 
 * **Two Terraform versions** while GitHub workflows and Azure DevOps
   pipelines coexist (1.9.8 / 1.11.4).
@@ -497,11 +523,14 @@ then got `Missing expression`. Name variables for what they are.
   verification is a throwaway app applied end to end on both pipeline
   systems for every release candidate.
 
-## 13. Adopting it in another project
+</details>
+
+<details>
+<summary><b>Adopting it in another project</b></summary>
 
 1. **An app state account** only the app identity can write, key
    convention `<app>/<env>.tfstate` (from the platform's bootstrap).
-2. **Resource modules**, one per type, each with the §8 contract: suffixed
+2. **Resource modules**, one per type, each with the contract in "Resource modules: the menu": suffixed
    names, a built-in role assignment for `principal_id`, placeholders with
    `ignore_changes` for externally owned values, flags with
    backward-compatible defaults.
@@ -561,3 +590,5 @@ Where things live in Launchpad: `modules/app-environment/`, `modules/<type>/`,
 `launchpad-app-infra-template/` (the app's Terraform folder), `pipelines/templates/*-environment.yml`
 and `.github/workflows/wf-*-environment.yml` (wrappers),
 `scripts/bump-platform-ref.sh`.
+
+</details>

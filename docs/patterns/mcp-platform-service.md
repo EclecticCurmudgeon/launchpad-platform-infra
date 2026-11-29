@@ -194,7 +194,7 @@ Example: a "data platform" service that provisions databases for teams.
 2. **Make the work automatable first.** Each operation needs a pipeline
    (or GitOps change) that runs without the service: a Terraform root per
    database, a pipeline per operation. The [app Terraform
-   pattern](./terraform-apps.md) is the model: state per instance, one
+   pattern](./terraform/app-shared-module.md) is the model: state per instance, one
    module call, a pinned module release.
 3. **Start the service from the skill.** Copy
    `launchpad-platform-api/skills/mcp-service/templates/`, follow
