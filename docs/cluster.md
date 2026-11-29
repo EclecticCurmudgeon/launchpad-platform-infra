@@ -4,7 +4,7 @@ The Terraform root for everything that exists once: the cluster, registry,
 platform vault, ArgoCD, the edge, Entra apps and platform-api's
 configuration. One state (`cluster.tfstate`), applied by
 `launchpad-cluster-apply` through Plan → review → Apply. How it's designed:
-[Terraform for the core platform](./patterns/terraform-platform.md). How to
+[Terraform for the core platform](./patterns/terraform/core-platform.md). How to
 run an apply: [cluster apply](./processes/cluster-apply.md). What must exist
 first: [platform bootstrap](./processes/platform-bootstrap.md).
 

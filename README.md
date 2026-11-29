@@ -10,9 +10,9 @@ that tag.
 
 | Folder | What | Docs |
 |---|---|---|
-| `cluster/` | Terraform for the shared platform: AKS, ACR, platform Key Vault, ArgoCD, edge, Entra apps, platform-api config | [cluster.md](./docs/cluster.md), [pattern](./docs/patterns/terraform-platform.md) |
+| `cluster/` | Terraform for the shared platform: AKS, ACR, platform Key Vault, ArgoCD, edge, Entra apps, platform-api config | [cluster.md](./docs/cluster.md), [pattern](./docs/patterns/terraform/core-platform.md) |
 | `azure-devops/` | Terraform for Azure DevOps: shared variable groups, each app's pipelines | [provision-pipelines](./docs/processes/provision-pipelines.md) |
-| `modules/` | Terraform modules app environments are built from (`app-environment` + resource modules) | [modules.md](./docs/modules.md), [pattern](./docs/patterns/terraform-apps.md) |
+| `modules/` | Terraform modules app environments are built from (`app-environment` + resource modules) | [modules.md](./docs/modules.md), [pattern](./docs/patterns/terraform/app-shared-module.md) |
 | `chart/` | the shared Helm chart every app deploys with | [chart.md](./docs/chart.md) |
 | `pipelines/`, `.github/workflows/wf-*` | the environment and build pipelines apps call (Azure DevOps templates, GitHub reusable workflows) | [pipelines/README.md](./pipelines/README.md) |
 | `scripts/` | bootstrap, release bumps, setup and check scripts | linked from each [process page](./docs/processes/README.md) |

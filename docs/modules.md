@@ -15,7 +15,7 @@ reuses only `keyvault` (by local path).
 | `redis` | Azure Cache for Redis, Entra auth | [resources.md](./resources.md) |
 
 How the modules are designed (contract, names, access, placeholders, flags)
-and how apps consume them: [Terraform for app environments](./patterns/terraform-apps.md).
+and how apps consume them: [Terraform for app environments](./patterns/terraform/app-shared-module.md).
 
 ## How apps call them
 

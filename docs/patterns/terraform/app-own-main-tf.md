@@ -1,86 +1,97 @@
-# Pattern: app environments with their own `main.tf`
+# App pattern 2: own full `main.tf` (ALTERNATIVE)
 
-> **In one sentence:** instead of a thin `main.tf` that calls one shared
-> `app-environment` module, every app's infra repo carries the whole
-> environment in its own `main.tf` (resource group, identity, federated
-> credential and a block per resource type, switched on by the descriptor),
-> and only the resource building blocks (storage, Key Vault, SQL, Service
-> Bus, Redis) stay shared, versioned modules.
+> **Status: ALTERNATIVE, available, not in use.** Documented and ready to
+> adopt; Launchpad worked this way before v0.10.0. Today's pattern is the
+> [shared environment module](./app-shared-module.md).
 
-One of **two available patterns** for an app's Terraform folder. The other
-is the [shared `app-environment` module](./terraform-apps.md), which is what
-Launchpad's app template uses by default; this one was Launchpad's shape
-before v0.10.0 and can be adopted again with the steps below. Everything
-else (state per environment, identities, pipelines, releases, rendering
-outputs into GitOps) is the same in both; only the app's Terraform folder
-differs, so the choice comes down to the comparison below. A variant that
-keeps only the types the app uses, generated automatically, is
-[designed separately](./terraform-apps-generated-root.md).
+> **In one sentence:** each app's repo carries the complete recipe for its
+> environment in its own `main.tf`, with a block for every resource type
+> that switches on only when the app asks for it, while the resource
+> building blocks themselves stay shared and versioned.
 
-## At a glance
+Part of the [Terraform patterns](./README.md).
 
-**In plain words:** each app's infra repo has a complete `main.tf` you can
-read top to bottom: the resource group, the app's managed identity, the
-federated credential that lets its pods use that identity, and one block per
-resource type. A block only creates something when the app's
-`descriptor.yaml` lists that type. The blocks call the platform's shared
-resource modules at a release tag, so a fix to, say, the storage module
-still reaches every app through a version bump. There is no wrapper module
-in between.
+## The idea
+
+Same restaurant, different arrangement: instead of the kitchen keeping the
+recipe, **every app gets a printed copy of the full recipe** in its own
+repo. It lists the resource group, the app's identity, and all five
+dishes. Each dish is only cooked if the app ordered it.
+
+The ingredients (the five resource building blocks) still come from the
+platform at a fixed version, so a fix to, say, the storage block still
+reaches every app. What's different is that anyone can open the app's repo
+and read the whole recipe top to bottom, without going to the platform
+repo.
+
+## How it works
 
 ```mermaid
 flowchart LR
-  A[descriptor.yaml:<br/>resource types] --> B[environment pipeline]
-  B --> C[app repo main.tf:<br/>RG, identity, credential,<br/>a block per type]
-  C --> D[shared resource modules<br/>storage, sql, ... at vX.Y.Z]
-  C --> E[(state<br/>app/env.tfstate)]
-  D --> F[outputs rendered into<br/>launchpad-gitops values]
+  A[descriptor.yaml:<br/>storage, sql] --> B[Environment pipeline]
+  B --> C[App's own main.tf:<br/>resource group, identity,<br/>5 switchable blocks]
+  C --> D[Shared building blocks<br/>storage, sql at v0.15.0]
+  D --> E[Results go to the<br/>deployment settings]
 ```
 
-1. **The app says what it needs** in `descriptor.yaml` (code repo).
-2. **An environment pipeline runs** in the app's infra repo and passes the
-   list as `enabled_resources`.
-3. **The app's own `main.tf` builds the environment**: resource group,
-   managed identity, federated credential, and each resource block whose
-   `count` is on.
-4. **Each resource block calls a shared module** from the platform repo,
-   pinned with `?ref=vX.Y.Z` (five pins, all moved together on release).
-5. **State is per environment** (`{app}/{env}.tfstate`), exactly as today.
-6. **Outputs become deployment values**, exactly as today.
+1. **The app says what it needs** in `descriptor.yaml`, as today.
+2. **A pipeline runs**, as today, and passes the list in.
+3. **The app's own `main.tf` builds the environment**: the resource group,
+   the identity, and each resource block that is switched on.
+4. **Each block calls a shared building block** from the platform, pinned
+   to the same release.
+5. **Records and results** work exactly as in the current pattern.
 
-### Repos and files involved
+## How it differs from the current pattern
+
+| | Pattern 1: shared module (CURRENT) | Pattern 2: own `main.tf` (this page) |
+|---|---|---|
+| The app's `main.tf` | one short call | the full recipe, about 110 lines |
+| Where you read what gets built | the platform repo | the app's own repo |
+| Version numbers the app pins | 1 | 5 (one per building block, always moved together) |
+| How a recipe change reaches apps | a new platform release; the app changes one number | a template change, then a script rewrites every app's `main.tf` |
+| If someone edits the app's `main.tf` | little reason to; nothing in it | their edit is silently overwritten by the next release, unless you decide apps own the file |
+| Pipelines, records, identities, deployment settings | same | same |
+
+## When to pick it
+
+* Teams want to **see and review the full environment in their own repo**.
+* You expect apps to **drift from the standard** over time. Then make
+  `main.tf` app-owned: releases stop overwriting it, and each platform
+  change becomes a pull request per app.
+
+Launchpad moved away from it in v0.10.0 because, with many apps, every
+recipe change meant rewriting every app's file.
+
+## Switching to it
+
+The Azure resources don't change; only Terraform's internal names for
+them move. Small "moved" notes in the file tell Terraform that, so the
+switch creates and deletes nothing. The exact steps are in the technical
+detail below.
+
+## Repos and files involved
 
 | Repo | Files | Role |
 |---|---|---|
-| App infra repo (`{app}-infra`, or `{app}/infrastructure/`), from `launchpad-app-infra-template` | `main.tf` | the whole environment, template-owned, rewritten by each platform release |
-| | `variables.tf`, `outputs.tf`, `providers.tf` | inputs, outputs (read directly from the resources), providers and backend |
-| | `custom.tf`, `environments/{env}.tfvars` | the app's own additions and per-environment values (never overwritten) |
-| App code repo | `descriptor.yaml` | the resource types |
-| `launchpad-platform-infra` | `modules/storage/`, `keyvault/`, `sql/`, `servicebus/`, `redis/` | the shared resource building blocks |
-| | `scripts/bump-platform-ref.sh` | copies the template's new `main.tf` (and pins) into every app on release |
+| App infra repo (`<app>-infra`, or `infrastructure/` in a single-repo app) | `main.tf` | the full recipe, platform-owned, rewritten by each release |
+| | `variables.tf`, `outputs.tf`, `providers.tf` | inputs, results, connection settings |
+| | `custom.tf`, `environments/<env>.tfvars` | the app's own additions and values (never overwritten) |
+| App code repo | `descriptor.yaml` | the order |
+| `launchpad-platform-infra` | `modules/storage/`, `keyvault/`, `sql/`, `servicebus/`, `redis/` | the shared building blocks |
+| | `scripts/bump-platform-ref.sh` | copies the new `main.tf` into every app on release |
 | | pipelines, `tools/render-values/` | unchanged from the current pattern |
 
-## Choosing between the two patterns
+## Technical detail
 
-| | Shared module: thin root + `app-environment` | Own `main.tf` (this page) |
-|---|---|---|
-| What the app repo's `main.tf` holds | one `module "environment"` call, inputs passed through | resource group, identity, credential, five resource blocks (~110 lines) |
-| Shared modules the app pins | 1 (`app-environment`, which calls the rest by relative path) | 5 (one per resource type), all at the same tag |
-| Reading what an environment creates | open the module in the platform repo | open the app's own `main.tf` |
-| `custom.tf` references | `module.environment.*` outputs | resources directly: `azurerm_resource_group.app`, `module.storage[0]` |
-| A change to the environment's shape (naming, identity, new type) | a module release; app files untouched except the `?ref=` | a template change, then `bump-platform-ref.sh` rewrites every app's `main.tf` |
-| Risk of local edits | low: `main.tf` has nothing worth editing | an edit to an app's `main.tf` is silently overwritten by the next bump |
-| Pipelines, state, identities, rendering, platform-api | same | same |
+For engineers. Everything not covered here (records per environment,
+identities, resource modules, pipelines, releases) is the same as in the
+current pattern: see its
+[shared technical detail](./app-shared-module.md#shared-by-every-app-pattern).
+Each section opens on click.
 
-**Pick this pattern** when teams want to see and review the full
-environment in their own repo, or when you expect apps to diverge from the
-standard shape over time (then stop overwriting `main.tf` on release and
-treat it as app-owned). **Pick the shared module** when every app should
-stay identical and release cost should not grow with the number of apps;
-that is why Launchpad's template switched to it in v0.10.0
-([evolution: duplication analysis](../archive/evolution/02-terraform-duplication.md)).
-
-## The `main.tf`
+<details>
+<summary><b>The <code>main.tf</code></b></summary>
 
 `variables.tf` is the same as today. Pins are written `vX.Y.Z`.
 
@@ -206,7 +217,10 @@ module "redis" {
 `azurerm_user_assigned_identity.app.client_id` and
 `try(module.storage[0].name, null)`, so the values renderer sees no change.
 
-## Rules
+</details>
+
+<details>
+<summary><b>Rules</b></summary>
 
 * **All five `?ref=` pins move together.** A release that updates some and
   not others mixes module versions in one environment. **Why:** the modules
@@ -222,7 +236,10 @@ module "redis" {
   the module's**, so an environment can move between the two patterns
   without any Azure change.
 
-## Moving between the two patterns
+</details>
+
+<details>
+<summary><b>Moving between the two patterns</b></summary>
 
 The resources are the same; only their addresses in state differ. A
 `moved` block per resource in the app's `main.tf` re-keys state on the
@@ -255,7 +272,10 @@ Back again is the reverse (the blocks in today's template `main.tf`).
 Check with create-environment `plan_only` first: the plan must show only
 moves and `0 to add, 0 to change, 0 to destroy`.
 
-## Switching Launchpad's template to this pattern
+</details>
+
+<details>
+<summary><b>Switching Launchpad's template to this pattern</b></summary>
 
 Launchpad's app template uses the shared module today. To make this
 pattern the template's default, nothing outside the Terraform folder and
@@ -271,8 +291,10 @@ docs changes:
    matrix in `.github/workflows/lint-terraform.yml`; update the docs that
    name it (`docs/modules.md`, the Terraform pattern pages, the processes
    that list it).
-3. **Release** as usual ([release the platform](../processes/release-platform.md)):
+3. **Release** as usual ([release the platform](../../processes/release-platform.md)):
    the live test must include bumping an app created on the previous
    release and checking its plan shows only moves.
 4. Pipelines, platform-api, the values renderer and `launchpad-gitops` need
    no change: variable and output names stay the same.
+
+</details>

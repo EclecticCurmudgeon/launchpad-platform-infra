@@ -50,6 +50,16 @@ resource "azurerm_kubernetes_cluster" "this" {
     name       = "default"
     node_count = var.node_count
     vm_size    = var.node_vm_size
+
+    # AKS writes these defaults onto the pool the first time it upgrades the
+    # nodes (seen after the first Sunday auto-upgrade, 2026-11-29). Stating
+    # them keeps Plan Cluster clean instead of trying to remove them
+    # (ledger 90). 10% of 2 nodes rounds up to one extra node at a time.
+    upgrade_settings {
+      max_surge                     = "10%"
+      drain_timeout_in_minutes      = 0
+      node_soak_duration_in_minutes = 0
+    }
   }
 
   identity {
