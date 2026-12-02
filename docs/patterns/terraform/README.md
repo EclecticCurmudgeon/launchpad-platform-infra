@@ -68,6 +68,14 @@ Whichever pattern is used, these stay the same:
 The technical detail for these shared parts lives on the
 [current pattern's page](./app-shared-module.md#technical-detail).
 
+### How a new app gets its Terraform
+
+[Scaffolding and generation](./app-scaffolding.md) walks through the whole
+path: from the scaffold request to the platform API, through the template
+repos and the app's order form (`descriptor.yaml`), to the first pipeline
+run that builds the Azure resources. It also shows what a generator tool
+(pattern 3) would change.
+
 ## Terraform words used on these pages
 
 | Word | Meaning here |

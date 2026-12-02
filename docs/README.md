@@ -22,7 +22,8 @@ Each pattern is marked **CURRENT** (how Launchpad works today) or
   [core platform](./patterns/terraform/core-platform.md);
   apps: [1. shared environment module](./patterns/terraform/app-shared-module.md) (CURRENT),
   [2. own full `main.tf`](./patterns/terraform/app-own-main-tf.md) (ALTERNATIVE),
-  [3. generated `main.tf`](./patterns/terraform/app-generated.md) (ALTERNATIVE, designed, not built)
+  [3. generated `main.tf`](./patterns/terraform/app-generated.md) (ALTERNATIVE, designed, not built);
+  [how an app gets its Terraform](./patterns/terraform/app-scaffolding.md) (scaffolding and generation)
 * **GitOps** ([start here](./patterns/gitops/README.md)):
   [App-of-Apps](./patterns/gitops/app-of-apps.md) (CURRENT),
   [ApplicationSet](./patterns/gitops/applicationset.md) (ALTERNATIVE)
