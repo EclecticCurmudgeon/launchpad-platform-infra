@@ -17,6 +17,7 @@ app pattern.
 | [App pattern 1: shared environment module](./terraform/app-shared-module.md): each app's file is one call to a platform recipe | **CURRENT** |
 | [App pattern 2: own full `main.tf`](./terraform/app-own-main-tf.md): each app carries the whole recipe | **ALTERNATIVE**, available (used before v0.10.0) |
 | [App pattern 3: generated `main.tf`](./terraform/app-generated.md): each app's file holds only its own resource types, written by a tool | **ALTERNATIVE**, designed, not built |
+| [How an app gets its Terraform](./terraform/app-scaffolding.md): from the scaffold request, through the templates and the order form, to the Azure resources; and what a generator would change | **CURRENT** (generator part: ALTERNATIVE) |
 
 ## GitOps
 
